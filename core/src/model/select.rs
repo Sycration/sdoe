@@ -93,6 +93,18 @@ pub fn stepwise_aicc(
     transform: Transform,
     start: &[Term],
 ) -> Result<(Vec<Term>, Vec<StepLog>), String> {
+    stepwise_aicc_path(p, response_id, pool, transform, start).map(|(path, log)| (path.last().cloned().unwrap_or_default(), log))
+}
+
+/// [`stepwise_aicc`] that returns every model of the path, from the start
+/// model to the final model.
+pub fn stepwise_aicc_path(
+    p: &Project,
+    response_id: u64,
+    pool: &[Term],
+    transform: Transform,
+    start: &[Term],
+) -> Result<(Vec<Vec<Term>>, Vec<StepLog>), String> {
     let (ev, layout) = SubsetEval::new(p, response_id, pool, transform).ok_or("no complete data")?;
     let terms = &layout.terms;
     let mut active: Vec<bool> = terms.iter().map(|t| start.contains(t) || always_keep(p, t)).collect();
@@ -108,6 +120,12 @@ pub fn stepwise_aicc(
             }
         }
     }
+    let snapshot = |active: &[bool]| -> Vec<Term> {
+        let mut out: Vec<Term> = terms.iter().zip(active).filter(|(_, a)| **a).map(|(t, _)| t.clone()).collect();
+        sort_terms(&mut out);
+        out
+    };
+    let mut path = vec![snapshot(&active)];
     let mut log = Vec::new();
     let mut cur = ev.aicc(&ev.eval(&active));
     log.push(StepLog { action: "Start".into(), term: String::new(), criterion: cur });
@@ -152,13 +170,12 @@ pub fn stepwise_aicc(
                     term,
                     criterion: c,
                 });
+                path.push(snapshot(&active));
             }
             None => break,
         }
     }
-    let mut out: Vec<Term> = terms.iter().zip(&active).filter(|(_, a)| **a).map(|(t, _)| t.clone()).collect();
-    sort_terms(&mut out);
-    Ok((out, log))
+    Ok((path, log))
 }
 
 /// Backward elimination by partial F-test p-value, respecting hierarchy.
@@ -264,12 +281,44 @@ pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Resu
     if n >= 2 * cubic.len() + 4 {
         pool = cubic;
     }
+    // Candidates per transform: every model on the stepwise AICc path (the
+    // AICc minimum alone drops real effects in small designs, where the
+    // small-sample penalty is large), and backward elimination by p-value
+    // from the main effects. The best candidate of each transform by
+    // predicted R² is kept.
     let mut out = Vec::new();
     for tr in transforms {
-        let Ok((terms, _)) = stepwise_aicc(p, response_id, &pool, tr, &start) else { continue };
-        let inp = gather(p, response_id, &terms, tr);
-        let Ok(f) = super::fit::fit(inp) else { continue };
-        out.push(AutoCandidate { transform: tr, terms, pred_r2: f.pred_r2_original(), adj_r2: f.adj_r2, aicc: f.aicc });
+        let mut models: Vec<Vec<Term>> = Vec::new();
+        let mut aicc_final: Option<Vec<Term>> = None;
+        if let Ok((path, _)) = stepwise_aicc_path(p, response_id, &pool, tr, &start) {
+            aicc_final = path.last().cloned();
+            models.extend(path);
+        }
+        if let Ok((terms, _)) = backward_p(p, response_id, &start, tr, 0.10) {
+            models.push(terms);
+        }
+        let mut best: Option<AutoCandidate> = None;
+        let mut seen: Vec<Vec<Term>> = Vec::new();
+        for terms in models {
+            if seen.contains(&terms) {
+                continue;
+            }
+            seen.push(terms.clone());
+            let inp = gather(p, response_id, &terms, tr);
+            let Ok(f) = super::fit::fit(inp) else { continue };
+            // Models other than the AICc minimum need 3 residual df (and a
+            // quarter of the runs), so that a nearly saturated model is not
+            // chosen on a noisy PRESS.
+            if aicc_final.as_ref() != Some(&terms) && f.df_resid < (n as f64 / 4.0).max(3.0) {
+                continue;
+            }
+            let c = AutoCandidate { transform: tr, terms, pred_r2: f.pred_r2_original(), adj_r2: f.adj_r2, aicc: f.aicc };
+            let key = |c: &AutoCandidate| if c.pred_r2.is_nan() { f64::NEG_INFINITY } else { c.pred_r2 };
+            if best.as_ref().is_none_or(|b| key(&c) > key(b)) {
+                best = Some(c);
+            }
+        }
+        out.extend(best);
     }
     out.sort_by(|a, b| {
         let ka = if a.pred_r2.is_nan() { f64::NEG_INFINITY } else { a.pred_r2 };

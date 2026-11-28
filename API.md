@@ -480,7 +480,10 @@ measured environmental and block factors), or a default model.
 **Presets** (`linear`, `2fi`, `quadratic`, `cubic`): for designed factors,
 the full polynomial structure (interactions up to order 2 or 3, squares and
 cubes where the factor type allows them); for mixture components, Scheffé
-products. Environmental factors enter as main effects; with
+products. From `2fi` up, presets also contain the products of each process
+factor with every mixture component except the last: the components sum to
+the total, so `D + A*D + B*D` spans the same columns as `A*D + B*D + C*D`
+and keeps `D` as the hierarchy parent. Environmental factors enter as main effects; with
 `env_interactions`, also as interactions with designed factors (and squared
 terms for quadratic and cubic). Block factors enter as main effects.
 `main` and `interactions` are accepted for `linear` and `2fi`.
@@ -500,7 +503,12 @@ terms for quadratic and cubic). Block factors enter as main effects.
 scale. The candidates combine the transforms None, Ln, Sqrt and Inverse
 (only those valid for the data) with a quadratic term pool (cubic when the
 data allow it). `env_interactions` (default true) adds the products of
-environmental and designed factors to the pool.
+environmental and designed factors to the pool. For each transform the
+candidates are every model on the path of stepwise AICc selection from the
+linear terms, and backward elimination by p-value (α = 0.10) from the linear
+terms; candidates other than the AICc minimum need at least
+max(3, runs / 4) residual df. The table lists the best candidate of each
+transform.
 
 **Transforms**: `None`, `Ln` (`log`), `Log10`, `Square root` (`sqrt`),
 `Inverse` (`1/y`), `Power <λ>` (e.g. `Power 0.5`).
@@ -562,7 +570,10 @@ used for power. The result is
 `{formula, stats, table, warnings, correlation, fds}`:
 
 - `stats`: runs, model coefficients, residual df, D- and G-efficiency, A,
-  average prediction variance.
+  average prediction variance. D-efficiency is relative to an orthogonal
+  design on the coded ±1 cube; for models with mixture components it stays
+  far below 100 % even for the best designs, and `warnings` (and the notes
+  of optimal designs) say so.
 - `table`: per term, the standard error / σ, VIF and power at α = 0.05.
 - `correlation`: heat map plot of |r| between model terms.
 - `fds`: fraction-of-design-space plot.

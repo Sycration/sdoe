@@ -501,7 +501,17 @@ pub fn preset_terms(p: &Project, preset: Preset, env_interactions: bool) -> Vec<
             }
         }
     }
-    // Mixture x process interactions are left to the formula editor.
+    // Mixture x process interactions (presets from 2fi up): each process
+    // factor with every component except the last. The components sum to
+    // the total, so D = A*D + B*D + C*D; D with A*D and B*D spans the same
+    // columns as the three products and keeps D as their hierarchy parent.
+    if order >= 2 && mix.len() >= 2 {
+        for &d in &design {
+            for &m in &mix[..mix.len() - 1] {
+                terms.push(Term::single(m, 1).mul(&Term::single(d, 1)));
+            }
+        }
+    }
     if matches!(preset, Preset::Quadratic | Preset::Cubic) {
         for &f in &design {
             if supports_power(&p.factors[f], 2) {

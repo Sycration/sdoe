@@ -626,6 +626,7 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
         } else {
             String::new()
         }));
+        notes.extend(super::mixture_d_eff_note(p, &layout.terms));
     }
     if !known_env.is_empty() {
         let names: Vec<String> = known_env.iter().map(|&e| p.factors[e].name.clone()).collect();

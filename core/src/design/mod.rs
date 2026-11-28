@@ -148,6 +148,13 @@ pub fn designed_non_mixture(p: &Project) -> Vec<usize> {
     designed(p).into_iter().filter(|&i| !p.factors[i].is_mixture()).collect()
 }
 
+/// Note for D-efficiency of models with mixture components, or None.
+pub fn mixture_d_eff_note(p: &Project, terms: &[crate::model::terms::Term]) -> Option<String> {
+    terms.iter().any(|t| t.factors().any(|f| p.factors[f].is_mixture())).then(|| {
+        "With mixture components, D-efficiency stays far below 100 % even for the best designs (it is relative to an orthogonal design on the coded ±1 cube); compare it only between designs for the same model.".to_string()
+    })
+}
+
 pub fn env_factors(p: &Project) -> Vec<usize> {
     p.factors.iter().enumerate().filter(|(_, f)| f.role == Role::Environmental).map(|(i, _)| i).collect()
 }

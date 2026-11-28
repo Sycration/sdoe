@@ -60,6 +60,7 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
     let ginv = inverse_spd(&g).unwrap_or_else(|| d.xtx_inverse());
     let logdet: f64 = (0..r).map(|i| d.r[(i, i)].abs().ln()).sum::<f64>() * 2.0;
     let d_eff = if r == pc { 100.0 * (logdet / pc as f64).exp() / n as f64 } else { 0.0 };
+    warnings.extend(super::mixture_d_eff_note(p, terms));
     let a_value = ginv.trace();
     let kept_labels: Vec<String> = d.kept.iter().map(|&c| layout.columns[c].label.clone()).collect();
     let se_unit: Vec<f64> = (0..r).map(|i| ginv[(i, i)].sqrt()).collect();
