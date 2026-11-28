@@ -104,10 +104,18 @@ if (replay.length) {
     let differ = 0;
     let worst = 0;
     const number = /-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g;
+    // In badly conditioned fits, a coefficient near 0 (relative to the other
+    // numbers of the reply) carries the rounding error of the large ones, so
+    // differences below 1e-12 of the largest number of the value also count
+    // as rounding. `scale` is the largest number of the reply.
+    let scale = 0;
     const close = (a, b) => {
         const d = Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-300);
-        if (a !== b) worst = Math.max(worst, d);
-        return a === b || d <= 1e-9;
+        if (a === b || d <= 1e-9) {
+            if (a !== b) worst = Math.max(worst, d);
+            return true;
+        }
+        return Math.abs(a - b) <= 1e-12 * scale;
     };
     const same = (a, b) => {
         if (typeof a === "number" && typeof b === "number") return close(a, b);
@@ -129,7 +137,7 @@ if (replay.length) {
     for (let i = 0; i < lines.length; i++) {
         if (lines[i] === replies[i]) {
             exact += 1;
-        } else if (!same(JSON.parse(lines[i]), JSON.parse(replies[i]))) {
+        } else if (((scale = (lines[i].match(number) ?? []).reduce((m, x) => Math.max(m, Math.abs(Number(x))), 0)), !same(JSON.parse(lines[i]), JSON.parse(replies[i])))) {
             differ += 1;
             if (differ <= 5) console.log(`differs: ${commands[i].slice(0, 120)}\n  native ${lines[i].slice(0, 300)}\n  wasm   ${replies[i].slice(0, 300)}`);
         }
