@@ -7,6 +7,8 @@
 #   sdoe-web-<v>-<platform>[.exe]      web server with the WebAssembly build of the
 #                                      application built in (Linux x86_64 and
 #                                      aarch64, static; Windows x86_64; macOS universal)
+#   sdoe-web-<v>-android-<abi>         the same web server for Android (command line, e.g.
+#                                      Termux), one executable for each of 4 ABIs
 #   libsdoe-<v>-linux-x86_64.tar.gz    shared library (glibc 2.28 or newer)
 #   libsdoe-<v>-linux-aarch64.tar.gz   shared library (glibc 2.28 or newer)
 #   libsdoe-<v>-windows-x86_64.zip     DLL with MinGW and MSVC import libraries
@@ -28,7 +30,7 @@
 # Usage: scripts/release.sh [--skip-tests] [--add] [step...]
 # Steps (default: all): lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64
 #                       lib-macos lib-android lib-wasm app-linux-x86_64
-#                       app-windows-x86_64 app-macos web
+#                       app-windows-x86_64 app-macos web web-android
 #
 # --add puts the assets of the given steps into an existing dist/v<version>/
 # (existing files stay and are not replaced) and writes new checksums and
@@ -39,13 +41,13 @@
 #             when the AppImage is built
 #   lib-linux-*:   cargo-zigbuild and zig
 #   lib-windows-*: mingw64-gcc, zig (MSVC import library)
-#   lib-android:   cargo-ndk and the Android NDK (ANDROID_NDK_HOME)
+#   lib-android, web-android:   cargo-ndk and the Android NDK (ANDROID_NDK_HOME)
 #   lib-wasm:      nodejs (tests)
 #   *-macos:       osxcross (its target/bin on PATH, or OSXCROSS_BIN), python3
 #   app-macos:     the host Qt (QMAKE) and Qt for macOS of the same version
 #                  (MACOS_QT; by default downloaded with aqtinstall into
 #                  build/tools on first use)
-#   web:           the host Qt, Qt for WebAssembly of the same version
+#   web, web-android: the host Qt, Qt for WebAssembly of the same version
 #                  (WASM_QT; downloaded like MACOS_QT), emscripten in the version
 #                  of that Qt (emcc on PATH, or EMSDK), and what lib-linux-*,
 #                  lib-windows-* and *-macos need
@@ -92,7 +94,7 @@ if [ -n "${SDOE_LINUX_CONTAINER:-}" ] && [ -f /opt/rh/gcc-toolset-11/enable ]; t
     . /opt/rh/gcc-toolset-11/enable
 fi
 
-ALL_STEPS=(lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64 lib-macos lib-android lib-wasm app-linux-x86_64 app-windows-x86_64 app-macos web)
+ALL_STEPS=(lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64 lib-macos lib-android lib-wasm app-linux-x86_64 app-windows-x86_64 app-macos web web-android)
 ANDROID_ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
 ANDROID_RUST_TARGETS=(aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android)
 
@@ -183,7 +185,7 @@ if wants lib-windows-x86_64; then
     need x86_64-w64-mingw32-objdump "dnf install mingw64-binutils"
     need zig
 fi
-if wants lib-android; then
+if wants lib-android || wants web-android; then
     need cargo-ndk "cargo install cargo-ndk"
     if [ -z "${ANDROID_NDK_HOME:-}" ]; then
         ANDROID_NDK_HOME=$(ls -d "$HOME"/Android/ndk/*/ "$HOME"/Android/Sdk/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
@@ -195,7 +197,7 @@ fi
 if wants lib-wasm && [ "$SKIP_TESTS" = 0 ]; then
     need node "dnf install nodejs"
 fi
-if wants web; then
+if wants web || wants web-android; then
     need "$QMAKE" "dnf install qt6-qtbase-devel qt6-qtdeclarative-devel"
     need cargo-zigbuild "cargo install cargo-zigbuild"
     need zig
@@ -814,9 +816,10 @@ LINK_EOF
     pack_zip "sdoe-$VERSION-macos"
 }
 
-# The application for WebAssembly (Qt for WebAssembly, emscripten) and the
-# sdoe-web server with it built in, for Linux, Windows and macOS.
-web() {
+# The application for WebAssembly (Qt for WebAssembly, emscripten), built
+# once into $WORK/web/app for the sdoe-web servers.
+web_app() {
+    [ ! -f "$WORK/web/app/sdoe.wasm" ] || return 0
     say "Application: WebAssembly"
     local version
     version=$("$QMAKE" -query QT_VERSION)
@@ -846,9 +849,13 @@ web() {
         cargo build --release -p sdoe-app --target wasm32-unknown-emscripten
     local rel="$CARGO_TARGET_DIR/wasm32-unknown-emscripten/release"
     cp "$rel/sdoe.js" "$rel/sdoe.wasm" "$WASM_QT/plugins/platforms/qtloader.js" "$app/"
+}
 
+# The sdoe-web server with the application built in, for Linux, Windows and macOS.
+web() {
+    web_app
     say "Web server: Linux, Windows, macOS"
-    export SDOE_WEB_APP="$app"
+    export SDOE_WEB_APP="$WORK/web/app"
     local arch
     for arch in x86_64 aarch64; do
         rust_target "$arch-unknown-linux-musl"
@@ -877,6 +884,25 @@ web() {
     unset SDOE_WEB_APP
 }
 
+# The sdoe-web server for Android: command-line executables (Termux or adb
+# shell) for each ABI, with the application built in.
+web_android() {
+    web_app
+    say "Web server: Android (${ANDROID_ABIS[*]}, API $ANDROID_API)"
+    local i args=()
+    for i in "${!ANDROID_ABIS[@]}"; do
+        rust_target "${ANDROID_RUST_TARGETS[$i]}"
+        args+=(-t "${ANDROID_ABIS[$i]}")
+    done
+    # cargo-ndk copies only libraries, so the executables are taken from the target directory.
+    SDOE_WEB_APP="$WORK/web/app" cargo ndk -P "$ANDROID_API" "${args[@]}" build --release -p sdoe-web
+    for i in "${!ANDROID_ABIS[@]}"; do
+        local exe="$CARGO_TARGET_DIR/${ANDROID_RUST_TARGETS[$i]}/release/sdoe-web"
+        [ -f "$exe" ] || die "sdoe-web for ${ANDROID_ABIS[$i]} is missing"
+        cp "$exe" "$OUT/sdoe-web-$VERSION-android-${ANDROID_ABIS[$i]}"
+    done
+}
+
 # ---------------------------------------------------------------------------
 
 wants lib-linux-x86_64 && lib_linux x86_64
@@ -889,6 +915,7 @@ wants app-linux-x86_64 && app_linux
 wants app-windows-x86_64 && app_windows
 wants app-macos && app_macos
 wants web && web
+wants web-android && web_android
 
 # The nested container run only builds its step; the outer run finalizes.
 if [ "$SKIP_FINALIZE" = 1 ]; then
@@ -940,6 +967,7 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
             sdoe-web-*linux-x86_64) what="Web server with the application for the browser: Linux x86_64 (static)" ;;
             sdoe-web-*linux-aarch64) what="Web server with the application for the browser: Linux ARM64 (static)" ;;
             sdoe-web-*windows*) what="Web server with the application for the browser: Windows x86_64" ;;
+            sdoe-web-*android*) what="Web server with the application for the browser: Android API $ANDROID_API+ command-line executable (Termux or adb shell), ABI ${name##*android-}" ;;
             sdoe-web-*macos) what="Web server with the application for the browser: macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal" ;;
             *.AppImage) what="Desktop application for Linux x86_64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
             sdoe-*windows*) what="Desktop application for Windows x86_64 (unzip and run sdoe.exe)" ;;
