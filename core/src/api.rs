@@ -956,6 +956,18 @@ impl Engine {
                 cols.push(format!("{} SD", r.name));
             }
         }
+        // Predictions within 1e-9 of 0, relative to the observed scale of the
+        // response, are shown as 0 (an optimum on the bound of a goal can end
+        // at e.g. -2.9e-11).
+        let scales: Vec<f64> = prob
+            .models
+            .iter()
+            .map(|m| {
+                let id = p.responses[m.index].id;
+                p.runs.iter().filter_map(|r| r.responses.get(&id)).fold(0.0f64, |a, y| a.max(y.abs()))
+            })
+            .collect();
+        let snap = |x: f64, scale: f64| if x.abs() <= 1e-9 * scale { 0.0 } else { x };
         let refs: Vec<&str> = cols.iter().map(String::as_str).collect();
         let mut numeric = vec![true, true];
         numeric.extend(dec_sorted.iter().map(|&f| p.factors[f].is_numeric()));
@@ -978,10 +990,10 @@ impl Engine {
                     values.insert(fac.id.to_string(), json!(display_value(p, fi, pt[fi])));
                 }
             }
-            for (mean, sd, _) in &e.responses {
-                row.push(num(*mean, 5));
+            for ((mean, sd, _), &scale) in e.responses.iter().zip(&scales) {
+                row.push(num(snap(*mean, scale), 5));
                 if robust {
-                    row.push(num(*sd, 4));
+                    row.push(num(snap(*sd, scale), 4));
                 }
             }
             t.push(row, &i.to_string(), if i == 0 { "good" } else { "" });

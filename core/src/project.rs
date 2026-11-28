@@ -521,7 +521,9 @@ impl Project {
         }
     }
 
-    /// Converts a coded value back to actual units.
+    /// Converts a coded value back to actual units. Numbers are rounded to 12
+    /// significant digits, so that e.g. 1.2 is stored as 1.2 and not as
+    /// 1.1999999999999997 after the round trip through coded units.
     pub fn decode(&self, fi: usize, c: Coded) -> Value {
         let f = &self.factors[fi];
         match (&f.kind, c) {
@@ -534,7 +536,7 @@ impl Project {
             }
             (FactorKind::Mixture { low, .. }, c) => {
                 let mc = self.mixture_coding();
-                Value::Num(low + c.num() * mc.span())
+                Value::Num(clean(low + c.num() * mc.span()))
             }
             (FactorKind::Discrete { levels }, c) => {
                 let (ce, h) = f.center_half();
@@ -543,7 +545,7 @@ impl Project {
             }
             (_, c) => {
                 let (ce, h) = f.center_half();
-                Value::Num(ce + c.num() * h)
+                Value::Num(clean(ce + c.num() * h))
             }
         }
     }
@@ -594,4 +596,12 @@ pub fn symbol_for(i: usize) -> String {
         let b = i % n;
         format!("{}{}", symbol_for(a), LETTERS[b] as char)
     }
+}
+
+/// Rounds `x` to 12 significant digits (removes rounding noise of the coding).
+fn clean(x: f64) -> f64 {
+    if x == 0.0 || !x.is_finite() {
+        return x;
+    }
+    format!("{x:.11e}").parse().unwrap_or(x)
 }

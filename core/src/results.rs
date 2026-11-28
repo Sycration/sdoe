@@ -922,23 +922,35 @@ pub fn data_scatter(p: &Project, rid: u64, fi: usize) -> Result<Plot, String> {
 }
 
 /// Signal-to-noise (Taguchi) analysis grouped by controlled-factor settings.
+/// Key part of a conditional factor that does not apply in a run.
+const INACTIVE: &str = "—";
+
 pub fn robustness(p: &Project, rid: u64, sn: &str) -> Result<Json, String> {
     let control: Vec<usize> = (0..p.factors.len()).filter(|&i| p.factors[i].role == Role::Controlled).collect();
     if control.is_empty() {
         return Err("no controlled factors".into());
     }
+    let conds = crate::condition::coded_conditions(p);
     let mut groups: Vec<(Vec<String>, Vec<f64>)> = Vec::new();
-    for r in &p.runs {
+    for (ri, r) in p.runs.iter().enumerate() {
         if r.status == RunStatus::Excluded {
             continue;
         }
         let Some(&y) = r.responses.get(&rid) else { continue };
+        let active = crate::condition::run_activity(p, &conds, ri);
+        // A conditional factor that does not apply in the run is a key part
+        // of its own ("—"), so the run stays in the analysis.
         let key: Option<Vec<String>> = control
             .iter()
-            .map(|&f| r.settings.get(&p.factors[f].id).map(|v| match v {
-                crate::project::Value::Num(x) => num(*x, 8),
-                crate::project::Value::Text(t) => t.clone(),
-            }))
+            .map(|&f| {
+                if active[f] == Some(false) {
+                    return Some(INACTIVE.to_string());
+                }
+                r.settings.get(&p.factors[f].id).map(|v| match v {
+                    crate::project::Value::Num(x) => num(*x, 8),
+                    crate::project::Value::Text(t) => t.clone(),
+                })
+            })
             .collect();
         let Some(key) = key else { continue };
         match groups.iter_mut().find(|g| g.0 == key) {
@@ -978,7 +990,8 @@ pub fn robustness(p: &Project, rid: u64, sn: &str) -> Result<Json, String> {
     let mut plots = Vec::new();
     let mut best = Vec::new();
     for (k, &f) in control.iter().enumerate() {
-        let mut levels: Vec<String> = usable.iter().map(|g| g.0[k].clone()).collect();
+        // Groups where the factor does not apply have no level of it.
+        let mut levels: Vec<String> = usable.iter().map(|g| g.0[k].clone()).filter(|l| l != INACTIVE).collect();
         levels.sort_by(|a, b| match (format::parse_num(a), format::parse_num(b)) {
             (Some(x), Some(y)) => x.total_cmp(&y),
             _ => a.cmp(b),

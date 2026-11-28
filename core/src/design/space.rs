@@ -11,10 +11,11 @@ pub fn latin_hypercube(p: &Project, o: &Opts) -> Result<Generated, String> {
     if fs.is_empty() {
         return Err("no controlled or noise factors".into());
     }
-    let n = o.int("runs", 10).clamp(2, 5000) as usize;
+    let k = fs.len();
+    // Default: 10 runs per factor, as in the method catalogue.
+    let n = o.int("runs", (10 * k) as i64).clamp(2, 5000) as usize;
     let iters = o.int("iterations", 2000).clamp(0, 200_000) as usize;
     let mut rng = Rng::new(o.int("seed", 1).max(0) as u64);
-    let k = fs.len();
     for &f in &fs {
         if !matches!(p.factors[f].kind, FactorKind::Continuous { .. }) && level_grid(p, f, 2).is_empty() {
             return Err(format!("factor {} has no levels", p.factors[f].name));
