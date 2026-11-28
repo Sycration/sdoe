@@ -1,0 +1,1333 @@
+{
+  "format": 1,
+  "title": "Injection moulding of a PA6 connector housing: robust parameter design",
+  "notes": "Robust parameter study for an unfilled PA6 connector housing on a 110 t machine with a 2-cavity hot-runner mould. Four machine settings are varied: melt temperature, hold pressure, cooling time and mould temperature. Two noise factors vary in production and cannot be held constant: the resin lot (two lots with different viscosity) and the humidity at which the parts are conditioned. Both are set on purpose in the experiment. Each run is one machine condition with one resin lot and one conditioning humidity; five parts are collected after the process has stabilised and the recorded values are the averages. Shrinkage is measured on the 40 mm length after 24 h conditioning (target 1.20 %), weight on a 0.01 g balance and warpage as flatness deviation on the CMM. The question is which machine settings give a shrinkage close to target that changes little between resin lots and humidities.\n\nThe values in this file are simulated (generated from a plausible moulding model with random noise); they are not measurements. The design is the 36-run combined array. Analysis: shrinkage falls with hold pressure and cooling time and rises with mould temperature; the lot-to-lot difference is smaller at high hold pressure and the humidity effect is smaller with a warm mould, so hold pressure and mould temperature are the settings that make the part robust. Weight depends mainly on hold pressure; warpage is lowest at a long cooling time. The optimiser averages over both noise factors. One run was a short shot (excluded) and one weight is missing.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Melt temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 230.0,
+        "high": 270.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Hold pressure",
+      "units": "bar",
+      "kind": {
+        "type": "continuous",
+        "low": 400.0,
+        "high": 700.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Cooling time",
+      "units": "s",
+      "kind": {
+        "type": "continuous",
+        "low": 8.0,
+        "high": 16.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Mould temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 50.0,
+        "high": 90.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Resin lot",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Lot 4471",
+          "Lot 4518"
+        ]
+      },
+      "role": "noise"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Conditioning humidity",
+      "units": "%RH",
+      "kind": {
+        "type": "discrete",
+        "levels": [
+          35.0,
+          65.0
+        ]
+      },
+      "role": "noise"
+    }
+  ],
+  "responses": [
+    {
+      "id": 7,
+      "name": "Shrinkage",
+      "units": "%",
+      "goal": "target",
+      "lower": 1.1,
+      "target": 1.2,
+      "upper": 1.3,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 8,
+      "name": "Part weight",
+      "units": "g",
+      "goal": "in_range",
+      "lower": 18.4,
+      "target": null,
+      "upper": 18.9,
+      "weight": 1.0,
+      "importance": 2.0
+    },
+    {
+      "id": 9,
+      "name": "Warpage",
+      "units": "mm",
+      "goal": "minimize",
+      "lower": 0.05,
+      "target": null,
+      "upper": 0.25,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 36,
+      "std_order": 27,
+      "run_order": 1,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.211,
+        "8": 18.45,
+        "9": 0.077
+      },
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 24,
+      "run_order": 2,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.508,
+        "8": 18.53,
+        "9": 0.153
+      },
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 17,
+      "run_order": 3,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.25,
+        "8": 18.37,
+        "9": 0.125
+      },
+      "note": ""
+    },
+    {
+      "id": 42,
+      "std_order": 33,
+      "run_order": 4,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 12.8,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.182,
+        "8": 18.74,
+        "9": 0.077
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 13,
+      "run_order": 5,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.377,
+        "8": 18.47,
+        "9": 0.18
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 10,
+      "run_order": 6,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.127,
+        "8": 18.69,
+        "9": 0.108
+      },
+      "note": ""
+    },
+    {
+      "id": 44,
+      "std_order": 35,
+      "run_order": 7,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.336,
+        "8": 18.72,
+        "9": 0.24
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 12,
+      "run_order": 8,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.383,
+        "8": 18.33,
+        "9": 0.211
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 5,
+      "run_order": 9,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.194,
+        "8": 18.64,
+        "9": 0.128
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 2,
+      "run_order": 10,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.002,
+        "8": 18.82,
+        "9": 0.07
+      },
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 22,
+      "run_order": 11,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.133,
+        "8": 18.48,
+        "9": 0.091
+      },
+      "note": ""
+    },
+    {
+      "id": 45,
+      "std_order": 36,
+      "run_order": 12,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.384,
+        "8": 18.5,
+        "9": 0.159
+      },
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 19,
+      "run_order": 13,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.258,
+        "8": 18.44,
+        "9": 0.076
+      },
+      "note": ""
+    },
+    {
+      "id": 34,
+      "std_order": 25,
+      "run_order": 14,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.504,
+        "8": 18.37,
+        "9": 0.238
+      },
+      "note": ""
+    },
+    {
+      "id": 35,
+      "std_order": 26,
+      "run_order": 15,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.357,
+        "8": 18.72,
+        "9": 0.213
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 8,
+      "run_order": 16,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.248,
+        "8": 18.69,
+        "9": 0.226
+      },
+      "note": ""
+    },
+    {
+      "id": 40,
+      "std_order": 31,
+      "run_order": 17,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 550.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.246,
+        "8": 18.6,
+        "9": 0.138
+      },
+      "note": ""
+    },
+    {
+      "id": 41,
+      "std_order": 32,
+      "run_order": 18,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 550.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.233,
+        "8": 18.67,
+        "9": 0.082
+      },
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 20,
+      "run_order": 19,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.125,
+        "8": 18.81,
+        "9": 0.068
+      },
+      "note": ""
+    },
+    {
+      "id": 39,
+      "std_order": 30,
+      "run_order": 20,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 0.941,
+        "8": 18.66,
+        "9": 0.038
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 7,
+      "run_order": 21,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.443,
+        "8": 18.61,
+        "9": 0.117
+      },
+      "note": ""
+    },
+    {
+      "id": 43,
+      "std_order": 34,
+      "run_order": 22,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 550.0,
+        "3": 12.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.157,
+        "8": 18.7,
+        "9": 0.109
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 1,
+      "run_order": 23,
+      "point_type": "optimal",
+      "status": "excluded",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {},
+      "note": "Short shot: latch tip not filled on cavity 2; no parts measured"
+    },
+    {
+      "id": 24,
+      "std_order": 15,
+      "run_order": 24,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.178,
+        "8": 18.34,
+        "9": 0.146
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 6,
+      "run_order": 25,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.241,
+        "8": 18.8,
+        "9": 0.189
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 16,
+      "run_order": 26,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 520.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.51,
+        "8": 18.66,
+        "9": 0.261
+      },
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 18,
+      "run_order": 27,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 12.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.619,
+        "8": 18.56,
+        "9": 0.206
+      },
+      "note": ""
+    },
+    {
+      "id": 38,
+      "std_order": 29,
+      "run_order": 28,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.05,
+        "8": 18.67,
+        "9": 0.153
+      },
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 21,
+      "run_order": 29,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 12.8,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.262,
+        "8": 18.69,
+        "9": 0.137
+      },
+      "note": ""
+    },
+    {
+      "id": 37,
+      "std_order": 28,
+      "run_order": 30,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.295,
+        "8": 18.85,
+        "9": 0.149
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 9,
+      "run_order": 31,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 400.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4518",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.442,
+        "8": 18.43,
+        "9": 0.145
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 3,
+      "run_order": 32,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 16.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 65.0
+      },
+      "responses": {
+        "7": 1.125,
+        "8": 18.65,
+        "9": 0.097
+      },
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 23,
+      "run_order": 33,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4518",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.371,
+        "8": 18.5,
+        "9": 0.202
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 11,
+      "run_order": 34,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 400.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.456,
+        "8": 18.4,
+        "9": 0.229
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 4,
+      "run_order": 35,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 230.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 90.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.202,
+        "8": 18.56,
+        "9": 0.166
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 14,
+      "run_order": 36,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 270.0,
+        "2": 700.0,
+        "3": 8.0,
+        "4": 50.0,
+        "5": "Lot 4471",
+        "6": 35.0
+      },
+      "responses": {
+        "7": 1.064,
+        "8": 18.69,
+        "9": 0.149
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "7": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "8": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "9": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Optimal (custom)",
+    "notes": [
+      "D-optimal design: 36 runs for a model with 24 coefficients.",
+      "D-efficiency 75.62%, A = 1.982."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          2
+        ]
+      ],
+      [
+        [
+          3,
+          2
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {
+      "5": {
+        "mode": "random",
+        "value": null,
+        "mean": null,
+        "sd": null
+      },
+      "6": {
+        "mode": "random",
+        "value": null,
+        "mean": null,
+        "sd": null
+      }
+    },
+    "fixed": {}
+  },
+  "next_id": 46
+}

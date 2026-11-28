@@ -43,7 +43,7 @@ File > Open example offers two projects with simulated data:
 | Reactor with measured humidity | Temperature, Time, Catalyst (categorical), Stirring (discrete) and Humidity (environmental), responses Yield and Impurity, 26 runs from an optimal design, and a fitted Yield model. |
 | Polymer blend (mixture) | Three mixture components (Resin, Hardener, Filler) with lower bounds, response Strength, and a simplex lattice design with data. |
 
-An example opens on the Analysis page. The `examples/` directory of the source tree holds more projects, which File > Open… loads. The names end in `-planned` (a design without data), `-template` (factors and responses only) or neither (a design with data). `field-datacentre-cooling-log.sdoe` has no design: it holds observational data.
+An example opens on the Analysis page. The `examples/` directory of the source tree holds more projects, which File > Open… loads. Every project comes as a pair: `<name>-blank.sdoe` holds the factors, responses and the planned design without results, and `<name>-data.sdoe` holds the same project with simulated results, models and optimiser settings. The project notes of a data file describe the project. `field-datacentre-cooling-log-blank.sdoe` has no runs because the project has no design: its data file holds observational data.
 
 ### Undo and redo
 

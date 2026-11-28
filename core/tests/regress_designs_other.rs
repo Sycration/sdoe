@@ -208,3 +208,34 @@ fn optimal_design_with_fixed_range_factor_keeps_the_single_value() {
         assert!(vals.iter().all(|v| *v == 5.0), "values of the factor fixed at 5 are {vals:?}, expected all 5");
     }
 }
+
+/// Design settings came out of the coded round trip with rounding noise,
+/// e.g. 1.1999999999999997 for a level of 1.2. (Designs with irrational
+/// points, such as rotatable CCDs, are left out.)
+#[test]
+fn design_settings_have_no_rounding_noise() {
+    let p = project(vec![cont(1, 1.2, 3.7), cont(2, 0.1, 0.7), cont(3, -2.3, 4.1)]);
+    let mut e = engine_with_project(&p);
+    for (method, opts) in [("taguchi", json!({"levels": "3"})), ("box_behnken", json!({})), ("full_factorial", json!({"levels": 5}))] {
+        call(&mut e, "design.preview", json!({"method": method, "options": opts}));
+        call(&mut e, "design.apply", json!({"randomize": false}));
+        let text = call(&mut e, "project.save", json!({}))["text"].as_str().unwrap().to_string();
+        let saved: Value = serde_json::from_str(&text).unwrap();
+        for r in saved["runs"].as_array().unwrap() {
+            for v in r["settings"].as_object().unwrap().values() {
+                let x = v.as_f64().unwrap();
+                let short: f64 = format!("{x:.9}").parse().unwrap();
+                assert!(x == short, "{method}: setting {x} has rounding noise");
+            }
+        }
+    }
+}
+
+/// Without `runs`, the Latin hypercube had 10 runs instead of the documented
+/// 10 per factor.
+#[test]
+fn lhs_default_run_count_is_ten_per_factor() {
+    let mut e = engine_with_project(&project(vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0), cat(3, &["X", "Y"])]));
+    let pv = call(&mut e, "design.preview", json!({"method": "lhs", "options": {}}));
+    assert_eq!(pv["runs"], json!(30), "{}", pv["runs"]);
+}

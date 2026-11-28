@@ -1,0 +1,975 @@
+{
+  "format": 1,
+  "title": "Quench and temper of 42CrMo4 shafts",
+  "notes": "Hardening and tempering study on Ø40 mm 42CrMo4 shafts in a sealed-quench furnace. Each run is one shaft. The austenitising temperature, soak time, quench medium, tempering temperature and tempering time are varied over wide ranges, so the design fills the space instead of fixing a few levels. The quench bath temperature drifts with the load sequence (the bath warms with each quench until it is cooled) and is recorded for each shaft as an environmental factor. Hardness is measured at mid-radius (HRC, mean of five indents), impact energy with Charpy V specimens at -20 °C (mean of three), distortion as total runout between centres.\n\nPlan: a Latin hypercube design of 50 shafts (ten per controlled factor, the default in the Design page), a maximin arrangement; the discrete and categorical factors are balanced over their levels. Measure the bath temperature at the moment of the quench and enter it with the three responses.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Austenitising temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 830.0,
+        "high": 880.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Soak time",
+      "units": "min",
+      "kind": {
+        "type": "continuous",
+        "low": 30.0,
+        "high": 90.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Quench medium",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Oil",
+          "Polymer 10 %",
+          "Polymer 20 %"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Tempering temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 450.0,
+        "high": 650.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Tempering time",
+      "units": "h",
+      "kind": {
+        "type": "discrete",
+        "levels": [
+          1.0,
+          2.0,
+          4.0
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Quench bath temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 30.0,
+        "high": 70.0
+      },
+      "role": "environmental"
+    }
+  ],
+  "responses": [
+    {
+      "id": 7,
+      "name": "Hardness",
+      "units": "HRC",
+      "goal": "target",
+      "lower": 30.0,
+      "target": 32.0,
+      "upper": 34.0,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 8,
+      "name": "Charpy impact energy",
+      "units": "J",
+      "goal": "maximize",
+      "lower": 40.0,
+      "target": null,
+      "upper": 100.0,
+      "weight": 1.0,
+      "importance": 4.0
+    },
+    {
+      "id": 9,
+      "name": "Runout",
+      "units": "mm",
+      "goal": "minimize",
+      "lower": 0.03,
+      "target": null,
+      "upper": 0.15,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 59,
+      "std_order": 50,
+      "run_order": 1,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 861.5,
+        "2": 52.2,
+        "3": "Polymer 10 %",
+        "4": 524.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 6,
+      "run_order": 2,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 858.5,
+        "2": 36.6,
+        "3": "Polymer 10 %",
+        "4": 500.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 9,
+      "run_order": 3,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 865.5,
+        "2": 69.0,
+        "3": "Oil",
+        "4": 480.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 1,
+      "run_order": 4,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 856.5,
+        "2": 53.4,
+        "3": "Polymer 20 %",
+        "4": 520.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 45,
+      "std_order": 36,
+      "run_order": 5,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 857.5,
+        "2": 84.6,
+        "3": "Polymer 10 %",
+        "4": 604.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 18,
+      "run_order": 6,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 874.5,
+        "2": 61.8,
+        "3": "Polymer 10 %",
+        "4": 528.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 4,
+      "run_order": 7,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 841.5,
+        "2": 59.4,
+        "3": "Polymer 10 %",
+        "4": 620.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 22,
+      "run_order": 8,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 855.5,
+        "2": 45.0,
+        "3": "Polymer 20 %",
+        "4": 544.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 17,
+      "run_order": 9,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 854.5,
+        "2": 60.6,
+        "3": "Oil",
+        "4": 492.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 8,
+      "run_order": 10,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 877.5,
+        "2": 42.6,
+        "3": "Oil",
+        "4": 484.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 14,
+      "run_order": 11,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 837.5,
+        "2": 34.2,
+        "3": "Polymer 10 %",
+        "4": 616.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 47,
+      "std_order": 38,
+      "run_order": 12,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 852.5,
+        "2": 47.4,
+        "3": "Polymer 20 %",
+        "4": 540.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 5,
+      "run_order": 13,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 833.5,
+        "2": 88.2,
+        "3": "Polymer 10 %",
+        "4": 556.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 42,
+      "std_order": 33,
+      "run_order": 14,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 864.5,
+        "2": 51.0,
+        "3": "Oil",
+        "4": 504.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 24,
+      "run_order": 15,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 834.5,
+        "2": 64.2,
+        "3": "Polymer 20 %",
+        "4": 536.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 37,
+      "std_order": 28,
+      "run_order": 16,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 878.5,
+        "2": 30.6,
+        "3": "Polymer 20 %",
+        "4": 452.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 16,
+      "run_order": 17,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 842.5,
+        "2": 70.2,
+        "3": "Oil",
+        "4": 508.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 21,
+      "run_order": 18,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 875.5,
+        "2": 67.8,
+        "3": "Polymer 10 %",
+        "4": 496.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 56,
+      "std_order": 47,
+      "run_order": 19,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 860.5,
+        "2": 63.0,
+        "3": "Oil",
+        "4": 600.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 10,
+      "run_order": 20,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 879.5,
+        "2": 57.0,
+        "3": "Oil",
+        "4": 472.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 49,
+      "std_order": 40,
+      "run_order": 21,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 848.5,
+        "2": 41.4,
+        "3": "Oil",
+        "4": 488.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 13,
+      "run_order": 22,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 871.5,
+        "2": 35.4,
+        "3": "Oil",
+        "4": 584.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 51,
+      "std_order": 42,
+      "run_order": 23,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 872.5,
+        "2": 66.6,
+        "3": "Polymer 20 %",
+        "4": 552.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 2,
+      "run_order": 24,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 868.5,
+        "2": 43.8,
+        "3": "Polymer 20 %",
+        "4": 632.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 39,
+      "std_order": 30,
+      "run_order": 25,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 838.5,
+        "2": 78.6,
+        "3": "Polymer 20 %",
+        "4": 612.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 15,
+      "run_order": 26,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 850.5,
+        "2": 49.8,
+        "3": "Polymer 10 %",
+        "4": 580.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 34,
+      "std_order": 25,
+      "run_order": 27,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 873.5,
+        "2": 37.8,
+        "3": "Oil",
+        "4": 576.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 43,
+      "std_order": 34,
+      "run_order": 28,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 851.5,
+        "2": 39.0,
+        "3": "Polymer 10 %",
+        "4": 636.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 11,
+      "run_order": 29,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 849.5,
+        "2": 46.2,
+        "3": "Oil",
+        "4": 568.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 50,
+      "std_order": 41,
+      "run_order": 30,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 832.5,
+        "2": 81.0,
+        "3": "Polymer 10 %",
+        "4": 464.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 3,
+      "run_order": 31,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 859.5,
+        "2": 40.2,
+        "3": "Polymer 20 %",
+        "4": 588.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 7,
+      "run_order": 32,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 831.5,
+        "2": 33.0,
+        "3": "Polymer 10 %",
+        "4": 532.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 53,
+      "std_order": 44,
+      "run_order": 33,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 870.5,
+        "2": 75.0,
+        "3": "Oil",
+        "4": 460.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 23,
+      "run_order": 34,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 839.5,
+        "2": 85.8,
+        "3": "Polymer 10 %",
+        "4": 564.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 55,
+      "std_order": 46,
+      "run_order": 35,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 863.5,
+        "2": 87.0,
+        "3": "Polymer 10 %",
+        "4": 560.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 41,
+      "std_order": 32,
+      "run_order": 36,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 847.5,
+        "2": 55.8,
+        "3": "Polymer 20 %",
+        "4": 548.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 48,
+      "std_order": 39,
+      "run_order": 37,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 845.5,
+        "2": 76.2,
+        "3": "Oil",
+        "4": 572.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 52,
+      "std_order": 43,
+      "run_order": 38,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 843.5,
+        "2": 72.6,
+        "3": "Polymer 20 %",
+        "4": 516.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 58,
+      "std_order": 49,
+      "run_order": 39,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 853.5,
+        "2": 83.4,
+        "3": "Oil",
+        "4": 468.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 38,
+      "std_order": 29,
+      "run_order": 40,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 844.5,
+        "2": 48.6,
+        "3": "Polymer 20 %",
+        "4": 608.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 40,
+      "std_order": 31,
+      "run_order": 41,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 830.5,
+        "2": 58.2,
+        "3": "Polymer 20 %",
+        "4": 644.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 44,
+      "std_order": 35,
+      "run_order": 42,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 836.5,
+        "2": 77.4,
+        "3": "Oil",
+        "4": 592.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 12,
+      "run_order": 43,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 840.5,
+        "2": 65.4,
+        "3": "Polymer 20 %",
+        "4": 648.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 19,
+      "run_order": 44,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 866.5,
+        "2": 82.2,
+        "3": "Oil",
+        "4": 640.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 20,
+      "run_order": 45,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 876.5,
+        "2": 54.6,
+        "3": "Polymer 10 %",
+        "4": 596.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 54,
+      "std_order": 45,
+      "run_order": 46,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 835.5,
+        "2": 89.4,
+        "3": "Polymer 10 %",
+        "4": 628.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 36,
+      "std_order": 27,
+      "run_order": 47,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 869.5,
+        "2": 71.4,
+        "3": "Polymer 20 %",
+        "4": 512.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 46,
+      "std_order": 37,
+      "run_order": 48,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 862.5,
+        "2": 73.8,
+        "3": "Polymer 20 %",
+        "4": 456.0,
+        "5": 2.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 35,
+      "std_order": 26,
+      "run_order": 49,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 846.5,
+        "2": 31.8,
+        "3": "Oil",
+        "4": 476.0,
+        "5": 4.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 57,
+      "std_order": 48,
+      "run_order": 50,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 867.5,
+        "2": 79.8,
+        "3": "Polymer 10 %",
+        "4": 624.0,
+        "5": 1.0
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Latin hypercube",
+    "notes": [
+      "Latin hypercube with 50 runs; continuous factors take 50 distinct levels.",
+      "Minimum distance between runs: 0.4472 (coded units).",
+      "Environmental factors (Quench bath temperature) are not set by the design; record their measured values for each run. The analysis includes them as covariates."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 60
+}

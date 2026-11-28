@@ -20,7 +20,7 @@ fn reactor() -> sdoe::Engine {
 
 /// Value of the face milling example project file.
 fn milling() -> Value {
-    serde_json::from_str(&example_text("mfg-face-milling-ccd.sdoe")).unwrap()
+    serde_json::from_str(&example_text("mfg-face-milling-ccd-data.sdoe")).unwrap()
 }
 
 /// Engine after `project.open` of `p`, or `None` when the engine rejects the project.
@@ -297,7 +297,7 @@ fn fractional_tokens(text: &str) -> Vec<String> {
 #[test]
 fn project_save_keeps_every_float_of_the_loaded_file_bit_for_bit() {
     // Guards against `project.open` parsing floats with an inexact parser, which changes the last digit.
-    let text = example_text("field-ml-hyperparameter-lhs.sdoe");
+    let text = example_text("field-ml-hyperparameter-grid-data.sdoe");
     let mut e = engine_with_text(&text);
     let saved = call(&mut e, "project.save", json!({}))["text"].as_str().unwrap().to_string();
     let saved_bits: std::collections::HashSet<u64> = fractional_tokens(&saved).iter().map(|t| t.parse::<f64>().unwrap().to_bits()).collect();

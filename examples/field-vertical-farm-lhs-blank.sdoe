@@ -1,0 +1,819 @@
+{
+  "format": 1,
+  "title": "Vertical farm lettuce: light and nutrient recipe",
+  "notes": "Light and nutrient recipe study in a containerised vertical farm growing butterhead lettuce. Each run is one tray of 30 plants over a 28-day grow cycle (14 days of seedling stage are common to all trays), placed on one of the shelves of the container. 40 runs from a Latin hypercube over light intensity (PPFD), nutrient strength (EC), photoperiod and nutrient recipe. The seed lot is a noise factor: the farm buys seed from three lots and cannot choose the lot in production, so the lots are spread evenly over the design. The container sits in a hall without temperature control, so the mean hall temperature of the cycle is measured per tray as an environmental factor. Fresh mass is the mean head mass at harvest (trimmed, g per plant); electricity is the container meter (lamps, HVAC and pumps) over the cycle divided by the harvested mass; tipburn is the share of heads with leaf-edge necrosis graded at harvest. Goals: heavy heads at low electricity per kg with few tipburn heads.\n\nPlan: record the hall temperature of the cycle (logger mean) and the three responses for each tray. Further check trays at the standard recipe can be brought in from the farm controller's CSV export with the Import page (append).",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Light intensity",
+      "units": "µmol/m²/s",
+      "kind": {
+        "type": "continuous",
+        "low": 150.0,
+        "high": 350.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Nutrient EC",
+      "units": "mS/cm",
+      "kind": {
+        "type": "continuous",
+        "low": 1.2,
+        "high": 2.4
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Photoperiod",
+      "units": "h/day",
+      "kind": {
+        "type": "discrete",
+        "levels": [
+          12.0,
+          14.0,
+          16.0,
+          18.0
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Nutrient recipe",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Standard",
+          "High-K",
+          "Low-N"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Seed lot",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Lot 1",
+          "Lot 2",
+          "Lot 3"
+        ]
+      },
+      "role": "noise"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Hall temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 16.0,
+        "high": 30.0
+      },
+      "role": "environmental"
+    }
+  ],
+  "responses": [
+    {
+      "id": 7,
+      "name": "Fresh mass",
+      "units": "g/plant",
+      "goal": "maximize",
+      "lower": 90.0,
+      "target": null,
+      "upper": 160.0,
+      "weight": 1.0,
+      "importance": 4.0
+    },
+    {
+      "id": 8,
+      "name": "Electricity",
+      "units": "kWh/kg",
+      "goal": "minimize",
+      "lower": 12.0,
+      "target": null,
+      "upper": 28.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 9,
+      "name": "Tipburn",
+      "units": "% of heads",
+      "goal": "minimize",
+      "lower": 0.0,
+      "target": null,
+      "upper": 10.0,
+      "weight": 1.0,
+      "importance": 2.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 36,
+      "std_order": 27,
+      "run_order": 1,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 167.5,
+        "2": 2.115,
+        "3": 18.0,
+        "4": "Low-N",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 24,
+      "run_order": 2,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 292.5,
+        "2": 1.365,
+        "3": 16.0,
+        "4": "Low-N",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 20,
+      "run_order": 3,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 207.5,
+        "2": 2.265,
+        "3": 18.0,
+        "4": "Standard",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 39,
+      "std_order": 30,
+      "run_order": 4,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 152.5,
+        "2": 1.965,
+        "3": 14.0,
+        "4": "Standard",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 10,
+      "run_order": 5,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 302.5,
+        "2": 2.325,
+        "3": 12.0,
+        "4": "Standard",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 42,
+      "std_order": 33,
+      "run_order": 6,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 182.5,
+        "2": 1.785,
+        "3": 18.0,
+        "4": "Low-N",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 11,
+      "run_order": 7,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 247.5,
+        "2": 1.455,
+        "3": 16.0,
+        "4": "Standard",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 45,
+      "std_order": 36,
+      "run_order": 8,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 192.5,
+        "2": 1.845,
+        "3": 16.0,
+        "4": "High-K",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 48,
+      "std_order": 39,
+      "run_order": 9,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 342.5,
+        "2": 1.575,
+        "3": 16.0,
+        "4": "Standard",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 8,
+      "run_order": 10,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 257.5,
+        "2": 1.305,
+        "3": 14.0,
+        "4": "High-K",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 13,
+      "run_order": 11,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 282.5,
+        "2": 2.055,
+        "3": 16.0,
+        "4": "Standard",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 49,
+      "std_order": 40,
+      "run_order": 12,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 202.5,
+        "2": 1.425,
+        "3": 14.0,
+        "4": "High-K",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 18,
+      "run_order": 13,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 317.5,
+        "2": 1.995,
+        "3": 14.0,
+        "4": "Low-N",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 21,
+      "run_order": 14,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 177.5,
+        "2": 1.395,
+        "3": 12.0,
+        "4": "High-K",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 44,
+      "std_order": 35,
+      "run_order": 15,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 272.5,
+        "2": 1.515,
+        "3": 14.0,
+        "4": "Standard",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 6,
+      "run_order": 16,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 312.5,
+        "2": 2.175,
+        "3": 12.0,
+        "4": "Low-N",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 43,
+      "std_order": 34,
+      "run_order": 17,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 242.5,
+        "2": 2.205,
+        "3": 18.0,
+        "4": "High-K",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 19,
+      "run_order": 18,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 252.5,
+        "2": 1.755,
+        "3": 18.0,
+        "4": "High-K",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 4,
+      "run_order": 19,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 337.5,
+        "2": 1.215,
+        "3": 12.0,
+        "4": "Standard",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 12,
+      "run_order": 20,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 222.5,
+        "2": 2.025,
+        "3": 12.0,
+        "4": "Low-N",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 38,
+      "std_order": 29,
+      "run_order": 21,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 232.5,
+        "2": 1.605,
+        "3": 16.0,
+        "4": "High-K",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 41,
+      "std_order": 32,
+      "run_order": 22,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 162.5,
+        "2": 1.725,
+        "3": 12.0,
+        "4": "Standard",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 9,
+      "run_order": 23,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 227.5,
+        "2": 1.875,
+        "3": 14.0,
+        "4": "Low-N",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 37,
+      "std_order": 28,
+      "run_order": 24,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 287.5,
+        "2": 2.355,
+        "3": 12.0,
+        "4": "Low-N",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 17,
+      "run_order": 25,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 322.5,
+        "2": 2.145,
+        "3": 16.0,
+        "4": "High-K",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 23,
+      "run_order": 26,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 262.5,
+        "2": 1.935,
+        "3": 18.0,
+        "4": "Standard",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 2,
+      "run_order": 27,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 332.5,
+        "2": 1.545,
+        "3": 14.0,
+        "4": "High-K",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 47,
+      "std_order": 38,
+      "run_order": 28,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 277.5,
+        "2": 1.275,
+        "3": 14.0,
+        "4": "Low-N",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 34,
+      "std_order": 25,
+      "run_order": 29,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 297.5,
+        "2": 2.235,
+        "3": 12.0,
+        "4": "Standard",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 35,
+      "std_order": 26,
+      "run_order": 30,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 327.5,
+        "2": 1.665,
+        "3": 18.0,
+        "4": "Standard",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 16,
+      "run_order": 31,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 187.5,
+        "2": 1.245,
+        "3": 18.0,
+        "4": "High-K",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 5,
+      "run_order": 32,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 172.5,
+        "2": 1.635,
+        "3": 16.0,
+        "4": "Standard",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 22,
+      "run_order": 33,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 212.5,
+        "2": 2.385,
+        "3": 14.0,
+        "4": "Low-N",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 1,
+      "run_order": 34,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 197.5,
+        "2": 1.815,
+        "3": 12.0,
+        "4": "High-K",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 3,
+      "run_order": 35,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 307.5,
+        "2": 2.085,
+        "3": 16.0,
+        "4": "Low-N",
+        "5": "Lot 1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 46,
+      "std_order": 37,
+      "run_order": 36,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 217.5,
+        "2": 1.335,
+        "3": 18.0,
+        "4": "High-K",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 40,
+      "std_order": 31,
+      "run_order": 37,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 267.5,
+        "2": 1.695,
+        "3": 16.0,
+        "4": "Standard",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 14,
+      "run_order": 38,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 347.5,
+        "2": 1.485,
+        "3": 12.0,
+        "4": "Low-N",
+        "5": "Lot 2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 15,
+      "run_order": 39,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 237.5,
+        "2": 2.295,
+        "3": 14.0,
+        "4": "Low-N",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 7,
+      "run_order": 40,
+      "point_type": "space-filling",
+      "status": "planned",
+      "settings": {
+        "1": 157.5,
+        "2": 1.905,
+        "3": 18.0,
+        "4": "High-K",
+        "5": "Lot 3"
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Latin hypercube",
+    "notes": [
+      "Latin hypercube with 40 runs; continuous factors take 40 distinct levels.",
+      "Minimum distance between runs: 0.6996 (coded units).",
+      "Environmental factors (Hall temperature) are not set by the design; record their measured values for each run. The analysis includes them as covariates."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 50
+}

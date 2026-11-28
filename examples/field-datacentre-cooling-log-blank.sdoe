@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "title": "Data centre chilled-water setpoint log",
+  "notes": "Operating log of an 800 kW data hall with chillers, a waterside economizer and computer-room air handlers (CRAH). Each run is one day: the chilled-water supply setpoint and CRAH fan speed the operators chose, the daily mean outdoor wet-bulb temperature and the mean IT load. PUE is the daily facility energy divided by IT energy; the inlet column is the highest 15-minute rack inlet temperature of the day (limit 27 °C). The settings are not designed; the operators change them by judgement, often lowering the setpoint on warm days, so settings and weather are correlated.\n\nThis file holds the factors and responses with no runs, because an observational log has no design to plan. To log a day, add a run in the Design page (Add run) with the setpoint and fan speed the operators used, the day's wet-bulb temperature and IT load, and the date in the run note; enter PUE and the maximum rack inlet temperature when the day has ended and set the run to Done. After about ten days, use Next run with today's wet-bulb forecast and IT load to choose an informative or the best predicted setting for the next day, then add the result to the table.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Chilled-water setpoint",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 7.0,
+        "high": 16.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "CRAH fan speed",
+      "units": "%",
+      "kind": {
+        "type": "continuous",
+        "low": 50.0,
+        "high": 100.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Outdoor wet-bulb",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 0.0,
+        "high": 22.0
+      },
+      "role": "environmental"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "IT load",
+      "units": "kW",
+      "kind": {
+        "type": "continuous",
+        "low": 550.0,
+        "high": 900.0
+      },
+      "role": "environmental"
+    }
+  ],
+  "responses": [
+    {
+      "id": 5,
+      "name": "PUE",
+      "units": "",
+      "goal": "minimize",
+      "lower": 1.15,
+      "target": null,
+      "upper": 1.45,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 6,
+      "name": "Max rack inlet",
+      "units": "°C",
+      "goal": "minimize",
+      "lower": 24.0,
+      "target": null,
+      "upper": 27.0,
+      "weight": 1.0,
+      "importance": 5.0
+    }
+  ],
+  "runs": [],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": null,
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 7
+}

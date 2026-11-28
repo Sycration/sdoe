@@ -271,31 +271,31 @@ How to read the result:
 - p below 0.05 (the **Lack of fit** row is shown in the error colour): the model does not describe the mean response adequately. The program adds the warning "Significant lack of fit".
 - p above 0.05: no evidence of lack of fit.
 
-Example 1: `bio-bread-ccd`, response `Loaf volume`, a central composite design with replicated centre points.
+Example 1: `bio-bread-ccd-data.sdoe`, response `Loaf volume`, a face-centred central composite design with replicated centre points.
 
 ```
 Source             Sum of squares  df  Mean square  F       p
-Model              263297          11  23936.1      39.717  < 0.0001
-Residual           4218.68         7   602.669
-Lack of fit        2102.02         4   525.505      0.745   0.6210
+Model              229901          8   28737.6      31.187  < 0.0001
+Residual           9214.66         10  921.466
+Lack of fit        7098            7   1014         1.437   0.4166
 Pure error         2116.67         3   705.556
-Total (corrected)  267516          18
+Total (corrected)  239116          18
 ```
 
-Lack of fit is not significant (p = 0.62). The residual variation is of the same size as the replicate variation.
+Lack of fit is not significant (p = 0.42). The residual variation is of the same size as the replicate variation.
 
-Example 2: `chem-hydrogenation-screening`, response `Conversion`, a screening design with a linear model in seven factors.
+Example 2: `chem-suzuki-screening-data.sdoe`, response `Yield`, a screening fraction followed by extra runs, with a linear model in six factors plus the interactions A*B and A*E.
 
 ```
 Source             Sum of squares  df  Mean square  F       p
-Model              363.986         7   51.9979      25.844  < 0.0001
-Residual           24.1439         12  2.01199
-Lack of fit        24.0639         10  2.40639      60.160  0.0165   (error colour)
-Pure error         0.08            2   0.04
-Total (corrected)  388.13          19
+Model              2604.9          7   372.128      88.796  < 0.0001
+Residual           41.9084         10  4.19084
+Lack of fit        41.7284         9   4.63649      25.758  0.1518
+Pure error         0.18            1   0.18
+Total (corrected)  2646.8          17
 ```
 
-The lack of fit holds 99.7 % of the residual SS. The linear model leaves curvature or interactions unexplained. The centre-point replicates have a very small variance (0.04).
+The lack of fit holds 99.6 % of the residual SS and its F is large (25.8), but p = 0.15 because the pure error has only 1 df. The pure error is small (0.18), so the test has little power: the result neither shows lack of fit nor demonstrates fit. More replicates would settle it.
 
 Pitfalls:
 
@@ -343,7 +343,7 @@ For a column j, VIF_j = 1 / (1 - R²_j), where R²_j is the R² of regressing co
 | 5 to 10 | Noticeable correlation. Check the design or the model. |
 | above 10 | The estimate is strongly correlated with others. The program adds a warning for each such column. |
 
-Typical causes: a constrained region (mixtures, formulation constraints), a run set that does not support the model, a measured environmental factor correlated with a designed factor, and runs lost from a design. In `bio-tablet-formulation`, the VIF of C is 37.3. Removing a term or adding runs lowers VIF. Individual coefficients with a high VIF should not be interpreted separately.
+Typical causes: a constrained region (mixtures, formulation constraints), a run set that does not support the model, a measured environmental factor correlated with a designed factor, and runs lost from a design. In `chem-wood-coating-mixture-data.sdoe` (response `Gloss 60°`, four mixture components in a constrained region), 17 of the 20 model columns have a VIF above 10, and the VIF of D is 2014. Removing a term or adding runs lowers VIF. Individual coefficients with a high VIF should not be interpreted separately.
 
 ### Aliased columns
 
@@ -546,7 +546,7 @@ The transform is applied in the transform box in the top row (see [models.md](mo
 
 Example (`reactor`, Yield): "Best λ = 1.55, 95% CI -0.25 to 3. Recommended: None." The interval includes 1, so no transform is needed.
 
-Example (`chem-hydrogenation-screening`, Conversion): "Best λ = 3, 95% CI 1.3 to 3." The best value is at the edge of the grid and the interval excludes 1. This model has significant lack of fit, so the Box-Cox result is not reliable until the model form is corrected.
+Example (`chem-suzuki-screening-data.sdoe`, Homocoupling impurity): "Best λ = -0.1, 95% CI -0.2 to 0.05. Recommended: Ln." The interval excludes 1 and includes 0, so the logarithm is the natural transform. The stored model of this response already uses a logarithm (Log10).
 
 Pitfalls:
 
@@ -610,20 +610,22 @@ A bar beyond the dashed line indicates a significant effect. With residual df, t
 
 How to read it: inactive effects form a straight line through the origin along the diagonal. Active effects fall to the right of the line, away from it. Terms clearly right of the line and beyond ME are the effects worth keeping.
 
-Example (`chem-hydrogenation-screening`, Conversion, linear model in 7 factors, 12 residual df). Lenth values: PSE 0.300, ME 1.129, SME 2.702.
+Example (`chem-esterification-factorial-data.sdoe`, Ether impurity, stored model of 9 terms, Ln transform, 15 residual df). The effects are on the Ln scale. Lenth values: PSE 0.0710, ME 0.2258, SME 0.5058.
 
 ```
-Term     |Effect|  Beyond ME
-C        6.663      yes
-E        5.812      yes
-A[Pd/C]  3.25       yes
-B[MeOH]  0.5        no
-D        0.337      no
-G        0.062      no
-F        0.037      no
+Term  |Effect|  Beyond ME
+A     0.881      yes
+C     0.550      yes
+A*C   0.260      yes
+B     0.119      no
+A^2   0.049      no
+D     0.047      no
+A*B   0.047      no
+C^2   0.020      no
+B^2   0.009      no
 ```
 
-The Pareto chart for the same model uses t, because residual df exist: the |t| values are 9.394 (C), 8.196 (E), 5.020 (A[Pd/C]) and below 0.8 for the rest, with the reference at 2.179. Three effects are active. The Lack of fit row in the ANOVA is significant for this response, so the linear model leaves curvature unexplained (see [Lack of fit](#lack-of-fit-and-pure-error)).
+The Pareto chart for the same model uses t, because residual df exist: the |t| values are 22.552 (A), 14.636 (C), 5.765 (A*C), 3.275 (B) and below 1.6 for the rest, with the reference at 2.131. Four effects are active by t, three by Lenth's margin: B is small but estimated precisely, since the residual df give a smaller standard error than the PSE.
 
 Pitfalls:
 
@@ -777,24 +779,24 @@ The "Highest S/N" text lists, for each factor, the level with the highest mean S
 
 A factor with a large range of mean S/N over its levels influences the robustness. A factor that changes the mean response plot but not the S/N plot is an adjustment factor: use it to move the mean to the target.
 
-Example (`mfg-injection-molding-taguchi`, response `Shrinkage`, factors A to D controlled, noise factors resin lot and conditioning humidity, 3 to 4 runs per group). The nominal-is-best table:
+Example (`mfg-injection-molding-robust-data.sdoe`, response `Shrinkage`, factors A to D controlled, noise factors resin lot and conditioning humidity, 2 runs per group). The nominal-is-best table:
 
 ```
 A    B    C   D   n  Mean    Std. dev.  S/N
-230  700  16  90  4  1.1267  0.04127    28.725
-270  550  8   90  4  1.4085  0.04455    29.999
-250  550  16  50  4  1.1235  0.1008     20.939
-270  700  12  50  4  1.1158  0.07772    23.141
+230  400  16  50  2  1.2345  0.03323    31.398
+270  400  16  90  2  1.446   0.08768    24.345
+230  400  16  90  2  1.346   0.1358     19.925
+270  400  8   50  2  1.374   0.004243   50.207
 ...
 ```
 
-Check of the first row: 10 · log10(1.1267² / 0.04127²) = 20 · log10(27.30) = 28.72. The best levels are:
+Check of the first row: 10 · log10(1.2345² / 0.03323²) = 20 · log10(37.15) = 31.40. The best levels are:
 
 ```
 Highest S/N: Melt temperature = 230, Hold pressure = 700, Cooling time = 8, Mould temperature = 90
 ```
 
-With **Smaller is better** the same data give S/N values between about -1 and -3 dB and different best levels (`Cooling time = 16`, `Mould temperature = 50`). The two ratios answer different questions. Choose the one that matches the response goal.
+With **Smaller is better** the same data give S/N values between about -4 and +0.5 dB and different best levels (`Cooling time = 16`, `Mould temperature = 50`). The two ratios answer different questions. Choose the one that matches the response goal.
 
 ## Environment x factor interaction note
 

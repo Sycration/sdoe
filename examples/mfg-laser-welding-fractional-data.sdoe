@@ -1,0 +1,1441 @@
+{
+  "format": 1,
+  "title": "Fibre laser welding of 6082-T6 butt joints: fractional factorial",
+  "notes": "Study of autogenous fibre laser welding of 6 mm 6082-T6 aluminium butt joints welded from one side with partial penetration (6 kW fibre laser, Ø0.3 mm fibre, 200 mm welds, coupons cleaned and degreased within 4 h before welding). Each run is one weld. Joint gap is measured with feeler gauges at three positions per coupon and the ambient humidity in the cell is read from the logger at the start of each weld; both are recorded as environmental factors. Penetration and porosity come from one metallographic cross-section at mid-length, tensile strength from two transverse specimens per weld (ISO 4136); the top bead width is recorded for information. The aim is a penetration of 3.0 to 3.6 mm with low porosity and a high strength.\n\nThe values in this file are simulated (generated from a plausible welding model with random noise); they are not measurements. The design is the 32-weld resolution V fraction (2^(6-1)). Analysis: penetration rises with laser power and falls with welding speed and joint gap, helium gives deeper penetration than argon, and the power × speed interaction is clear; porosity grows with humidity and gap and falls with gas flow and beam oscillation; strength follows porosity and is higher at a higher welding speed. The stored models are the two-factor-interaction model reduced by AICc. One weld was interrupted by the laser safety interlock (excluded) and one tensile result is missing.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Laser power",
+      "units": "kW",
+      "kind": {
+        "type": "continuous",
+        "low": 2.5,
+        "high": 4.5
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Welding speed",
+      "units": "m/min",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 6.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Focal position",
+      "units": "mm",
+      "kind": {
+        "type": "continuous",
+        "low": -2.0,
+        "high": 1.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Shielding gas flow",
+      "units": "L/min",
+      "kind": {
+        "type": "continuous",
+        "low": 10.0,
+        "high": 25.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Shielding gas",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Argon",
+          "Helium"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Beam oscillation amplitude",
+      "units": "mm",
+      "kind": {
+        "type": "continuous",
+        "low": 0.0,
+        "high": 1.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 7,
+      "symbol": "G",
+      "name": "Joint gap",
+      "units": "mm",
+      "kind": {
+        "type": "continuous",
+        "low": 0.0,
+        "high": 0.3
+      },
+      "role": "environmental"
+    },
+    {
+      "id": 8,
+      "symbol": "H",
+      "name": "Ambient humidity",
+      "units": "%RH",
+      "kind": {
+        "type": "continuous",
+        "low": 25.0,
+        "high": 75.0
+      },
+      "role": "environmental"
+    }
+  ],
+  "responses": [
+    {
+      "id": 9,
+      "name": "Penetration depth",
+      "units": "mm",
+      "goal": "in_range",
+      "lower": 3.0,
+      "target": null,
+      "upper": 3.6,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 10,
+      "name": "Porosity",
+      "units": "% area",
+      "goal": "minimize",
+      "lower": 0.2,
+      "target": null,
+      "upper": 1.5,
+      "weight": 1.0,
+      "importance": 4.0
+    },
+    {
+      "id": 11,
+      "name": "Tensile strength",
+      "units": "MPa",
+      "goal": "maximize",
+      "lower": 180.0,
+      "target": null,
+      "upper": 240.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 12,
+      "name": "Top bead width",
+      "units": "mm",
+      "goal": "none",
+      "lower": null,
+      "target": null,
+      "upper": null,
+      "weight": 1.0,
+      "importance": 1.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 23,
+      "std_order": 11,
+      "run_order": 1,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.15,
+        "8": 46.0
+      },
+      "responses": {
+        "9": 2.17,
+        "10": 0.8,
+        "11": 210.0,
+        "12": 1.27
+      },
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 18,
+      "run_order": 2,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.2,
+        "8": 56.0
+      },
+      "responses": {
+        "9": 5.47,
+        "10": 1.47,
+        "11": 197.0,
+        "12": 3.62
+      },
+      "note": ""
+    },
+    {
+      "id": 41,
+      "std_order": 29,
+      "run_order": 3,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.06,
+        "8": 50.0
+      },
+      "responses": {
+        "9": 2.74,
+        "10": 0.05,
+        "11": 221.0,
+        "12": 3.54
+      },
+      "note": ""
+    },
+    {
+      "id": 40,
+      "std_order": 28,
+      "run_order": 4,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.14,
+        "8": 57.0
+      },
+      "responses": {
+        "9": 3.84,
+        "10": 1.13,
+        "11": 211.0,
+        "12": 2.13
+      },
+      "note": ""
+    },
+    {
+      "id": 36,
+      "std_order": 24,
+      "run_order": 5,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.07,
+        "8": 52.0
+      },
+      "responses": {
+        "9": 3.85,
+        "10": 1.45,
+        "11": 201.0,
+        "12": 2.37
+      },
+      "note": ""
+    },
+    {
+      "id": 43,
+      "std_order": 31,
+      "run_order": 6,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.07,
+        "8": 56.0
+      },
+      "responses": {
+        "9": 2.24,
+        "10": 0.65,
+        "11": 214.0,
+        "12": 1.22
+      },
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 20,
+      "run_order": 7,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.09,
+        "8": 51.0
+      },
+      "responses": {
+        "9": 3.57,
+        "10": 0.89,
+        "11": 218.0,
+        "12": 3.38
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 12,
+      "run_order": 8,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.12,
+        "8": 59.0
+      },
+      "responses": {
+        "9": 2.88,
+        "10": 0.59,
+        "11": 223.0,
+        "12": 3.19
+      },
+      "note": ""
+    },
+    {
+      "id": 37,
+      "std_order": 25,
+      "run_order": 9,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.15,
+        "8": 58.0
+      },
+      "responses": {
+        "9": 3.28,
+        "10": 0.85,
+        "11": 197.0,
+        "12": 2.24
+      },
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 16,
+      "run_order": 10,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.1,
+        "8": 68.0
+      },
+      "responses": {
+        "9": 2.99,
+        "10": 1.43,
+        "11": 201.0,
+        "12": 2.37
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 13,
+      "run_order": 11,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.08,
+        "8": 63.0
+      },
+      "responses": {
+        "9": 2.91,
+        "10": 0.82,
+        "11": 199.0,
+        "12": 2.46
+      },
+      "note": ""
+    },
+    {
+      "id": 34,
+      "std_order": 22,
+      "run_order": 12,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.1,
+        "8": 69.0
+      },
+      "responses": {
+        "9": 4.92,
+        "10": 1.3,
+        "12": 4.67
+      },
+      "note": "Both tensile specimens broke at the machined notch; strength not recorded"
+    },
+    {
+      "id": 29,
+      "std_order": 17,
+      "run_order": 13,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.04,
+        "8": 59.0
+      },
+      "responses": {
+        "9": 3.08,
+        "10": 0.34,
+        "11": 216.0,
+        "12": 3.43
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 6,
+      "run_order": 14,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.1,
+        "8": 58.0
+      },
+      "responses": {
+        "9": 4.91,
+        "10": 1.44,
+        "11": 197.0,
+        "12": 3.45
+      },
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 19,
+      "run_order": 15,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.02,
+        "8": 63.0
+      },
+      "responses": {
+        "9": 2.67,
+        "10": 1.11,
+        "11": 208.0,
+        "12": 0.95
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 7,
+      "run_order": 16,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.17,
+        "8": 61.0
+      },
+      "responses": {
+        "9": 1.78,
+        "10": 1.84,
+        "11": 195.0,
+        "12": 1.79
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 10,
+      "run_order": 17,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.14,
+        "8": 57.0
+      },
+      "responses": {
+        "9": 5.16,
+        "10": 1.05,
+        "11": 204.0,
+        "12": 3.39
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 5,
+      "run_order": 18,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.07,
+        "8": 57.0
+      },
+      "responses": {
+        "9": 2.57,
+        "10": 0.82,
+        "11": 204.0,
+        "12": 3.57
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 4,
+      "run_order": 19,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.22,
+        "8": 54.0
+      },
+      "responses": {
+        "9": 3.28,
+        "10": 2.15,
+        "11": 192.0,
+        "12": 2.48
+      },
+      "note": ""
+    },
+    {
+      "id": 39,
+      "std_order": 27,
+      "run_order": 20,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.11,
+        "8": 48.0
+      },
+      "responses": {
+        "9": 2.03,
+        "10": 0.05,
+        "11": 229.0,
+        "12": 2.2
+      },
+      "note": ""
+    },
+    {
+      "id": 38,
+      "std_order": 26,
+      "run_order": 21,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.14,
+        "8": 43.0
+      },
+      "responses": {
+        "9": 5.26,
+        "10": 0.05,
+        "11": 228.0,
+        "12": 4.61
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 1,
+      "run_order": 22,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 0.0,
+        "7": 0.02,
+        "8": 44.0
+      },
+      "responses": {
+        "9": 3.34,
+        "10": 0.58,
+        "11": 208.0,
+        "12": 1.94
+      },
+      "note": ""
+    },
+    {
+      "id": 44,
+      "std_order": 32,
+      "run_order": 23,
+      "point_type": "factorial",
+      "status": "excluded",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.12,
+        "8": 47.0
+      },
+      "responses": {},
+      "note": "Laser safety interlock tripped at 6 s; weld incomplete"
+    },
+    {
+      "id": 27,
+      "std_order": 15,
+      "run_order": 24,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.08,
+        "8": 41.0
+      },
+      "responses": {
+        "9": 1.69,
+        "10": 0.13,
+        "11": 222.0,
+        "12": 2.63
+      },
+      "note": ""
+    },
+    {
+      "id": 35,
+      "std_order": 23,
+      "run_order": 25,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 1.0,
+        "7": 0.07,
+        "8": 40.0
+      },
+      "responses": {
+        "9": 1.7,
+        "10": 0.19,
+        "11": 228.0,
+        "12": 2.56
+      },
+      "note": ""
+    },
+    {
+      "id": 42,
+      "std_order": 30,
+      "run_order": 26,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.07,
+        "8": 40.0
+      },
+      "responses": {
+        "9": 5.48,
+        "10": 0.48,
+        "11": 208.0,
+        "12": 3.55
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 2,
+      "run_order": 27,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.12,
+        "8": 33.0
+      },
+      "responses": {
+        "9": 4.69,
+        "10": 0.22,
+        "11": 220.0,
+        "12": 4.51
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 3,
+      "run_order": 28,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 6.0,
+        "3": -2.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.08,
+        "8": 40.0
+      },
+      "responses": {
+        "9": 1.98,
+        "10": 0.15,
+        "11": 228.0,
+        "12": 2.48
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 9,
+      "run_order": 29,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": -2.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.16,
+        "8": 37.0
+      },
+      "responses": {
+        "9": 2.68,
+        "10": 0.1,
+        "11": 215.0,
+        "12": 3.58
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 8,
+      "run_order": 30,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 6.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.08,
+        "8": 34.0
+      },
+      "responses": {
+        "9": 2.55,
+        "10": 0.63,
+        "11": 222.0,
+        "12": 3.52
+      },
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 14,
+      "run_order": 31,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 4.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 25.0,
+        "5": "Argon",
+        "6": 1.0,
+        "7": 0.05,
+        "8": 39.0
+      },
+      "responses": {
+        "9": 4.48,
+        "10": 0.05,
+        "11": 227.0,
+        "12": 4.75
+      },
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 21,
+      "run_order": 32,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 2.5,
+        "2": 2.0,
+        "3": 1.0,
+        "4": 10.0,
+        "5": "Helium",
+        "6": 0.0,
+        "7": 0.1,
+        "8": 35.0
+      },
+      "responses": {
+        "9": 3.02,
+        "10": 0.78,
+        "11": 201.0,
+        "12": 2.59
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "9": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            7,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "10": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            7,
+            1
+          ]
+        ],
+        [
+          [
+            8,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "11": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            7,
+            1
+          ]
+        ],
+        [
+          [
+            8,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "12": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            7,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Fractional factorial (2-level)",
+    "notes": [
+      "2^(6-1) fraction, 32 runs, resolution VI.",
+      "Generators: F = ABCDE",
+      "Defining relation: I = ABCDEF",
+      "Environmental factors (Joint gap, Ambient humidity) are not set by the design; record their measured values for each run. The analysis includes them as covariates."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          7,
+          1
+        ]
+      ],
+      [
+        [
+          8,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {
+      "7": {
+        "mode": "fixed",
+        "value": 0.1,
+        "mean": null,
+        "sd": null
+      },
+      "8": {
+        "mode": "fixed",
+        "value": 40.0,
+        "mean": null,
+        "sd": null
+      }
+    },
+    "fixed": {}
+  },
+  "next_id": 45
+}

@@ -1,0 +1,492 @@
+{
+  "format": 1,
+  "title": "CHO fed-batch screening in mini-bioreactors",
+  "notes": "Process development for a monoclonal antibody in a CHO cell line, run in 15 mL mini-bioreactors (one vessel per run, 14-day fed-batch). Phase 1 screens eight factors in a 12-run Plackett-Burman design plus 3 centre points (the basal medium, a two-level categorical factor, cycles through its levels at the centre points): temperature, pH set point, glucose feed target, dissolved oxygen, seeding density, day of the first feed, agitation and basal medium. Run order is the standard order (the vessels are filled in that order and the bioreactor positions are rotated by hand, so no randomisation is used). Record for each run: antibody titre on day 14 (Protein A HPLC, g/L), osmolality on day 14 (freezing-point osmometer, mOsm/kg) and the peak lactate concentration (enzymatic analyser, g/L). Product quality requires an osmolality between 290 and 340 mOsm/kg at harvest; lactate is monitored and has no goal. Phase 2 (added after the screening results): the active factors are studied in more detail with a D-optimal augmentation of the phase 1 runs, using a model with their interactions and the quadratic term of temperature.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 34.0,
+        "high": 37.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "pH set point",
+      "units": "",
+      "kind": {
+        "type": "continuous",
+        "low": 6.8,
+        "high": 7.2
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Glucose feed target",
+      "units": "g/L",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 6.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Dissolved oxygen",
+      "units": "% air sat.",
+      "kind": {
+        "type": "continuous",
+        "low": 30.0,
+        "high": 60.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Seeding density",
+      "units": "10^6 cells/mL",
+      "kind": {
+        "type": "continuous",
+        "low": 0.3,
+        "high": 0.6
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "First feed day",
+      "units": "day",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 4.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 7,
+      "symbol": "G",
+      "name": "Agitation",
+      "units": "rpm",
+      "kind": {
+        "type": "continuous",
+        "low": 150.0,
+        "high": 250.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 8,
+      "symbol": "H",
+      "name": "Basal medium",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Medium X",
+          "Medium Y"
+        ]
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 9,
+      "name": "Titre",
+      "units": "g/L",
+      "goal": "maximize",
+      "lower": 2.5,
+      "target": null,
+      "upper": 5.0,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 10,
+      "name": "Osmolality",
+      "units": "mOsm/kg",
+      "goal": "in_range",
+      "lower": 290.0,
+      "target": null,
+      "upper": 340.0,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 11,
+      "name": "Peak lactate",
+      "units": "g/L",
+      "goal": "none",
+      "lower": null,
+      "target": null,
+      "upper": null,
+      "weight": 1.0,
+      "importance": 1.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 12,
+      "std_order": 1,
+      "run_order": 1,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 37.0,
+        "2": 7.2,
+        "3": 6.0,
+        "4": 60.0,
+        "5": 0.6,
+        "6": 4.0,
+        "7": 250.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 34.0,
+        "2": 6.8,
+        "3": 6.0,
+        "4": 30.0,
+        "5": 0.3,
+        "6": 2.0,
+        "7": 250.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 3,
+      "run_order": 3,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 37.0,
+        "2": 6.8,
+        "3": 2.0,
+        "4": 60.0,
+        "5": 0.3,
+        "6": 2.0,
+        "7": 150.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 4,
+      "run_order": 4,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 34.0,
+        "2": 7.2,
+        "3": 2.0,
+        "4": 30.0,
+        "5": 0.6,
+        "6": 2.0,
+        "7": 150.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 5,
+      "run_order": 5,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 37.0,
+        "2": 6.8,
+        "3": 6.0,
+        "4": 30.0,
+        "5": 0.3,
+        "6": 4.0,
+        "7": 150.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 6,
+      "run_order": 6,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 37.0,
+        "2": 7.2,
+        "3": 2.0,
+        "4": 60.0,
+        "5": 0.3,
+        "6": 2.0,
+        "7": 250.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 7,
+      "run_order": 7,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 37.0,
+        "2": 7.2,
+        "3": 6.0,
+        "4": 30.0,
+        "5": 0.6,
+        "6": 2.0,
+        "7": 150.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 8,
+      "run_order": 8,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 34.0,
+        "2": 7.2,
+        "3": 6.0,
+        "4": 60.0,
+        "5": 0.3,
+        "6": 4.0,
+        "7": 150.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 9,
+      "run_order": 9,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 34.0,
+        "2": 6.8,
+        "3": 6.0,
+        "4": 60.0,
+        "5": 0.6,
+        "6": 2.0,
+        "7": 250.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 10,
+      "run_order": 10,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 34.0,
+        "2": 6.8,
+        "3": 2.0,
+        "4": 60.0,
+        "5": 0.6,
+        "6": 4.0,
+        "7": 150.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 11,
+      "run_order": 11,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 37.0,
+        "2": 6.8,
+        "3": 2.0,
+        "4": 30.0,
+        "5": 0.6,
+        "6": 4.0,
+        "7": 250.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 12,
+      "run_order": 12,
+      "point_type": "factorial",
+      "status": "planned",
+      "settings": {
+        "1": 34.0,
+        "2": 7.2,
+        "3": 2.0,
+        "4": 30.0,
+        "5": 0.3,
+        "6": 4.0,
+        "7": 250.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 13,
+      "run_order": 13,
+      "point_type": "center",
+      "status": "planned",
+      "settings": {
+        "1": 35.5,
+        "2": 7.0,
+        "3": 4.0,
+        "4": 45.0,
+        "5": 0.45,
+        "6": 3.0,
+        "7": 200.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 14,
+      "run_order": 14,
+      "point_type": "center",
+      "status": "planned",
+      "settings": {
+        "1": 35.5,
+        "2": 7.0,
+        "3": 4.0,
+        "4": 45.0,
+        "5": 0.45,
+        "6": 3.0,
+        "7": 200.0,
+        "8": "Medium Y"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 15,
+      "run_order": 15,
+      "point_type": "center",
+      "status": "planned",
+      "settings": {
+        "1": 35.5,
+        "2": 7.0,
+        "3": 4.0,
+        "4": 45.0,
+        "5": 0.45,
+        "6": 3.0,
+        "7": 200.0,
+        "8": "Medium X"
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Plackett-Burman",
+    "notes": [
+      "Plackett-Burman design with 12 runs for 8 factors.",
+      "Main effects are partially aliased with two-factor interactions (non-regular design with complex aliasing).",
+      "3 unused columns estimate error for effect screening."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          7,
+          1
+        ]
+      ],
+      [
+        [
+          8,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 27
+}

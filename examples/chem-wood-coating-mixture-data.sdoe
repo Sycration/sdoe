@@ -1,0 +1,1789 @@
+{
+  "format": 1,
+  "title": "Water-based wood coating: blend and dispersion",
+  "notes": "Development of a white water-based coating for interior wood. Each run is one 1 kg laboratory batch made in the dissolver. The four main components (percent by weight of the batch, adding to 100) are the acrylic binder dispersion (50 % solids), the white pigment paste, water and the coalescent (texanol-type solvent). Each component has a lower and an upper limit set by the formulation rules (minimum binder for film formation, maximum pigment paste for cost, minimum water for application), so the region is a constrained part of the simplex. Dispersion speed (dissolver tip speed setting in rpm, 10 min) and the type of associative thickener (HEUR or HASE) are set per batch. Gloss is measured at 60° on a 150 µm drawdown on glass after 7 days; viscosity is the low-shear viscosity of the wet paint at 23 °C (Brookfield, 10 rpm); hardness is the König pendulum hardness of the same film after 7 days. Goals: gloss and hardness as high as possible with a viscosity between 2000 and 4000 mPa·s, which suits brush application.\n\nThe values in this file are simulated (generated from a plausible formulation model with random noise); they are not measurements. Phase 1 is the 30-batch A-optimal design; phase 2 adds 8 batches chosen by a D-optimal augmentation to improve the fit near the viscosity window. Viscosity is modelled with a Power -0.5 transform (the inverse square root of viscosity is close to linear in the blend). Analysis: binder raises viscosity, hardness and gloss, water lowers viscosity, the coalescent mainly lifts gloss, and the HASE thickener gives a higher viscosity than HEUR. One batch is excluded (pigment settled during storage) and one hardness value is missing.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Acrylic binder",
+      "units": "% w/w",
+      "kind": {
+        "type": "mixture",
+        "low": 35.0,
+        "high": 55.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Pigment paste",
+      "units": "% w/w",
+      "kind": {
+        "type": "mixture",
+        "low": 15.0,
+        "high": 30.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Water",
+      "units": "% w/w",
+      "kind": {
+        "type": "mixture",
+        "low": 18.0,
+        "high": 40.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Coalescent",
+      "units": "% w/w",
+      "kind": {
+        "type": "mixture",
+        "low": 2.0,
+        "high": 6.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Dispersion speed",
+      "units": "rpm",
+      "kind": {
+        "type": "continuous",
+        "low": 800.0,
+        "high": 2400.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Thickener",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "HEUR",
+          "HASE"
+        ]
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 7,
+      "name": "Gloss 60°",
+      "units": "GU",
+      "goal": "maximize",
+      "lower": 55.0,
+      "target": null,
+      "upper": 85.0,
+      "weight": 1.0,
+      "importance": 4.0
+    },
+    {
+      "id": 8,
+      "name": "Viscosity",
+      "units": "mPa·s",
+      "goal": "in_range",
+      "lower": 2000.0,
+      "target": null,
+      "upper": 4000.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 9,
+      "name": "König hardness",
+      "units": "s",
+      "goal": "maximize",
+      "lower": 40.0,
+      "target": null,
+      "upper": 90.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 18,
+      "std_order": 9,
+      "run_order": 1,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 30.0,
+        "3": 29.0,
+        "4": 6.0,
+        "5": 2080.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 62.4,
+        "8": 3012.0,
+        "9": 47.1
+      },
+      "note": "Phase 1, batch 1"
+    },
+    {
+      "id": 33,
+      "std_order": 24,
+      "run_order": 2,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 47.0,
+        "2": 15.0,
+        "3": 34.0,
+        "4": 4.0,
+        "5": 1920.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 79.1,
+        "8": 2380.0,
+        "9": 49.9
+      },
+      "note": "Phase 1, batch 2"
+    },
+    {
+      "id": 23,
+      "std_order": 14,
+      "run_order": 3,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 52.5,
+        "2": 25.5,
+        "3": 18.0,
+        "4": 4.0,
+        "5": 800.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 69.3,
+        "8": 8846.0,
+        "9": 59.7
+      },
+      "note": "Phase 1, batch 3"
+    },
+    {
+      "id": 12,
+      "std_order": 3,
+      "run_order": 4,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 19.0,
+        "3": 40.0,
+        "4": 6.0,
+        "5": 1600.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 69.4,
+        "8": 1676.0,
+        "9": 42.6
+      },
+      "note": "Phase 1, batch 4"
+    },
+    {
+      "id": 30,
+      "std_order": 21,
+      "run_order": 5,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 21.0,
+        "3": 18.0,
+        "4": 6.0,
+        "5": 1440.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 82.7,
+        "8": 6041.0,
+        "9": 62.1
+      },
+      "note": "Phase 1, batch 5"
+    },
+    {
+      "id": 22,
+      "std_order": 13,
+      "run_order": 6,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 47.0,
+        "2": 15.0,
+        "3": 34.0,
+        "4": 4.0,
+        "5": 1600.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 78.7,
+        "8": 2007.0,
+        "9": 53.4
+      },
+      "note": "Phase 1, batch 6"
+    },
+    {
+      "id": 34,
+      "std_order": 25,
+      "run_order": 7,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 47.0,
+        "2": 15.0,
+        "3": 32.0,
+        "4": 6.0,
+        "5": 2240.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 84.4,
+        "8": 2185.0,
+        "9": 52.0
+      },
+      "note": "Phase 1, batch 7"
+    },
+    {
+      "id": 20,
+      "std_order": 11,
+      "run_order": 8,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 15.0,
+        "3": 28.0,
+        "4": 2.0,
+        "5": 2240.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 81.6,
+        "8": 3718.0,
+        "9": 61.1
+      },
+      "note": "Phase 1, batch 8"
+    },
+    {
+      "id": 14,
+      "std_order": 5,
+      "run_order": 9,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 43.0,
+        "2": 15.0,
+        "3": 40.0,
+        "4": 2.0,
+        "5": 2080.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 72.6,
+        "8": 1687.0,
+        "9": 52.3
+      },
+      "note": "Phase 1, batch 9"
+    },
+    {
+      "id": 17,
+      "std_order": 8,
+      "run_order": 10,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 40.5,
+        "2": 26.5,
+        "3": 29.0,
+        "4": 4.0,
+        "5": 2400.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 66.9,
+        "8": 2672.0,
+        "9": 54.0
+      },
+      "note": "Phase 1, batch 10"
+    },
+    {
+      "id": 35,
+      "std_order": 26,
+      "run_order": 11,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 45.0,
+        "2": 22.5,
+        "3": 30.5,
+        "4": 2.0,
+        "5": 1120.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 65.4,
+        "8": 2601.0,
+        "9": 54.0
+      },
+      "note": "Phase 1, batch 11"
+    },
+    {
+      "id": 19,
+      "std_order": 10,
+      "run_order": 12,
+      "point_type": "optimal",
+      "status": "excluded",
+      "settings": {
+        "1": 39.0,
+        "2": 15.0,
+        "3": 40.0,
+        "4": 6.0,
+        "5": 960.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 72.1,
+        "8": 1638.0,
+        "9": 42.6
+      },
+      "note": "Phase 1, batch 12; pigment had settled in the can before the viscosity reading"
+    },
+    {
+      "id": 39,
+      "std_order": 30,
+      "run_order": 13,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 42.5,
+        "2": 22.5,
+        "3": 29.0,
+        "4": 6.0,
+        "5": 800.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 70.3,
+        "8": 3163.0,
+        "9": 47.4
+      },
+      "note": "Phase 1, batch 13"
+    },
+    {
+      "id": 36,
+      "std_order": 27,
+      "run_order": 14,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 26.5,
+        "3": 34.5,
+        "4": 4.0,
+        "5": 960.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 58.7,
+        "8": 2131.0,
+        "9": 45.0
+      },
+      "note": "Phase 1, batch 14"
+    },
+    {
+      "id": 15,
+      "std_order": 6,
+      "run_order": 15,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 15.0,
+        "3": 28.0,
+        "4": 2.0,
+        "5": 960.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 74.5,
+        "8": 2982.0,
+        "9": 59.7
+      },
+      "note": "Phase 1, batch 15"
+    },
+    {
+      "id": 38,
+      "std_order": 29,
+      "run_order": 16,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 18.0,
+        "3": 23.0,
+        "4": 4.0,
+        "5": 1440.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 80.6,
+        "8": 4027.0,
+        "9": 61.1
+      },
+      "note": "Phase 1, batch 16"
+    },
+    {
+      "id": 31,
+      "std_order": 22,
+      "run_order": 17,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 46.0,
+        "2": 30.0,
+        "3": 18.0,
+        "4": 6.0,
+        "5": 960.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 66.2,
+        "8": 7061.0,
+        "9": 54.1
+      },
+      "note": "Phase 1, batch 17"
+    },
+    {
+      "id": 13,
+      "std_order": 4,
+      "run_order": 18,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 25.0,
+        "3": 18.0,
+        "4": 2.0,
+        "5": 960.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 65.6,
+        "8": 6800.0,
+        "9": 65.7
+      },
+      "note": "Phase 1, batch 18"
+    },
+    {
+      "id": 32,
+      "std_order": 23,
+      "run_order": 19,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 30.0,
+        "3": 29.0,
+        "4": 6.0,
+        "5": 1600.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 62.5,
+        "8": 2674.0,
+        "9": 47.5
+      },
+      "note": "Phase 1, batch 19"
+    },
+    {
+      "id": 16,
+      "std_order": 7,
+      "run_order": 20,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 30.0,
+        "3": 33.0,
+        "4": 2.0,
+        "5": 2080.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 56.6,
+        "8": 2249.0
+      },
+      "note": "Phase 1, batch 20; film cracked on the pendulum test panel, no hardness"
+    },
+    {
+      "id": 24,
+      "std_order": 15,
+      "run_order": 21,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 46.5,
+        "2": 22.5,
+        "3": 29.0,
+        "4": 2.0,
+        "5": 2240.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 69.0,
+        "8": 2694.0,
+        "9": 57.6
+      },
+      "note": "Phase 1, batch 21"
+    },
+    {
+      "id": 10,
+      "std_order": 1,
+      "run_order": 22,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 45.0,
+        "2": 22.5,
+        "3": 30.5,
+        "4": 2.0,
+        "5": 1600.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 65.2,
+        "8": 3097.0,
+        "9": 53.3
+      },
+      "note": "Phase 1, batch 22"
+    },
+    {
+      "id": 21,
+      "std_order": 12,
+      "run_order": 23,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 42.5,
+        "2": 30.0,
+        "3": 25.5,
+        "4": 2.0,
+        "5": 1120.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 57.5,
+        "8": 3477.0,
+        "9": 55.9
+      },
+      "note": "Phase 1, batch 23"
+    },
+    {
+      "id": 28,
+      "std_order": 19,
+      "run_order": 24,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 40.5,
+        "2": 30.0,
+        "3": 25.5,
+        "4": 4.0,
+        "5": 1760.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 59.8,
+        "8": 3892.0,
+        "9": 51.6
+      },
+      "note": "Phase 1, batch 24"
+    },
+    {
+      "id": 27,
+      "std_order": 18,
+      "run_order": 25,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 45.0,
+        "2": 22.5,
+        "3": 26.5,
+        "4": 6.0,
+        "5": 2240.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 76.4,
+        "8": 2931.0,
+        "9": 56.5
+      },
+      "note": "Phase 1, batch 25"
+    },
+    {
+      "id": 26,
+      "std_order": 17,
+      "run_order": 26,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 45.0,
+        "2": 22.5,
+        "3": 26.5,
+        "4": 6.0,
+        "5": 1120.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 73.5,
+        "8": 2971.0,
+        "9": 51.3
+      },
+      "note": "Phase 1, batch 26"
+    },
+    {
+      "id": 29,
+      "std_order": 20,
+      "run_order": 27,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 42.5,
+        "2": 22.5,
+        "3": 29.0,
+        "4": 6.0,
+        "5": 1600.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 75.1,
+        "8": 2998.0,
+        "9": 50.5
+      },
+      "note": "Phase 1, batch 27"
+    },
+    {
+      "id": 37,
+      "std_order": 28,
+      "run_order": 28,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 15.0,
+        "3": 24.0,
+        "4": 6.0,
+        "5": 800.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 84.9,
+        "8": 4510.0,
+        "9": 54.0
+      },
+      "note": "Phase 1, batch 28"
+    },
+    {
+      "id": 11,
+      "std_order": 2,
+      "run_order": 29,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 30.0,
+        "3": 18.0,
+        "4": 2.0,
+        "5": 1280.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 61.3,
+        "8": 8388.0,
+        "9": 60.0
+      },
+      "note": "Phase 1, batch 29"
+    },
+    {
+      "id": 25,
+      "std_order": 16,
+      "run_order": 30,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 23.0,
+        "3": 40.0,
+        "4": 2.0,
+        "5": 1600.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 60.6,
+        "8": 1775.0,
+        "9": 46.6
+      },
+      "note": "Phase 1, batch 30"
+    },
+    {
+      "id": 45,
+      "std_order": 36,
+      "run_order": 31,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 30.0,
+        "3": 18.0,
+        "4": 2.0,
+        "5": 2400.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 66.7,
+        "8": 7716.0,
+        "9": 63.0
+      },
+      "note": "Phase 2, batch 1"
+    },
+    {
+      "id": 42,
+      "std_order": 33,
+      "run_order": 32,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 46.0,
+        "2": 30.0,
+        "3": 18.0,
+        "4": 6.0,
+        "5": 800.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 66.3,
+        "8": 5431.0,
+        "9": 55.3
+      },
+      "note": "Phase 2, batch 2"
+    },
+    {
+      "id": 40,
+      "std_order": 31,
+      "run_order": 33,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 23.0,
+        "3": 40.0,
+        "4": 2.0,
+        "5": 2400.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 62.0,
+        "8": 1937.0,
+        "9": 45.5
+      },
+      "note": "Phase 2, batch 3"
+    },
+    {
+      "id": 46,
+      "std_order": 37,
+      "run_order": 34,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 21.0,
+        "3": 18.0,
+        "4": 6.0,
+        "5": 2400.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 86.1,
+        "8": 8047.0,
+        "9": 61.4
+      },
+      "note": "Phase 2, batch 4"
+    },
+    {
+      "id": 44,
+      "std_order": 35,
+      "run_order": 35,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 55.0,
+        "2": 25.0,
+        "3": 18.0,
+        "4": 2.0,
+        "5": 2400.0,
+        "6": "HEUR"
+      },
+      "responses": {
+        "7": 72.1,
+        "8": 6470.0,
+        "9": 68.6
+      },
+      "note": "Phase 2, batch 5"
+    },
+    {
+      "id": 47,
+      "std_order": 38,
+      "run_order": 36,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 39.0,
+        "2": 15.0,
+        "3": 40.0,
+        "4": 6.0,
+        "5": 2400.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 78.2,
+        "8": 1836.0,
+        "9": 43.5
+      },
+      "note": "Phase 2, batch 6"
+    },
+    {
+      "id": 41,
+      "std_order": 32,
+      "run_order": 37,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 43.0,
+        "2": 15.0,
+        "3": 40.0,
+        "4": 2.0,
+        "5": 800.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 67.3,
+        "8": 1912.0,
+        "9": 47.5
+      },
+      "note": "Phase 2, batch 7"
+    },
+    {
+      "id": 43,
+      "std_order": 34,
+      "run_order": 38,
+      "point_type": "augment",
+      "status": "done",
+      "settings": {
+        "1": 35.0,
+        "2": 30.0,
+        "3": 33.0,
+        "4": 2.0,
+        "5": 800.0,
+        "6": "HASE"
+      },
+      "responses": {
+        "7": 49.5,
+        "8": 2689.0,
+        "9": 45.0
+      },
+      "note": "Phase 2, batch 8"
+    }
+  ],
+  "models": {
+    "7": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "8": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            2
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            3
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "power",
+        "lambda": -0.5
+      }
+    },
+    "9": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ],
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 100.0,
+  "design": {
+    "method": "Optimal (custom)",
+    "notes": [
+      "Added to a previous Optimal (custom) design.",
+      "D-optimal design: 8 runs for a model with 26 coefficients.",
+      "Augments 30 existing runs.",
+      "D-efficiency 0.3378%, A = 81112.",
+      "With mixture components, D-efficiency stays far below 100 % even for the best designs (it is relative to an orthogonal design on the coded ±1 cube); compare it only between designs for the same model."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          2
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          2
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          3
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 48
+}

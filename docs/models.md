@@ -126,7 +126,7 @@ A preset replaces the terms of the model and keeps the transform. Designed facto
 Notes:
 
 - Categorical factors have main effects and products, never powers.
-- Products of a mixture component with a process factor are not in any preset. Write them in the formula, for example `A*D`.
+- With mixture components and process factors, Two-factor interactions, Quadratic and Cubic contain the products of each process factor with every component except the last, for example `D + A*D + B*D` for components `A`, `B`, `C` and process factor `D`. The components sum to the mixture total, so `D` equals `A*D + B*D + C*D` in coded units: the preset terms give the same fitted surface as the three products, and `D` stays in the model as the lower-order term of `A*D` and `B*D`. Adding `C*D` as well makes one of the terms aliased.
 - With **Include environment × factor interactions** checked, Two-factor interactions, Quadratic and Cubic also contain every product of an environmental factor with a designed factor. Quadratic and Cubic add the squares of environmental factors. See [Environmental factors in models](#environmental-factors-in-models).
 - Block factors enter as main effects only.
 - Where a conditional factor applies only for a single value of a parent factor, the preset leaves out the product of the two (see [Conditional factors in models](#conditional-factors-in-models)).
@@ -262,7 +262,7 @@ How to read the plot for the choice of a transform:
 - When 1 is outside the interval, the plot recommends the standard λ in the interval: the one closest to the best λ among 1, 0.5, 0, -0.5, -1, 2, -2, 3 and -3. `1` is preferred when it is in the interval.
 - The Box-Cox profile is calculated for the current model terms and is available only when all response values are positive.
 
-Example: response `Spindle power` of the face milling example. The note on the plot reads `Best λ = 0, 95% CI 0 to 0.05. Recommended: Ln.` The stored model uses `Ln`. For `Ester yield` in the esterification example the note reads `Best λ = 3, 95% CI -3 to 3. Recommended: None.` The interval is as wide as the search range. No transform is favoured.
+Example: response `Spindle power` of the face milling example. The note on the plot reads `Best λ = 0.15, 95% CI 0 to 0.3. Recommended: Ln.` The stored model uses `Ln`. For `Ester yield` in the esterification example the note reads `Best λ = 0.2, 95% CI -3 to 3. Recommended: None.` The interval is as wide as the search range. No transform is favoured.
 
 ### Predictions and statistics under a transform
 
@@ -270,22 +270,22 @@ Example: response `Spindle power` of the face milling example. The note on the p
 - A prediction is back-transformed: the predicted value is the inverse transform of the fitted value. No bias correction is applied. For `Ln` the back-transformed prediction is the median, not the mean, of the response.
 - The 95% confidence and prediction intervals are calculated on the transformed scale. The program back-transforms the end points. For `Inverse` and negative powers, an interval that contains 0 on the transformed scale gives an unbounded interval on the original scale.
 - The Predicted vs actual plot and the model search table use the original scale.
-- With a transform, the statistics block shows both **Predicted R²** (transformed scale) and **Predicted R² (original scale)**. The second is the value that ranks the candidates of the model search. Example: `Ester yield` with `Inverse` and the model `A + B + C + A*B + A^2 + B^2` gives 0.7768 on the transformed scale and 0.7920 on the original scale.
+- With a transform, the statistics block shows both **Predicted R²** (transformed scale) and **Predicted R² (original scale)**. The second is the value that ranks the candidates of the model search. Example: `Ester yield` with `Inverse` and the model `A + B + C + A*B + A^2 + B^2` gives 0.7297 on the transformed scale and 0.7281 on the original scale.
 
 Example. The model `A + B` for `Ester yield` under each transform, in coded units, as plain text:
 
 ```
-Ln            ln(Ester yield) = 4.49947 + 0.0250163 * A + 0.0127009 * B
-              Ester yield = exp(4.49947 + 0.0250163 * A + 0.0127009 * B)
-Log10         log10(Ester yield) = 1.95409 + 0.0108644 * A + 0.00551594 * B
-              Ester yield = 10^(1.95409 + 0.0108644 * A + 0.00551594 * B)
-Square root   sqrt(Ester yield) = 9.48659 + 0.117315 * A + 0.0592629 * B
-              Ester yield = (9.48659 + 0.117315 * A + 0.0592629 * B)^2
-Power 0.5     Ester yield^0.5 = 9.48659 + 0.117315 * A + 0.0592629 * B
-              Ester yield = (9.48659 + 0.117315 * A + 0.0592629 * B)^(1/0.5)
+Ln            ln(Ester yield) = 4.49386 + 0.0228191 * A + 0.0202725 * B
+              Ester yield = exp(4.49386 + 0.0228191 * A + 0.0202725 * B)
+Log10         log10(Ester yield) = 1.95166 + 0.00991021 * A + 0.00880425 * B
+              Ester yield = 10^(1.95166 + 0.00991021 * A + 0.00880425 * B)
+Square root   sqrt(Ester yield) = 9.45988 + 0.107286 * A + 0.0956103 * B
+              Ester yield = (9.45988 + 0.107286 * A + 0.0956103 * B)^2
+Power 0.5     Ester yield^0.5 = 9.45988 + 0.107286 * A + 0.0956103 * B
+              Ester yield = (9.45988 + 0.107286 * A + 0.0956103 * B)^(1/0.5)
 ```
 
-The prediction at the centre of the design is 89.9692 for `Ln` with a 95% prediction interval of 84.899 to 95.342.
+The prediction at the centre of the design is 89.4663 for `Ln` with a 95% prediction interval of 85.547 to 93.565.
 
 ## Model selection
 
@@ -307,15 +307,12 @@ The log shows the AICc of the start model and the AICc after each step.
 Example: response `Surface roughness Ra` of the face milling example, after **Model > Quadratic** (15 terms, factor `E` Flank wear is environmental):
 
 ```
-Start (criterion -99.871)
-Add A^2 (-112.64)
-Add A*B (-127.1)
-Remove D (-131.52)
-Add B*C (-134.22)
-Add B^2 (-136.7)
+Start (criterion -135.99)
+Add A^2 (-145.66)
+Remove C (-149.52)
 ```
 
-The model after selection is `A + B + C + E + A*B + B*C + A^2 + B^2`. The statistics block reports R² 0.9763, adjusted R² 0.9664, predicted R² 0.9388 and AICc -136.70.
+The model after selection is `A + B + D + E + A^2`. The statistics block reports R² 0.9083, adjusted R² 0.8884, predicted R² 0.8288 and AICc -149.52.
 
 #### AICc
 
@@ -349,13 +346,16 @@ The log shows each removed term with its p-value. If the model has no residual d
 Example, same response and starting point as above:
 
 ```
-Remove A*D (0.86397)
-Remove C^2 (0.83547)
-Remove A*C (0.723)
-Remove D^2 (0.17209)
+Remove B*D (0.96795)
+Remove B^2 (0.52642)
+Remove B*C (0.43743)
+Remove D^2 (0.40605)
+Remove C^2 (0.3562)
+Remove A*D (0.13073)
+Remove C*D (0.12723)
 ```
 
-The model after elimination is `A + B + C + D + E + A*B + B*C + B*D + C*D + A^2 + B^2`. The statistics block reports R² 0.9876, adjusted R² 0.9790, predicted R² 0.9474 and AICc -135.65. The same data give a smaller model with stepwise selection (8 terms, AICc -136.70) than with backward elimination (11 terms, AICc -135.65).
+The model after elimination is `A + B + C + D + E + A*B + A*C + A^2`. The statistics block reports R² 0.9337, adjusted R² 0.9072, predicted R² 0.8079 and AICc -146.05. The same data give a smaller model with stepwise selection (5 terms, AICc -149.52) than with backward elimination (8 terms, AICc -146.05).
 
 ### Choosing between the methods
 
@@ -390,9 +390,9 @@ The search:
 
 1. Chooses the candidate transforms from the response values: `None` always, and `Ln`, `Square root` and `Inverse` when every value is above 0. When the smallest value is exactly 0, only `None` and `Square root`. `Log10` and `Power` are not searched.
 2. Chooses the pool of terms: the Quadratic preset, or the Cubic preset when the number of runs is at least twice the number of cubic terms plus 4. With **Include environment × factor interactions** checked, the pool also contains the environment × factor interactions of the preset.
-3. For each transform, runs stepwise AICc selection from the linear terms over the pool. The current model is not used.
-4. Fits each result and calculates its predicted R² on the original scale.
-5. Sorts the candidates by that value, highest first. The first candidate is set as the model.
+3. For each transform, runs stepwise AICc selection from the linear terms over the pool, and backward elimination by p-value (α = 0.10) from the linear terms. Every model on the stepwise path is a candidate, as well as the backward result. The current model is not used. In small designs the AICc minimum alone often drops real effects, because the small-sample correction of AICc grows quickly as the number of terms approaches the number of runs.
+4. Fits each candidate and calculates its predicted R² on the original scale. Candidates other than the AICc minimum need at least max(3, runs / 4) residual degrees of freedom; nearly saturated models are left out because their PRESS is unreliable.
+5. Keeps the best candidate of each transform and sorts these by predicted R² on the original scale, highest first. The first candidate is set as the model.
 
 The predicted R² on the original scale is calculated from the leave-one-out predictions of the PRESS calculation. Each leave-one-out prediction is back-transformed to the original scale. The ranking value is `1 - PRESS_original / SS_total_original`, where `PRESS_original` sums the squared differences between the measured responses and the back-transformed leave-one-out predictions. This allows models under different transforms to be compared on the scale in which the response is measured. A candidate with an undefined value is placed last.
 
@@ -414,25 +414,25 @@ Example, response `Spindle power` of the face milling example, with **Include en
 
 ```
 Transform     Terms   Predicted R² (original scale)   Adjusted R²   AICc
-Ln             11     0.9982                          0.9995        -204.08
-Square root    13     0.9964                          0.9980        -193.45
-None           13     0.9576                          0.9933        -110.83
-Inverse         9     -3.5890                         0.9234         -30.97
+Square root    10     0.9834                          0.9896        -182.72
+None           11     0.9765                          0.9922        -135.96
+Ln              8     0.9575                          0.9846        -139.94
+Inverse         6     -4.6418                         0.8762         -72.26
 ```
 
-The program sets `A + B + C + D + E + B*D + B*E + A^2 + B^2 + C^2 + D^2` with `Ln`. The predicted R² under `Inverse` is negative: the back-transformed leave-one-out predictions are worse than the mean, while adjusted R² on the transformed scale is 0.92.
+The program sets `A + B + C + D + E + A*C + A*D + C*D + C^2 + D^2` with `Square root`. The predicted R² under `Inverse` is negative: the back-transformed leave-one-out predictions are worse than the mean, while adjusted R² on the transformed scale is 0.88.
 
 Example, response `Surface roughness Ra`, same project and setting:
 
 ```
 Transform     Terms   Predicted R² (original scale)   Adjusted R²   AICc
-Square root     8     0.9820                          0.9862        -194.96
-Ln              9     0.9816                          0.9849        -141.78
-None            8     0.9800                          0.9866        -162.53
-Inverse         6     0.9558                          0.9698        -110.76
+Square root     9     0.9564                          0.9748        -208.46
+Ln              8     0.9469                          0.9672        -151.25
+None            9     0.9447                          0.9717        -176.62
+Inverse         6     0.8881                          0.9101         -97.95
 ```
 
-The first three candidates are close. The difference of 0.002 between `Square root` and `None` is small. Check the plots of the leading candidates (see [analysis.md](analysis.md)) before accepting a transform.
+The first three candidates are close. The difference of 0.002 between `Ln` and `None` is small. Check the plots of the leading candidates (see [analysis.md](analysis.md)) before accepting a transform.
 
 The search ranks a fixed set of candidates. The result depends on the pool of terms and on the greedy path of the selection. Run **Stepwise selection (AICc)** or edit the formula afterwards to adjust the chosen model.
 
@@ -488,31 +488,31 @@ All examples use `Ester yield` from the esterification example with the formula 
 Plain text:
 
 ```
-Ester yield = 91.1444 + 2.20102 * A + 1.10625 * B - 1.65 * A * B - 1.54895 * A^2
+Ester yield = 90.3444 + 2.03066 * A + 1.79156 * B - 0.604321 * A * B - 1.23601 * A^2
 ```
 
 LaTeX:
 
 ```
-\text{Ester yield} = 91.1444 + 2.20102 \cdot A + 1.10625 \cdot B - 1.65 \cdot A \cdot B - 1.54895 \cdot A^{2}
+\text{Ester yield} = 90.3444 + 2.03066 \cdot A + 1.79156 \cdot B - 0.604321 \cdot A \cdot B - 1.23601 \cdot A^{2}
 ```
 
 Excel:
 
 ```
-=91.1444 + 2.20102*A + 1.10625*B - 1.65*A*B - 1.54895*A^2
+=90.3444 + 2.03066*A + 1.79156*B - 0.604321*A*B - 1.23601*A^2
 ```
 
 Python:
 
 ```
-Ester_yield = 91.1444 + 2.20102*A + 1.10625*B - 1.65*A*B - 1.54895*A**2
+Ester_yield = 90.3444 + 2.03066*A + 1.79156*B - 0.604321*A*B - 1.23601*A**2
 ```
 
 C / C++ / Rust:
 
 ```
-Ester_yield = 91.1444 + 2.20102*A + 1.10625*B - 1.65*A*B - 1.54895*A*A;
+Ester_yield = 90.3444 + 2.03066*A + 1.79156*B - 0.604321*A*B - 1.23601*A*A;
 ```
 
 #### Actual units
@@ -520,58 +520,58 @@ Ester_yield = 91.1444 + 2.20102*A + 1.10625*B - 1.65*A*B - 1.54895*A*A;
 Plain text:
 
 ```
-Ester yield = -86.0418 + 3.3382 * Temperature + 7.97813 * [Reaction time] - 0.0825 * Temperature * [Reaction time] - 0.0154895 * Temperature^2
+Ester yield = -42.5091 + 2.54874 * Temperature + 3.61523 * [Reaction time] - 0.030216 * Temperature * [Reaction time] - 0.0123601 * Temperature^2
 ```
 
 LaTeX:
 
 ```
-\text{Ester yield} = -86.0418 + 3.3382 \cdot \text{Temperature} + 7.97813 \cdot \text{Reaction time} - 0.0825 \cdot \text{Temperature} \cdot \text{Reaction time} - 0.0154895 \cdot \text{Temperature}^{2}
+\text{Ester yield} = -42.5091 + 2.54874 \cdot \text{Temperature} + 3.61523 \cdot \text{Reaction time} - 0.030216 \cdot \text{Temperature} \cdot \text{Reaction time} - 0.0123601 \cdot \text{Temperature}^{2}
 ```
 
 Excel:
 
 ```
-=-86.0418 + 3.3382*Temperature + 7.97813*Reaction_time - 0.0825*Temperature*Reaction_time - 0.0154895*Temperature^2
+=-42.5091 + 2.54874*Temperature + 3.61523*Reaction_time - 0.030216*Temperature*Reaction_time - 0.0123601*Temperature^2
 ```
 
 Python:
 
 ```
-Ester_yield = -86.0418 + 3.3382*Temperature + 7.97813*Reaction_time - 0.0825*Temperature*Reaction_time - 0.0154895*Temperature**2
+Ester_yield = -42.5091 + 2.54874*Temperature + 3.61523*Reaction_time - 0.030216*Temperature*Reaction_time - 0.0123601*Temperature**2
 ```
 
 C / C++ / Rust:
 
 ```
-Ester_yield = -86.0418 + 3.3382*Temperature + 7.97813*Reaction_time - 0.0825*Temperature*Reaction_time - 0.0154895*Temperature*Temperature;
+Ester_yield = -42.5091 + 2.54874*Temperature + 3.61523*Reaction_time - 0.030216*Temperature*Reaction_time - 0.0123601*Temperature*Temperature;
 ```
 
-Check of the actual-unit coefficient of `Temperature^2`: -1.54895 / 10^2 = -0.0154895.
+Check of the actual-unit coefficient of `Temperature^2`: -1.23601 / 10^2 = -0.0123601.
 
 #### With a transform
 
-The model `A + B + C + A*B + A^2 + B^2` of the same response under `Inverse` (the `Inverse` candidate of the automatic search), plain text, coded units:
+The model `A + B + C + A*B + A^2 + B^2` of the same response under `Inverse`, plain text, coded units:
 
 ```
-1/Ester yield = 0.0109127 - 0.000284544 * A - 0.000145906 * B - 0.000134182 * C + 0.000217957 * A * B + 0.000207873 * A^2 + 8.09736e-5 * B^2
-Ester yield = 1/(0.0109127 - 0.000284544 * A - 0.000145906 * B - 0.000134182 * C + 0.000217957 * A * B + 0.000207873 * A^2 + 8.09736e-5 * B^2)
+1/Ester yield = 0.0111014 - 0.000275474 * A - 0.000210799 * B - 0.000189018 * C + 0.000110125 * A * B + 0.000148131 * A^2 - 4.26629e-5 * B^2
+Ester yield = 1/(0.0111014 - 0.000275474 * A - 0.000210799 * B - 0.000189018 * C + 0.000110125 * A * B + 0.000148131 * A^2 - 4.26629e-5 * B^2)
 ```
 
-In `LaTeX`, a coefficient written in exponent form appears as `1.08978 \times 10^{-5}`.
+In `LaTeX`, a coefficient written in exponent form appears as `4.26629 \times 10^{-5}`.
 
 #### Mixture model
 
 For the tablet formulation example (mixture components `A`, `B`, `C` with a total of 85, factor `D` Compression force), response `Hardness`, formula `A + B + C + A*B + D`. The coded equation has no intercept:
 
 ```
-Hardness = 82.198 * A + 151.931 * B + 58.3751 * C + 27.2799 * D + 38.4322 * A * B
+Hardness = 81.4191 * A + 144.548 * B + 63.9751 * C + 26.2526 * D + 58.7985 * A * B
 ```
 
 `A`, `B` and `C` are pseudo-component values between 0 and 1. In actual units the equation has an intercept, because the components add to a constant total:
 
 ```
-Hardness = -636.36 + 7.45116 * [Microcrystalline cellulose] - 12.4782 * [Povidone K30] + 5.83751 * [Croscarmellose sodium] + 4.54665 * [Compression force] + 0.384322 * [Microcrystalline cellulose] * [Povidone K30]
+Hardness = -598.111 + 6.96594 * [Microcrystalline cellulose] - 27.8802 * [Povidone K30] + 6.39751 * [Croscarmellose sodium] + 4.37544 * [Compression force] + 0.587985 * [Microcrystalline cellulose] * [Povidone K30]
 ```
 
 ## Environmental factors in models
@@ -589,29 +589,30 @@ What the program does with an environmental factor in the model:
 
 When the interactions of the environmental factors with the designed main effects are jointly significant (partial F-test, p < 0.05), the Analysis page shows a warning of the form `Environment × factor interactions are significant (p = ...): the best settings depend on ...`.
 
-Example: response `Electricity` of the heat pump example. Factors `A` Supply temperature, `B` Fan speed and `C` Preheat start are controlled. Factors `D` Outdoor temperature and `E` Solar irradiation are environmental.
+Example: response `Electricity` of the heat pump example, with the transform set to `None`. Factors `A` Supply temperature, `B` Fan speed and `C` Preheat start are controlled. Factors `D` Outdoor temperature and `E` Solar irradiation are environmental.
 
 ```
 Quadratic, unchecked:  A + B + C + D + E + A*B + A*C + B*C + A^2 + B^2 + C^2
-                       R² 0.9775   adjusted R² 0.9680   predicted R² 0.9499   AICc 199.36
-                       Warning: Environment × factor interactions are significant (p = 0.0006): ...
+                       R² 0.9801   adjusted R² 0.9645   predicted R² 0.9325   AICc 165.12
+                       Warning: Environment × factor interactions are significant (p = 0.0097): ...
 
 Quadratic, checked:    A + B + C + D + E + A*B + A*C + A*D + A*E + B*C + B*D + B*E + C*D + C*E
                        + A^2 + B^2 + C^2 + D^2 + E^2
-                       R² 0.9927   adjusted R² 0.9849   predicted R² 0.9624   AICc 215.28
-                       Warning: E has VIF 11.8 ...
+                       R² 0.9976   adjusted R² 0.9900   predicted R² 0.9077   AICc 326.95
+                       Warning: A has VIF 32.7 ...
 ```
 
-The checked model has 19 terms for 38 runs, and its AICc is higher. Stepwise selection (AICc) on it gives:
+The checked model has 19 terms for 26 runs, and its AICc is higher. Stepwise selection (AICc) on it gives:
 
 ```
-Start (criterion 185.56)
-Add A*D (164.69)
-Add B^2 (158.28)
-Add B*E (157.03)
+Start (criterion 136.86)
+Add A*D (129.61)
+Add B^2 (127.05)
+Add D^2 (123.51)
+Remove E (120.9)
 ```
 
-The result is `A + B + C + D + E + A*D + B*E + B^2`: the controlled factor `A` interacts with the outdoor temperature `D`, and `B` interacts with the solar irradiation `E`. The AICc falls from 199.36 for the quadratic model without interactions to 157.03.
+The result is `A + B + C + D + A*D + B^2 + D^2`: the controlled factor `A` interacts with the outdoor temperature `D`. The solar irradiation `E` leaves the model. The AICc falls from 165.12 for the quadratic model without interactions to 120.90.
 
 A categorical environmental factor, such as a lot, has one coefficient per level except the last. A factor with many levels uses many degrees of freedom and, in products, many columns. Check the predicted R² after adding it.
 

@@ -1,0 +1,511 @@
+{
+  "format": 1,
+  "title": "Gluten-free bread: rice, tapioca and sorghum flour blend",
+  "notes": "Formulation study for a gluten-free sandwich loaf in a small bakery. The flour part of the dough (the other ingredients are fixed: 100 parts flour blend, 90 parts water, 6 parts psyllium husk, 2 parts yeast, 2 parts salt, 4 parts sugar, 6 parts oil) is a blend of rice flour, tapioca starch and sorghum flour. The blend has to contain at least 30 % rice flour, 10 % tapioca starch and 10 % sorghum flour, so the three proportions add up to 1 and each lies above its lower bound; the program works with pseudo-components between the bounds. Plan: a degree-3 simplex lattice (the 3 pure-ish vertices, 6 points at one third and two thirds along the edges and the centroid) plus 3 axial check blends, 13 blends in all, each baked twice on different days: 26 loaves. One run is one loaf: 500 g of dough in a 20 cm tin, proofed 45 min at 32 degrees C and baked 40 min at 200 degrees C. Specific volume is the loaf volume by rapeseed displacement divided by the loaf mass after 2 h cooling (mL/g). Crumb hardness is the force for 25 % compression of a 25 mm crumb slice on the texture analyser after 24 h in a sealed bag (N). Question: which blend gives the highest volume with soft crumb? Record both responses for every loaf; a loaf that fails (collapsed, burnt) is set to Excluded.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Rice flour",
+      "units": "fraction of blend",
+      "kind": {
+        "type": "mixture",
+        "low": 0.3,
+        "high": 0.8
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Tapioca starch",
+      "units": "fraction of blend",
+      "kind": {
+        "type": "mixture",
+        "low": 0.1,
+        "high": 0.6
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Sorghum flour",
+      "units": "fraction of blend",
+      "kind": {
+        "type": "mixture",
+        "low": 0.1,
+        "high": 0.6
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 4,
+      "name": "Specific volume",
+      "units": "mL/g",
+      "goal": "maximize",
+      "lower": 2.5,
+      "target": null,
+      "upper": 4.2,
+      "weight": 2.0,
+      "importance": 5.0
+    },
+    {
+      "id": 5,
+      "name": "Crumb hardness",
+      "units": "N",
+      "goal": "minimize",
+      "lower": 2.0,
+      "target": null,
+      "upper": 9.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 31,
+      "std_order": 26,
+      "run_order": 1,
+      "point_type": "axial",
+      "status": "planned",
+      "settings": {
+        "1": 0.383333,
+        "2": 0.183333,
+        "3": 0.433333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 18,
+      "run_order": 2,
+      "point_type": "interior",
+      "status": "planned",
+      "settings": {
+        "1": 0.466667,
+        "2": 0.266667,
+        "3": 0.266667
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 20,
+      "run_order": 3,
+      "point_type": "vertex",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.6,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 10,
+      "run_order": 4,
+      "point_type": "vertex",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.1,
+        "3": 0.6
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 23,
+      "run_order": 5,
+      "point_type": "vertex",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.1,
+        "3": 0.6
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 25,
+      "run_order": 6,
+      "point_type": "axial",
+      "status": "planned",
+      "settings": {
+        "1": 0.383333,
+        "2": 0.433333,
+        "3": 0.183333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 4,
+      "run_order": 7,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.466667,
+        "2": 0.433333,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 24,
+      "run_order": 8,
+      "point_type": "axial",
+      "status": "planned",
+      "settings": {
+        "1": 0.633333,
+        "2": 0.183333,
+        "3": 0.183333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 3,
+      "run_order": 9,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.633333,
+        "2": 0.1,
+        "3": 0.266667
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 5,
+      "run_order": 10,
+      "point_type": "interior",
+      "status": "planned",
+      "settings": {
+        "1": 0.466667,
+        "2": 0.266667,
+        "3": 0.266667
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 21,
+      "run_order": 11,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.433333,
+        "3": 0.266667
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 15,
+      "run_order": 12,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.633333,
+        "2": 0.266667,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 12,
+      "run_order": 13,
+      "point_type": "axial",
+      "status": "planned",
+      "settings": {
+        "1": 0.383333,
+        "2": 0.433333,
+        "3": 0.183333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 6,
+      "run_order": 14,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.466667,
+        "2": 0.1,
+        "3": 0.433333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 9,
+      "run_order": 15,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.266667,
+        "3": 0.433333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 6,
+      "std_order": 1,
+      "run_order": 16,
+      "point_type": "vertex",
+      "status": "planned",
+      "settings": {
+        "1": 0.8,
+        "2": 0.1,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 2,
+      "run_order": 17,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.633333,
+        "2": 0.266667,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 16,
+      "run_order": 18,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.633333,
+        "2": 0.1,
+        "3": 0.266667
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 7,
+      "run_order": 19,
+      "point_type": "vertex",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.6,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 19,
+      "run_order": 20,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.466667,
+        "2": 0.1,
+        "3": 0.433333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 14,
+      "run_order": 21,
+      "point_type": "vertex",
+      "status": "planned",
+      "settings": {
+        "1": 0.8,
+        "2": 0.1,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 8,
+      "run_order": 22,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.433333,
+        "3": 0.266667
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 13,
+      "run_order": 23,
+      "point_type": "axial",
+      "status": "planned",
+      "settings": {
+        "1": 0.383333,
+        "2": 0.183333,
+        "3": 0.433333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 22,
+      "run_order": 24,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.3,
+        "2": 0.266667,
+        "3": 0.433333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 11,
+      "run_order": 25,
+      "point_type": "axial",
+      "status": "planned",
+      "settings": {
+        "1": 0.633333,
+        "2": 0.183333,
+        "3": 0.183333
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 17,
+      "run_order": 26,
+      "point_type": "edge",
+      "status": "planned",
+      "settings": {
+        "1": 0.466667,
+        "2": 0.433333,
+        "3": 0.1
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Simplex lattice",
+    "notes": [
+      "{3, 3} simplex lattice.",
+      "Blends are laid out in pseudo-components because of the lower bounds."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 32
+}

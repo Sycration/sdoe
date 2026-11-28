@@ -353,3 +353,63 @@ fn saturated_backward_elimination_log_has_no_empty_criterion() {
         assert!(!s.as_str().unwrap().contains("()"), "step {s}");
     }
 }
+
+/// Presets from 2fi up contain mixture × process products: each process
+/// factor with every component except the last (D = A*D + B*D + C*D).
+#[test]
+fn presets_contain_mixture_process_products() {
+    let mut e = engine_with_project(&project(vec![mix(1, 0.0, 1.0), mix(2, 0.0, 1.0), mix(3, 0.0, 1.0), cont(4, 8.0, 20.0)]));
+    call(&mut e, "sheet.set", json!({"sheet": "responses", "row": 0, "col": 0, "text": "Y"}));
+    let r = call(&mut e, "responses.list", json!({}))[0]["id"].as_str().unwrap().to_string();
+    for preset in ["2fi", "quadratic", "cubic"] {
+        call(&mut e, "model.preset", json!({"response": r, "preset": preset}));
+        let f = call(&mut e, "model.get", json!({"response": r}))["formula"].as_str().unwrap().to_string();
+        let terms: Vec<&str> = f.split(" + ").collect();
+        for t in ["D", "A*D", "B*D"] {
+            assert!(terms.contains(&t), "{preset}: {t} missing in {f}");
+        }
+        assert!(!terms.contains(&"C*D"), "{preset}: C*D is aliased with D, A*D and B*D: {f}");
+    }
+    call(&mut e, "model.preset", json!({"response": r, "preset": "linear"}));
+    let f = call(&mut e, "model.get", json!({"response": r}))["formula"].as_str().unwrap().to_string();
+    assert!(!f.contains('*'), "linear preset has products: {f}");
+}
+
+/// D-efficiency of mixture models stays far below 100 %; the evaluation
+/// and the optimal design notes say so.
+#[test]
+fn mixture_d_efficiency_has_a_note() {
+    let mut e = engine_with_project(&project(vec![mix(1, 0.0, 1.0), mix(2, 0.0, 1.0), mix(3, 0.0, 1.0)]));
+    let pv = call(&mut e, "design.preview", json!({"method": "optimal", "options": {"model": "quadratic"}}));
+    let notes = pv["notes"].to_string();
+    assert!(notes.contains("mixture components, D-efficiency"), "{notes}");
+    let ev = call(&mut e, "evaluate.run", json!({"source": "preview"}));
+    assert!(ev["warnings"].to_string().contains("mixture components, D-efficiency"), "{}", ev["warnings"]);
+    let mut e = engine_with_project(&project(vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0)]));
+    call(&mut e, "design.preview", json!({"method": "full_factorial", "options": {}}));
+    let ev = call(&mut e, "evaluate.run", json!({"source": "preview"}));
+    assert!(!ev["warnings"].to_string().contains("mixture"), "{}", ev["warnings"]);
+}
+
+/// The automatic search returned only the AICc minimum, which in small
+/// designs drops real effects. Spray drying (definitive screening, 15 runs):
+/// the yield model has every simulated main effect and the inlet temperature
+/// curvature, and is at least as good as the AICc-only model.
+#[test]
+fn automatic_search_keeps_real_effects_in_small_designs() {
+    let mut e = engine_with_example("bio-spray-drying-data.sdoe");
+    let rid = call(&mut e, "responses.list", json!({})).as_array().unwrap().iter().find(|r| r["name"] == json!("Powder yield")).unwrap()["id"].as_str().unwrap().to_string();
+    call(&mut e, "model.set", json!({"response": rid, "transform": "None"}));
+    call(&mut e, "model.preset", json!({"response": rid, "preset": "linear"}));
+    call(&mut e, "model.select", json!({"response": rid, "method": "aicc", "pool": "quadratic"}));
+    let aicc_only: f64 = stat(&call(&mut e, "analysis.fit", json!({"response": rid})), "Predicted R²").parse().unwrap();
+    let auto = call(&mut e, "model.auto", json!({"response": rid, "env_interactions": false}));
+    let fit = call(&mut e, "analysis.fit", json!({"response": rid}));
+    let best: f64 = auto["table"]["rows"][0][2].as_str().unwrap().parse().unwrap();
+    assert!(best >= aicc_only - 1e-9, "automatic search {best} below the AICc-only model {aicc_only}");
+    let f = fit["formula"].as_str().unwrap();
+    let terms: Vec<&str> = f.split(" + ").collect();
+    for t in ["A", "B", "C", "D", "E", "F"] {
+        assert!(terms.contains(&t), "main effect {t} missing in {f}");
+    }
+}

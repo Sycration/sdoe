@@ -78,15 +78,15 @@ D = d1^(I1/S) * d2^(I2/S) * ... * dk^(Ik/S),   S = I1 + I2 + ... + Ik
 - A response with higher Importance has a larger exponent, so its `d` has more influence on `D`.
 - `D = 1` only if every response is fully acceptable.
 
-Worked example (project `field-heat-pump-heating-curve`). Electricity: `Minimize`, `L = 50`, `U = 250`, Importance 3. Discomfort: `Minimize`, `L = 0`, `U = 6`, Importance 4. At the point with Electricity 237.1 and Discomfort 3.0613:
+Worked example (project `field-heat-pump-sequential-data.sdoe`). Electricity: `Minimize`, `L = 50`, `U = 250`, Importance 3. Discomfort: `Minimize`, `L = 0`, `U = 6`, Importance 4. At the point with Electricity 242.4 and Discomfort 3.0697:
 
 ```
-d(Electricity) = (250 - 237.1) / 200  = 0.0645
-d(Discomfort)  = (6 - 3.0613) / 6     = 0.4898
-D = 0.0645^(3/7) * 0.4898^(4/7)       = 0.2054
+d(Electricity) = (250 - 242.4) / 200  = 0.0380
+d(Discomfort)  = (6 - 3.0697) / 6     = 0.4884
+D = 0.0380^(3/7) * 0.4884^(4/7)       = 0.1635
 ```
 
-The program reports `D = 0.2054` for this point.
+The program reports `D = 0.1634` for this point. The small difference comes from the rounding of the two values shown.
 
 ## The Optimize page
 
@@ -140,14 +140,14 @@ Notes above the table:
 
 Click a row to select a solution. The profiler below the table shows that solution.
 
-Example, project `field-heat-pump-heating-curve`, environmental factors at their defaults (Outdoor temperature 1, Solar irradiation 1.85):
+Example, project `field-heat-pump-sequential-data.sdoe`, environmental factors Fixed at their defaults (Outdoor temperature 1, Solar irradiation 1.85):
 
 ```
 #  Desirability  Supply temperature  Fan speed  Preheat start  Electricity  Discomfort
-1  0.7158        46.732              55.277     3.5            158.35       0
+1  0.7514        43.207              59.739     1.5295         147.34       0
 ```
 
-Electricity gives `d = (250 - 158.35) / 200 = 0.458`. Discomfort is 0, so `d = 1`. Then `D = 0.458^(3/7) * 1^(4/7) = 0.7157`.
+Electricity gives `d = (250 - 147.34) / 200 = 0.5133`. Discomfort is 0, so `d = 1`. (Predictions within 10⁻⁹ of 0, relative to the largest observed value of the response, are shown as 0: an optimum on the limit of a goal can end a tiny distance from it.) Then `D = 0.5133^(3/7) * 1^(4/7) = 0.7514`.
 
 ## Desirability profiler
 
@@ -199,10 +199,10 @@ Example, same project, cold and dull day (Outdoor temperature -5, Solar irradiat
 
 ```
 #  Desirability  Supply temperature  Fan speed  Preheat start  Electricity  Discomfort
-1  0.2054        46.741              68.164     0.5            237.1        3.0613
+1  0.1634        49.668              48.123     1.7651         242.4        3.0697
 ```
 
-The same controlled factors reach only `D = 0.2054` in this condition, against 0.7158 in the default condition.
+The controlled factors reach only `D = 0.1634` in this condition, against 0.7514 in the default condition.
 
 ### Random
 
@@ -232,7 +232,7 @@ Example, Outdoor temperature Random with Mean 0 and SD 4, Solar irradiation Fixe
 ```
 Robust optimisation: desirability averaged over 3 combinations of the random environmental and noise factors.
 #  Desirability  Supply temperature  Fan speed  Preheat start  Electricity  Electricity SD  Discomfort  Discomfort SD
-1  0.5740        45.832              53.92      3.5            179.01       47.67           0.7206      1.611
+1  0.5893        47.032              53.421     1.5359         175.69       41.8            0           3.624
 ```
 
 ### Noise factors and robust design
@@ -268,33 +268,37 @@ How to read a law:
 - The desirability column shows how well any setting can do at each condition. If it falls at one end of the range, no adjustment compensates for that condition.
 - A law is valid only inside the range of the environmental factor.
 
-Example, project `field-datacentre-cooling-log`, adjustment on Outdoor wet-bulb (IT load Fixed at its default):
+Example, project `field-datacentre-cooling-log-data.sdoe`, adjustment on Outdoor wet-bulb (IT load Fixed at its default of 725):
 
 ```
-Chilled_water_setpoint = 14.5648 - 0.0726474*Outdoor_wet_bulb + 0.0014439*Outdoor_wet_bulb^2    (R² = 0.9624)
-CRAH_fan_speed = 89.866 - 0.987713*Outdoor_wet_bulb + 0.0358334*Outdoor_wet_bulb^2    (R² = 0.7046)
+Chilled_water_setpoint = 9.64053 + 0.947819*Outdoor_wet_bulb - 0.033403*Outdoor_wet_bulb^2    (R² = 0.7361)
+CRAH_fan_speed = 64.8285 + 5.67024*Outdoor_wet_bulb - 0.198093*Outdoor_wet_bulb^2    (R² = 0.7287)
 
 Outdoor wet-bulb  Desirability  Chilled-water setpoint  CRAH fan speed
-0                 1.0000        14.607                  92.265
-11                0.8627        13.964                  83.996
-22                0.6012        13.619                  84.286
+0                 1.0000        7.6485                  57.986
+1.8333            1.0000        10.549                  62.85
+3.6667            0.9735        15.426                  100
+11                0.8180        15.426                  100
+22                0.7423        15.426                  100
 ```
 
-The setpoint law fits well. The fan law has a lower R², so the table is the better guide for the fan speed.
+Both laws have a low R². From a wet-bulb temperature of about 3.7 on, the best setting stays at the same point (setpoint 15.426, fan speed 100, the upper limit of the fan speed), and a polynomial cannot follow a setting that rises and then stays level. The table is the better guide.
 
-The best setting can jump between two distinct regions when the model has more than one good optimum. A polynomial cannot follow a jump. Example, same project, adjustment on IT load (Outdoor wet-bulb Fixed at its default of 11):
+The best setting can also move along the edge of the range or jump between regions when the model has more than one good optimum. Example, same project, adjustment on IT load (Outdoor wet-bulb Fixed at its default of 11):
 
 ```
-Chilled_water_setpoint = -8.92461 + 0.0807187*IT_load - 6.70655e-5*IT_load^2    (R² = 0.8039)
-CRAH_fan_speed = 146.473 - 0.197588*IT_load + 0.000151916*IT_load^2    (R² = 0.6197)
+Chilled_water_setpoint = 20.4497 - 0.0127901*IT_load + 8.81386e-6*IT_load^2    (R² = 0.2965)
+CRAH_fan_speed = -878.226 + 2.68966*IT_load - 0.00185328*IT_load^2    (R² = 0.9100)
 
 IT load  Desirability  Chilled-water setpoint  CRAH fan speed
-841.67   0.8575        12.65                   85.025
-870.83   0.8587        12.305                  85.252
-900      0.8587        7                       97.491
+550      0.8818        16                      50
+666.67   0.8238        16                      94.227
+725      0.8180        15.426                  100
+841.67   0.9361        16                      65.353
+900      0.9789        16                      50
 ```
 
-At 900 kW the best setting jumps to a setpoint of 7 and a fan speed of 97.5, with the same desirability. Check the table and the plot before relying on a law with a low R².
+The setpoint is at the upper limit of 16 for most loads and falls to about 15.4 only around 725 kW, so its law has an R² of 0.30. The fan law follows the table (R² = 0.91). Check the table and the plot before relying on a law with a low R².
 
 ## Next run
 
@@ -328,15 +332,15 @@ Example, heat pump project, Outdoor temperature -5, Solar irradiation 0.5:
 
 ```
 A: Supply temperature   30
-B: Fan speed            72
-C: Preheat start        1.7
+B: Fan speed            58
+C: Preheat start        0.5
 D: Outdoor temperature  -5
 E: Solar irradiation    0.5
-Electricity: 188.64 (95% PI 169 to 208.3)
-Discomfort: 27.633 (95% PI 16.31 to 38.96)
+Electricity: 169.17 (95% PI 156.3 to 183.1)
+Discomfort: 32.628 (95% PI 25.67 to 39.59)
 ```
 
-The suggestion lies at the edge of the region (Supply temperature 30, the lowest value). The predictions show that the run is for information, not for a good outcome.
+The suggestion lies at the edge of the region (Supply temperature 30 and Preheat start 0.5, the lowest values). The predictions show that the run is for information, not for a good outcome.
 
 ### Best predicted
 
@@ -345,13 +349,13 @@ The program runs the desirability search for the entered conditions: every envir
 Example, same conditions, with Fan speed held at 70 on the Optimize page:
 
 ```
-A: Supply temperature   46.538
+A: Supply temperature   47.222
 B: Fan speed            70
-C: Preheat start        0.5
+C: Preheat start        1.7529
 D: Outdoor temperature  -5
 E: Solar irradiation    0.5
-Electricity: 237.33 (95% PI 219.5 to 255.2)
-Discomfort: 3.0335 (95% PI -7.335 to 13.4)
+Electricity: 245.8 (95% PI 228.9 to 264)
+Discomfort: 4.3091 (95% PI -2.893 to 11.51)
 ```
 
 The prediction interval is the interval for one new observation: it covers the model uncertainty at the point plus the residual variation of a single run. It is wider than the confidence interval of the mean. A negative lower limit for a quantity that cannot be negative shows that the model is not precise at that point.

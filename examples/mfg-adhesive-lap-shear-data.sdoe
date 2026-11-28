@@ -1,0 +1,1889 @@
+{
+  "format": 1,
+  "title": "Aluminium lap-shear joints: cure, overlap and surface preparation",
+  "notes": "Single-lap joints of 2 mm aluminium (EN AW-5754) bonded with a two-part epoxy adhesive and tested in tension to ISO 4587. One run is one set of five joints made with one combination of settings; the response is the mean of the five joints. Factors: cure temperature of the oven (60, 90 and 120 °C, 2 h), overlap length of the joint (12.5 or 25 mm), surface preparation (abrasion only, abrasion plus silane primer, abrasion plus epoxy primer) and, for the two primed surfaces only, the flash-off time of the primer before the adhesive is applied (5, 15 or 25 min). The flash-off factor is blank for abraded-only joints. Full factorial with 3 levels for the continuous factors, run in 2 replicates and with centre points. Each replicate is a block: the joints of one replicate are made on one day from one batch of adhesive, and the second block uses a new batch. Run order is random within each block. Record for each run: lap-shear strength (mean peak load divided by the overlap area, MPa) and the glass transition temperature of a cured adhesive coupon from the same oven load (DSC midpoint, °C). Questions: which surface preparation and cure schedule give the highest strength, and can the glass transition temperature be held near 85 °C, the service limit of the part, with the lowest cure temperature? DATA ARE SIMULATED for this example. Strength rises with cure temperature, the epoxy primer gives the highest strength, the silane primer an intermediate gain, and the benefit of the primers grows with the cure temperature; the longer overlap lowers the nominal shear stress slightly, and the second adhesive batch is about 0.5 MPa stronger. The glass transition temperature follows the cure temperature with a flattening curve. Joint set 20 has no strength (grip slippage), set 8 has no glass transition value, and set 42 is excluded (oven door open during the cure). Stored models: strength from the two-factor-interaction model reduced by backward elimination (alpha 0.05); glass transition with a hand-written curvature model and the hierarchy completed. The optimiser holds the overlap at the standard 12.5 mm of ISO 4587. A glass transition of 85 °C needs a cure of about 110 °C or more.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Cure temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 60.0,
+        "high": 120.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Overlap length",
+      "units": "mm",
+      "kind": {
+        "type": "discrete",
+        "levels": [
+          12.5,
+          25.0
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Surface preparation",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Abraded",
+          "Silane",
+          "Epoxy"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Primer flash-off time",
+      "units": "min",
+      "kind": {
+        "type": "continuous",
+        "low": 5.0,
+        "high": 25.0
+      },
+      "role": "controlled",
+      "condition": {
+        "factor": 3,
+        "op": "=",
+        "values": [
+          "Silane",
+          "Epoxy"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "symbol": "E",
+      "name": "Block",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "1",
+          "2"
+        ]
+      },
+      "role": "block"
+    }
+  ],
+  "responses": [
+    {
+      "id": 5,
+      "name": "Lap-shear strength",
+      "units": "MPa",
+      "goal": "maximize",
+      "lower": 12.0,
+      "target": null,
+      "upper": 24.0,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 6,
+      "name": "Glass transition",
+      "units": "°C",
+      "goal": "target",
+      "lower": 75.0,
+      "target": 85.0,
+      "upper": 95.0,
+      "weight": 3.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 45,
+      "std_order": 38,
+      "run_order": 1,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 22.5,
+        "6": 76.7
+      },
+      "note": "Joint set LS-001"
+    },
+    {
+      "id": 9,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Abraded",
+        "7": "1"
+      },
+      "responses": {
+        "5": 14.6,
+        "6": 76.5
+      },
+      "note": "Joint set LS-002"
+    },
+    {
+      "id": 25,
+      "std_order": 18,
+      "run_order": 3,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 23.4,
+        "6": 87.1
+      },
+      "note": "Joint set LS-003"
+    },
+    {
+      "id": 38,
+      "std_order": 31,
+      "run_order": 4,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 13.4,
+        "6": 61.5
+      },
+      "note": "Joint set LS-004"
+    },
+    {
+      "id": 10,
+      "std_order": 3,
+      "run_order": 5,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Abraded",
+        "7": "1"
+      },
+      "responses": {
+        "5": 18.1,
+        "6": 87.3
+      },
+      "note": "Joint set LS-005"
+    },
+    {
+      "id": 17,
+      "std_order": 10,
+      "run_order": 6,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 12.2,
+        "6": 61.7
+      },
+      "note": "Joint set LS-006"
+    },
+    {
+      "id": 49,
+      "std_order": 42,
+      "run_order": 7,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 23.4,
+        "6": 89.7
+      },
+      "note": "Joint set LS-007"
+    },
+    {
+      "id": 30,
+      "std_order": 23,
+      "run_order": 8,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 15.3
+      },
+      "note": "Joint set LS-008: DSC pan lost, no glass transition value"
+    },
+    {
+      "id": 33,
+      "std_order": 26,
+      "run_order": 9,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 20.0,
+        "6": 77.2
+      },
+      "note": "Joint set LS-009"
+    },
+    {
+      "id": 41,
+      "std_order": 34,
+      "run_order": 10,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 13.2,
+        "6": 63.5
+      },
+      "note": "Joint set LS-010"
+    },
+    {
+      "id": 37,
+      "std_order": 30,
+      "run_order": 11,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 23.4,
+        "6": 88.2
+      },
+      "note": "Joint set LS-011"
+    },
+    {
+      "id": 35,
+      "std_order": 28,
+      "run_order": 12,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 14.3,
+        "6": 62.0
+      },
+      "note": "Joint set LS-012"
+    },
+    {
+      "id": 27,
+      "std_order": 20,
+      "run_order": 13,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 17.3,
+        "6": 74.7
+      },
+      "note": "Joint set LS-013"
+    },
+    {
+      "id": 36,
+      "std_order": 29,
+      "run_order": 14,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 19.0,
+        "6": 77.8
+      },
+      "note": "Joint set LS-014"
+    },
+    {
+      "id": 46,
+      "std_order": 39,
+      "run_order": 15,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 25.7,
+        "6": 87.9
+      },
+      "note": "Joint set LS-015"
+    },
+    {
+      "id": 16,
+      "std_order": 9,
+      "run_order": 16,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 20.7,
+        "6": 87.7
+      },
+      "note": "Joint set LS-016"
+    },
+    {
+      "id": 44,
+      "std_order": 37,
+      "run_order": 17,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 15.0,
+        "6": 62.9
+      },
+      "note": "Joint set LS-017"
+    },
+    {
+      "id": 23,
+      "std_order": 16,
+      "run_order": 18,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 12.9,
+        "6": 62.0
+      },
+      "note": "Joint set LS-018"
+    },
+    {
+      "id": 18,
+      "std_order": 11,
+      "run_order": 19,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 16.6,
+        "6": 76.0
+      },
+      "note": "Joint set LS-019"
+    },
+    {
+      "id": 43,
+      "std_order": 36,
+      "run_order": 20,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "6": 87.6
+      },
+      "note": "Joint set LS-020: two of five joints slipped in the grips, no valid mean strength"
+    },
+    {
+      "id": 24,
+      "std_order": 17,
+      "run_order": 21,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 17.1,
+        "6": 77.0
+      },
+      "note": "Joint set LS-021"
+    },
+    {
+      "id": 12,
+      "std_order": 5,
+      "run_order": 22,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Abraded",
+        "7": "1"
+      },
+      "responses": {
+        "5": 11.6,
+        "6": 76.5
+      },
+      "note": "Joint set LS-022"
+    },
+    {
+      "id": 32,
+      "std_order": 25,
+      "run_order": 23,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 14.6,
+        "6": 62.7
+      },
+      "note": "Joint set LS-023"
+    },
+    {
+      "id": 21,
+      "std_order": 14,
+      "run_order": 24,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 19.2,
+        "6": 77.0
+      },
+      "note": "Joint set LS-024"
+    },
+    {
+      "id": 47,
+      "std_order": 40,
+      "run_order": 25,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 15.6,
+        "6": 61.4
+      },
+      "note": "Joint set LS-025"
+    },
+    {
+      "id": 28,
+      "std_order": 21,
+      "run_order": 26,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 21.7,
+        "6": 86.5
+      },
+      "note": "Joint set LS-026"
+    },
+    {
+      "id": 29,
+      "std_order": 22,
+      "run_order": 27,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 12.2,
+        "6": 62.6
+      },
+      "note": "Joint set LS-027"
+    },
+    {
+      "id": 42,
+      "std_order": 35,
+      "run_order": 28,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 15.9,
+        "6": 76.2
+      },
+      "note": "Joint set LS-028"
+    },
+    {
+      "id": 48,
+      "std_order": 41,
+      "run_order": 29,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 19.6,
+        "6": 76.3
+      },
+      "note": "Joint set LS-029"
+    },
+    {
+      "id": 31,
+      "std_order": 24,
+      "run_order": 30,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 21.0,
+        "6": 88.2
+      },
+      "note": "Joint set LS-030"
+    },
+    {
+      "id": 40,
+      "std_order": 33,
+      "run_order": 31,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 23.3,
+        "6": 87.1
+      },
+      "note": "Joint set LS-031"
+    },
+    {
+      "id": 39,
+      "std_order": 32,
+      "run_order": 32,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 17.6,
+        "6": 77.4
+      },
+      "note": "Joint set LS-032"
+    },
+    {
+      "id": 20,
+      "std_order": 13,
+      "run_order": 33,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 14.4,
+        "6": 61.9
+      },
+      "note": "Joint set LS-033"
+    },
+    {
+      "id": 34,
+      "std_order": 27,
+      "run_order": 34,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 24.8,
+        "6": 88.5
+      },
+      "note": "Joint set LS-034"
+    },
+    {
+      "id": 13,
+      "std_order": 6,
+      "run_order": 35,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Abraded",
+        "7": "1"
+      },
+      "responses": {
+        "5": 16.4,
+        "6": 87.2
+      },
+      "note": "Joint set LS-035"
+    },
+    {
+      "id": 26,
+      "std_order": 19,
+      "run_order": 36,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 13.4,
+        "6": 61.5
+      },
+      "note": "Joint set LS-036"
+    },
+    {
+      "id": 22,
+      "std_order": 15,
+      "run_order": 37,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 24.3,
+        "6": 88.7
+      },
+      "note": "Joint set LS-037"
+    },
+    {
+      "id": 14,
+      "std_order": 7,
+      "run_order": 38,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 12.6,
+        "6": 62.7
+      },
+      "note": "Joint set LS-038"
+    },
+    {
+      "id": 11,
+      "std_order": 4,
+      "run_order": 39,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Abraded",
+        "7": "1"
+      },
+      "responses": {
+        "5": 10.0,
+        "6": 61.1
+      },
+      "note": "Joint set LS-039"
+    },
+    {
+      "id": 15,
+      "std_order": 8,
+      "run_order": 40,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 17.1,
+        "6": 75.6
+      },
+      "note": "Joint set LS-040"
+    },
+    {
+      "id": 8,
+      "std_order": 1,
+      "run_order": 41,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Abraded",
+        "7": "1"
+      },
+      "responses": {
+        "5": 11.1,
+        "6": 62.0
+      },
+      "note": "Joint set LS-041"
+    },
+    {
+      "id": 19,
+      "std_order": 12,
+      "run_order": 42,
+      "point_type": "factorial",
+      "status": "excluded",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "1"
+      },
+      "responses": {
+        "5": 19.7,
+        "6": 68.4
+      },
+      "note": "Joint set LS-042: oven door was open for 20 min during the cure, temperature profile not valid"
+    },
+    {
+      "id": 65,
+      "std_order": 58,
+      "run_order": 43,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 12.6,
+        "6": 61.6
+      },
+      "note": "Joint set LS-043"
+    },
+    {
+      "id": 58,
+      "std_order": 51,
+      "run_order": 44,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 21.6,
+        "6": 87.8
+      },
+      "note": "Joint set LS-044"
+    },
+    {
+      "id": 52,
+      "std_order": 45,
+      "run_order": 45,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Abraded",
+        "7": "2"
+      },
+      "responses": {
+        "5": 19.4,
+        "6": 87.6
+      },
+      "note": "Joint set LS-045"
+    },
+    {
+      "id": 60,
+      "std_order": 53,
+      "run_order": 46,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 16.4,
+        "6": 77.5
+      },
+      "note": "Joint set LS-046"
+    },
+    {
+      "id": 85,
+      "std_order": 78,
+      "run_order": 47,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 22.3,
+        "6": 86.9
+      },
+      "note": "Joint set LS-047"
+    },
+    {
+      "id": 70,
+      "std_order": 63,
+      "run_order": 48,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 23.3,
+        "6": 87.6
+      },
+      "note": "Joint set LS-048"
+    },
+    {
+      "id": 87,
+      "std_order": 80,
+      "run_order": 49,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 21.8,
+        "6": 77.9
+      },
+      "note": "Joint set LS-049"
+    },
+    {
+      "id": 62,
+      "std_order": 55,
+      "run_order": 50,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 14.9,
+        "6": 63.7
+      },
+      "note": "Joint set LS-050"
+    },
+    {
+      "id": 57,
+      "std_order": 50,
+      "run_order": 51,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 17.7,
+        "6": 76.2
+      },
+      "note": "Joint set LS-051"
+    },
+    {
+      "id": 71,
+      "std_order": 64,
+      "run_order": 52,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 12.8,
+        "6": 62.8
+      },
+      "note": "Joint set LS-052"
+    },
+    {
+      "id": 86,
+      "std_order": 79,
+      "run_order": 53,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 16.8,
+        "6": 63.9
+      },
+      "note": "Joint set LS-053"
+    },
+    {
+      "id": 59,
+      "std_order": 52,
+      "run_order": 54,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 12.2,
+        "6": 63.2
+      },
+      "note": "Joint set LS-054"
+    },
+    {
+      "id": 82,
+      "std_order": 75,
+      "run_order": 55,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 22.2,
+        "6": 89.6
+      },
+      "note": "Joint set LS-055"
+    },
+    {
+      "id": 61,
+      "std_order": 54,
+      "run_order": 56,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 20.4,
+        "6": 88.8
+      },
+      "note": "Joint set LS-056"
+    },
+    {
+      "id": 78,
+      "std_order": 71,
+      "run_order": 57,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 19.5,
+        "6": 78.9
+      },
+      "note": "Joint set LS-057"
+    },
+    {
+      "id": 69,
+      "std_order": 62,
+      "run_order": 58,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 18.1,
+        "6": 76.1
+      },
+      "note": "Joint set LS-058"
+    },
+    {
+      "id": 63,
+      "std_order": 56,
+      "run_order": 59,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 18.9,
+        "6": 78.7
+      },
+      "note": "Joint set LS-059"
+    },
+    {
+      "id": 84,
+      "std_order": 77,
+      "run_order": 60,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 18.1,
+        "6": 76.6
+      },
+      "note": "Joint set LS-060"
+    },
+    {
+      "id": 54,
+      "std_order": 47,
+      "run_order": 61,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Abraded",
+        "7": "2"
+      },
+      "responses": {
+        "5": 14.0,
+        "6": 76.8
+      },
+      "note": "Joint set LS-061"
+    },
+    {
+      "id": 88,
+      "std_order": 81,
+      "run_order": 62,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 26.5,
+        "6": 89.4
+      },
+      "note": "Joint set LS-062"
+    },
+    {
+      "id": 72,
+      "std_order": 65,
+      "run_order": 63,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 16.3,
+        "6": 76.3
+      },
+      "note": "Joint set LS-063"
+    },
+    {
+      "id": 90,
+      "std_order": 83,
+      "run_order": 64,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 19.7,
+        "6": 76.7
+      },
+      "note": "Joint set LS-064"
+    },
+    {
+      "id": 53,
+      "std_order": 46,
+      "run_order": 65,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Abraded",
+        "7": "2"
+      },
+      "responses": {
+        "5": 11.5,
+        "6": 63.5
+      },
+      "note": "Joint set LS-065"
+    },
+    {
+      "id": 81,
+      "std_order": 74,
+      "run_order": 66,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 20.1,
+        "6": 75.4
+      },
+      "note": "Joint set LS-066"
+    },
+    {
+      "id": 80,
+      "std_order": 73,
+      "run_order": 67,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 14.8,
+        "6": 61.9
+      },
+      "note": "Joint set LS-067"
+    },
+    {
+      "id": 79,
+      "std_order": 72,
+      "run_order": 68,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 24.6,
+        "6": 89.0
+      },
+      "note": "Joint set LS-068"
+    },
+    {
+      "id": 51,
+      "std_order": 44,
+      "run_order": 69,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Abraded",
+        "7": "2"
+      },
+      "responses": {
+        "5": 15.1,
+        "6": 77.0
+      },
+      "note": "Joint set LS-069"
+    },
+    {
+      "id": 76,
+      "std_order": 69,
+      "run_order": 70,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 26.4,
+        "6": 88.4
+      },
+      "note": "Joint set LS-070"
+    },
+    {
+      "id": 50,
+      "std_order": 43,
+      "run_order": 71,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Abraded",
+        "7": "2"
+      },
+      "responses": {
+        "5": 11.7,
+        "6": 63.3
+      },
+      "note": "Joint set LS-071"
+    },
+    {
+      "id": 56,
+      "std_order": 49,
+      "run_order": 72,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 13.6,
+        "6": 61.9
+      },
+      "note": "Joint set LS-072"
+    },
+    {
+      "id": 64,
+      "std_order": 57,
+      "run_order": 73,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 25.1,
+        "6": 88.4
+      },
+      "note": "Joint set LS-073"
+    },
+    {
+      "id": 77,
+      "std_order": 70,
+      "run_order": 74,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 14.0,
+        "6": 62.6
+      },
+      "note": "Joint set LS-074"
+    },
+    {
+      "id": 74,
+      "std_order": 67,
+      "run_order": 75,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 13.4,
+        "6": 62.7
+      },
+      "note": "Joint set LS-075"
+    },
+    {
+      "id": 73,
+      "std_order": 66,
+      "run_order": 76,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 21.0,
+        "6": 87.0
+      },
+      "note": "Joint set LS-076"
+    },
+    {
+      "id": 89,
+      "std_order": 82,
+      "run_order": 77,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 16.0,
+        "6": 61.6
+      },
+      "note": "Joint set LS-077"
+    },
+    {
+      "id": 68,
+      "std_order": 61,
+      "run_order": 78,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 12.5,
+        "3": "Silane",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 15.0,
+        "6": 61.9
+      },
+      "note": "Joint set LS-078"
+    },
+    {
+      "id": 75,
+      "std_order": 68,
+      "run_order": 79,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 12.5,
+        "3": "Epoxy",
+        "4": 15.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 20.3,
+        "6": 77.7
+      },
+      "note": "Joint set LS-079"
+    },
+    {
+      "id": 67,
+      "std_order": 60,
+      "run_order": 80,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 24.5,
+        "6": 89.3
+      },
+      "note": "Joint set LS-080"
+    },
+    {
+      "id": 66,
+      "std_order": 59,
+      "run_order": 81,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 90.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 5.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 18.0,
+        "6": 77.2
+      },
+      "note": "Joint set LS-081"
+    },
+    {
+      "id": 55,
+      "std_order": 48,
+      "run_order": 82,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Abraded",
+        "7": "2"
+      },
+      "responses": {
+        "5": 17.4,
+        "6": 88.7
+      },
+      "note": "Joint set LS-082"
+    },
+    {
+      "id": 83,
+      "std_order": 76,
+      "run_order": 83,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 25.0,
+        "3": "Silane",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 13.0,
+        "6": 61.2
+      },
+      "note": "Joint set LS-083"
+    },
+    {
+      "id": 91,
+      "std_order": 84,
+      "run_order": 84,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 120.0,
+        "2": 25.0,
+        "3": "Epoxy",
+        "4": 25.0,
+        "7": "2"
+      },
+      "responses": {
+        "5": 24.8,
+        "6": 89.7
+      },
+      "note": "Joint set LS-084"
+    }
+  ],
+  "models": {
+    "5": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            7,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "6": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Full factorial",
+    "notes": [
+      "54 level combinations.",
+      "2 replicates provide a pure-error estimate.",
+      "Primer flash-off time applies only when C = Silane, Epoxy: set in 72 of 84 runs and left blank in the others.",
+      "24 combinations differ only in factors that do not apply and were left out."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        [
+          4,
+          2
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {
+      "2": 12.5
+    }
+  },
+  "next_id": 92
+}

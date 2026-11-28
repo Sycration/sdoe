@@ -1,0 +1,416 @@
+{
+  "format": 1,
+  "title": "RAFT polymerisation of butyl acrylate: screening",
+  "notes": "Process development for a controlled-radical (RAFT) polymerisation of n-butyl acrylate in solution, in 20 mL sealed, degassed vials heated in an aluminium block. Each run is one vial: monomer, RAFT chain-transfer agent (CTA) and azo initiator are dissolved in the chosen solvent, sparged with nitrogen for 15 min and held at the set temperature for the set time, then quenched in ice. Six factors are screened with a definitive screening design with two extra centre points: reaction temperature, monomer to CTA ratio (sets the target chain length), CTA to initiator ratio, monomer concentration, reaction time and solvent (dioxane or toluene). Because the solvent has two levels it is crossed with the numeric columns of the design and the centre runs alternate between the solvents. Monomer conversion is measured by 1H NMR of the crude mixture (vinyl signals against the ester signal). The number-average molar mass Mn comes from gel permeation chromatography (THF, polystyrene calibration). Goal: high conversion with an Mn close to 30 kDa. The Mn goal is lenient (weight 0.3) because the polymer is blended with a second batch later and a window from 15 to 45 kDa is acceptable. Record per vial: the actual temperature of the block position, conversion in %, Mn in kDa, and any deviation from the procedure in the run note.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 60.0,
+        "high": 80.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Monomer to CTA ratio",
+      "units": "mol/mol",
+      "kind": {
+        "type": "continuous",
+        "low": 100.0,
+        "high": 400.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "CTA to initiator ratio",
+      "units": "mol/mol",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 10.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Monomer concentration",
+      "units": "mol/L",
+      "kind": {
+        "type": "continuous",
+        "low": 1.0,
+        "high": 3.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Reaction time",
+      "units": "h",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 8.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Solvent",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Dioxane",
+          "Toluene"
+        ]
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 7,
+      "name": "Conversion",
+      "units": "%",
+      "goal": "maximize",
+      "lower": 60.0,
+      "target": null,
+      "upper": 98.0,
+      "weight": 1.0,
+      "importance": 5.0
+    },
+    {
+      "id": 8,
+      "name": "Mn",
+      "units": "kDa",
+      "goal": "target",
+      "lower": 15.0,
+      "target": 30.0,
+      "upper": 45.0,
+      "weight": 0.3,
+      "importance": 2.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 17,
+      "std_order": 9,
+      "run_order": 1,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 60.0,
+        "2": 100.0,
+        "3": 6.0,
+        "4": 1.0,
+        "5": 8.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 6,
+      "run_order": 2,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 80.0,
+        "2": 400.0,
+        "3": 2.0,
+        "4": 1.0,
+        "5": 8.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 15,
+      "run_order": 3,
+      "point_type": "center",
+      "status": "planned",
+      "settings": {
+        "1": 70.0,
+        "2": 250.0,
+        "3": 6.0,
+        "4": 2.0,
+        "5": 5.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 8,
+      "run_order": 4,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 60.0,
+        "2": 250.0,
+        "3": 2.0,
+        "4": 3.0,
+        "5": 8.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 5,
+      "run_order": 5,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 80.0,
+        "2": 100.0,
+        "3": 2.0,
+        "4": 3.0,
+        "5": 5.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 2,
+      "run_order": 6,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 80.0,
+        "2": 250.0,
+        "3": 10.0,
+        "4": 1.0,
+        "5": 2.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 12,
+      "run_order": 7,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 60.0,
+        "2": 100.0,
+        "3": 10.0,
+        "4": 3.0,
+        "5": 2.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 10,
+      "run_order": 8,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 60.0,
+        "2": 400.0,
+        "3": 2.0,
+        "4": 2.0,
+        "5": 2.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 3,
+      "run_order": 9,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 80.0,
+        "2": 400.0,
+        "3": 6.0,
+        "4": 3.0,
+        "5": 2.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 11,
+      "run_order": 10,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 60.0,
+        "2": 400.0,
+        "3": 10.0,
+        "4": 1.0,
+        "5": 5.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 13,
+      "run_order": 11,
+      "point_type": "center",
+      "status": "planned",
+      "settings": {
+        "1": 70.0,
+        "2": 250.0,
+        "3": 6.0,
+        "4": 2.0,
+        "5": 5.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 1,
+      "run_order": 12,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 70.0,
+        "2": 400.0,
+        "3": 10.0,
+        "4": 3.0,
+        "5": 8.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 4,
+      "run_order": 13,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 80.0,
+        "2": 100.0,
+        "3": 10.0,
+        "4": 2.0,
+        "5": 8.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 14,
+      "run_order": 14,
+      "point_type": "center",
+      "status": "planned",
+      "settings": {
+        "1": 70.0,
+        "2": 250.0,
+        "3": 6.0,
+        "4": 2.0,
+        "5": 5.0,
+        "6": "Toluene"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 7,
+      "run_order": 15,
+      "point_type": "screening",
+      "status": "planned",
+      "settings": {
+        "1": 70.0,
+        "2": 100.0,
+        "3": 2.0,
+        "4": 1.0,
+        "5": 2.0,
+        "6": "Dioxane"
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Definitive screening",
+    "notes": [
+      "Definitive screening design: 15 runs for 6 factors (conference matrix of order 6).",
+      "Main effects are orthogonal to each other and to all two-factor interactions and quadratic effects.",
+      "Use stepwise selection to identify active quadratic and interaction terms.",
+      "Categorical factors take alternating levels where continuous factors are at their center."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 24
+}

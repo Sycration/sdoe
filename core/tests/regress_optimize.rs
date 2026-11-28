@@ -37,7 +37,7 @@ fn check_mixture(e: &mut Engine, solutions: &Value, what: &str) {
 /// A fixed concrete component is left out of the projection onto the mixture total, so the blend adds up to 420 instead of 400.
 #[test]
 fn fixed_mixture_component_keeps_concrete_total() {
-    let mut e = engine_with_example("mfg-concrete-binder-mixture.sdoe");
+    let mut e = engine_with_example("mfg-concrete-binder-mixture-data.sdoe");
     let r = call(&mut e, "optimize.run", json!({"fixed": {"4": "20"}}));
     check_mixture(&mut e, &r["solutions"], "concrete with silica fume fixed at 20");
 }
@@ -45,7 +45,7 @@ fn fixed_mixture_component_keeps_concrete_total() {
 /// A fixed tablet component is left out of the projection onto the mixture total, so the blend adds up to 88 instead of 85.
 #[test]
 fn fixed_mixture_component_keeps_tablet_total() {
-    let mut e = engine_with_example("bio-tablet-formulation.sdoe");
+    let mut e = engine_with_example("bio-tablet-formulation-data.sdoe");
     let r = call(&mut e, "optimize.run", json!({"fixed": {"1": "75"}}));
     check_mixture(&mut e, &r["solutions"], "tablet with cellulose fixed at 75");
 }
@@ -53,12 +53,12 @@ fn fixed_mixture_component_keeps_tablet_total() {
 /// Discrete factors are snapped after the simplex search without re-optimising the continuous factors, so the free optimum is worse than a run with one level fixed.
 #[test]
 fn free_optimum_is_not_worse_than_any_fixed_discrete_level() {
-    let mut e = engine_with_example("field-ml-hyperparameter-lhs.sdoe");
+    let mut e = engine_with_example("field-ml-hyperparameter-grid-data.sdoe");
     let free = num(&call(&mut e, "optimize.run", json!({}))["solutions"][0]["d"]);
     let levels: Vec<String> = factor_by_id(&mut e, "2")["levels"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_string()).collect();
     assert!(!levels.is_empty());
     for l in levels {
-        let mut e2 = engine_with_example("field-ml-hyperparameter-lhs.sdoe");
+        let mut e2 = engine_with_example("field-ml-hyperparameter-grid-data.sdoe");
         let r = call(&mut e2, "optimize.run", json!({"fixed": {"2": l}}));
         let d = num(&r["solutions"][0]["d"]);
         assert!(free >= d - 1e-6, "free optimum D = {free} is below D = {d} with batch size fixed at {l}");
@@ -68,7 +68,7 @@ fn free_optimum_is_not_worse_than_any_fixed_discrete_level() {
 /// The profiler predicts at block level 0 only, so its response differs from the average over the blocks.
 #[test]
 fn profile_prediction_averages_over_block_levels() {
-    let mut e = engine_with_example("bio-bread-ccd.sdoe");
+    let mut e = engine_with_example("bio-bread-ccd-data.sdoe");
     let pt = json!({"1": "62", "2": "9", "3": "55", "4": "Lot 24-117"});
     let prof = call(&mut e, "optimize.profile", json!({"values": pt}));
     let got = num(&prof["values"][0]);
@@ -107,7 +107,7 @@ fn factor_by_id_opt(e: &mut Engine, id: &str) -> Option<Value> {
 /// The mixture contour grid runs past the component's upper bound, giving y1 = 12 for a factor limited to 8.
 #[test]
 fn mixture_contour_stays_within_factor_bounds() {
-    let mut e = engine_with_example("bio-tablet-formulation.sdoe");
+    let mut e = engine_with_example("bio-tablet-formulation-data.sdoe");
     let rid = call(&mut e, "responses.list", json!({}))[0]["id"].as_str().unwrap().to_string();
     for (x, y) in [("1", "2"), ("2", "3"), ("3", "2")] {
         let p = call(&mut e, "analysis.plot", json!({"response": rid, "kind": "contour", "x": x, "y": y, "values": {}}));
@@ -124,7 +124,7 @@ fn mixture_contour_stays_within_factor_bounds() {
 /// The mixture profiler sweeps each component beyond its upper bound.
 #[test]
 fn mixture_profiler_sweep_stays_within_factor_bounds() {
-    let mut e = engine_with_example("bio-tablet-formulation.sdoe");
+    let mut e = engine_with_example("bio-tablet-formulation-data.sdoe");
     let rid = call(&mut e, "responses.list", json!({}))[0]["id"].as_str().unwrap().to_string();
     let p = call(&mut e, "analysis.plot", json!({"response": rid, "kind": "profiler", "values": {}}));
     for plot in p["plots"].as_array().unwrap() {
@@ -161,7 +161,7 @@ fn robustness_nominal_with_all_zero_groups_does_not_panic() {
 /// A maximise goal with lower limit 10 above upper limit 0 is accepted silently and acts as a step function.
 #[test]
 fn desirability_limits_with_lower_above_upper_are_not_accepted_silently() {
-    let mut e = engine_with_example("bio-bread-ccd.sdoe");
+    let mut e = engine_with_example("bio-bread-ccd-data.sdoe");
     let a = reply(&mut e, "sheet.set", json!({"sheet": "responses", "row": 0, "col": 3, "text": "10"}));
     let b = reply(&mut e, "sheet.set", json!({"sheet": "responses", "row": 0, "col": 5, "text": "0"}));
     if a["ok"] == json!(false) || b["ok"] == json!(false) {
@@ -183,7 +183,7 @@ fn desirability_limits_with_lower_above_upper_are_not_accepted_silently() {
 /// A fixed value outside the factor's range is neither rejected nor clamped.
 #[test]
 fn fixed_value_outside_factor_range_is_rejected_or_clamped() {
-    let mut e = engine_with_example("bio-bread-ccd.sdoe");
+    let mut e = engine_with_example("bio-bread-ccd-data.sdoe");
     let f = factor_by_id(&mut e, "1");
     let (lo, hi) = (f["low"].as_f64().unwrap(), f["high"].as_f64().unwrap());
     let out = reply(&mut e, "optimize.run", json!({"fixed": {"1": "100"}}));
@@ -201,7 +201,7 @@ fn fixed_value_outside_factor_range_is_rejected_or_clamped() {
 /// The adjustment law listed formulas for held factors, which its table leaves out.
 #[test]
 fn adjustment_law_leaves_out_held_factors() {
-    let mut e = engine_with_example("field-heat-pump-heating-curve.sdoe");
+    let mut e = engine_with_example("field-heat-pump-sequential-data.sdoe");
     call(&mut e, "optimize.set", json!({"fixed": {"2": "70"}, "env": {}}));
     let law = call(&mut e, "optimize.control_law", json!({"factor": "4"}));
     let formulas: Vec<&str> = law["formulas"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
@@ -209,4 +209,47 @@ fn adjustment_law_leaves_out_held_factors() {
     let cols = law["table"]["columns"].as_array().unwrap();
     assert!(!cols.iter().any(|c| c == "Fan speed"), "table columns {cols:?}");
     assert_eq!(formulas.len(), law["plots"].as_array().unwrap().len());
+}
+
+/// Runs in which a conditional controlled factor does not apply were left out
+/// of the S/N analysis, because the group key had no value for that factor.
+#[test]
+fn robustness_keeps_runs_where_a_conditional_factor_does_not_apply() {
+    let mut p = project(vec![cat(1, &["Peat", "Hydro"]), cont(2, 1.0, 3.0), cont(3, 0.0, 10.0)]);
+    p["factors"][1]["condition"] = json!({"factor": 1, "op": "!=", "values": ["Peat"]});
+    p["factors"][2]["role"] = json!("noise");
+    p["responses"] = json!([{"id": 5, "name": "Y", "units": "", "goal": "maximize", "lower": null, "target": null, "upper": null, "weight": 1.0, "importance": 3.0}]);
+    let mut runs = vec![];
+    let groups: [(&str, Option<f64>, [f64; 2]); 3] = [("Peat", None, [10.0, 11.0]), ("Hydro", Some(1.0), [14.0, 15.0]), ("Hydro", Some(3.0), [18.0, 17.0])];
+    for (g, (m, ec, ys)) in groups.iter().enumerate() {
+        for (k, (noise, y)) in [0.0, 10.0].iter().zip(ys).enumerate() {
+            let mut settings = json!({"1": m, "3": noise});
+            if let Some(ec) = ec {
+                settings["2"] = json!(ec);
+            }
+            let i = 2 * g + k;
+            runs.push(json!({"id": 10 + i, "std_order": i + 1, "run_order": i + 1, "point_type": "taguchi", "status": "done",
+                "settings": settings, "responses": {"5": y}, "note": ""}));
+        }
+    }
+    p["runs"] = json!(runs);
+    let mut e = engine_with_project(&p);
+    let out = call(&mut e, "analysis.robustness", json!({"response": "5", "sn": "larger"}));
+    let text = out.to_string();
+    let rows = out["table"]["rows"].as_array().expect("group table");
+    assert_eq!(rows.len(), 3, "one group per controlled setting, including the Peat runs: {text}");
+    assert!(rows.iter().any(|r| r[0] == json!("Peat") && r[1] == json!("—")), "Peat group with the inactive factor shown as —: {text}");
+    assert!(text.contains("F1 = Hydro"), "best level of the parent factor: {text}");
+}
+
+/// A response predicted at an optimum on the limit of its goal showed float
+/// noise such as -2.8906e-11 instead of 0.
+#[test]
+fn optimum_on_a_goal_limit_shows_zero_not_float_noise() {
+    let mut e = engine_with_example("field-heat-pump-sequential-data.sdoe");
+    let r = call(&mut e, "optimize.run", json!({"env": {"4": {"mode": "fixed", "value": "1"}, "5": {"mode": "fixed", "value": "1.85"}}, "fixed": {}, "solutions": 1}));
+    let cols = r["table"]["columns"].as_array().unwrap();
+    let k = cols.iter().position(|c| c == "Discomfort").unwrap();
+    let v = r["table"]["rows"][0][k].as_str().unwrap();
+    assert!(!v.contains('e'), "Discomfort shown as {v}");
 }

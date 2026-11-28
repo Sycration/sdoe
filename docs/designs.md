@@ -722,7 +722,8 @@ Notation: X is the model matrix (n runs, p columns, coded units), M = X'X, and �
 - 100 % is reached by an orthogonal design with all columns at ±1 (a two-level factorial for a main-effects or interaction model).
 - Models with squared terms cannot reach 100 %. Values of 40 % to 70 % are normal for second-order designs.
 - It is 0 when the model has terms that cannot be estimated (aliased terms).
-- Use it to compare designs for the same model and factor region. Values from different models or different regions are not comparable. For mixture factors, values are small because of the coding.
+- Use it to compare designs for the same model and factor region. Values from different models or different regions are not comparable.
+- For models with mixture components, values stay far below 100 % even for the best designs: the {3, 2} simplex lattice, the D-optimal design for the Scheffé quadratic model of three unconstrained components, has 4.17 %. A warning on the Evaluate page and a note of optimal designs say so. Compare such values only between designs for the same mixture model.
 
 **G-efficiency.** 100 × p / (n × max over the region of x'M^-1 x).
 
