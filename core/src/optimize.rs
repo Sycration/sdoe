@@ -117,6 +117,8 @@ pub struct Problem<'a> {
     pub discrete: Vec<usize>,
     pub cats: Vec<usize>,
     pub mixture: Vec<usize>,
+    /// Controlled factors in no response model; they stay at their centre.
+    pub unused: Vec<usize>,
     pub base: Vec<Option<Coded>>,
     pub scenarios: Vec<Scenario>,
     /// Sum of the free mixture components in pseudo-component units: 1 minus
@@ -154,6 +156,20 @@ impl<'a> Problem<'a> {
         let mut block_levels: Vec<(usize, usize)> = Vec::new();
         let mut fixed_mix = 0.0;
         let span = p.mixture_coding().span();
+        // Factors in some response model, with the parents of conditional
+        // factors (they decide where the factor applies).
+        let conds = crate::condition::coded_conditions(p);
+        let mut used = vec![false; p.factors.len()];
+        let mut stack: Vec<usize> = models.iter().flat_map(|m| m.fit.input.layout.factors_used()).collect();
+        while let Some(f) = stack.pop() {
+            if f < used.len() && !used[f] {
+                used[f] = true;
+                if let Some(c) = &conds[f] {
+                    stack.push(c.parent);
+                }
+            }
+        }
+        let mut unused = Vec::new();
         for (fi, f) in p.factors.iter().enumerate() {
             let fixed = settings.fixed.get(&f.id).and_then(|v| p.code(fi, v));
             match f.role {
@@ -179,6 +195,12 @@ impl<'a> Problem<'a> {
                             fixed_mix += c.num();
                         }
                         base[fi] = Some(c);
+                        continue;
+                    }
+                    // A factor in no model has no effect on the desirability:
+                    // it stays at its centre instead of taking an arbitrary value.
+                    if !used[fi] && !f.is_mixture() {
+                        unused.push(fi);
                         continue;
                     }
                     match f.kind {
@@ -292,7 +314,7 @@ impl<'a> Problem<'a> {
                     .collect();
             }
         }
-        Ok(Problem { p, models, cont, discrete, cats, mixture, base, scenarios, mix_sum: mix_sum.max(0.0), blocks })
+        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, mix_sum: mix_sum.max(0.0), blocks })
     }
 
     /// Prediction of one response on the original scale. With block factors

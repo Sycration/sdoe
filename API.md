@@ -587,7 +587,7 @@ sheet).
 |---|---|---|
 | `optimize.get` | — | `{env, fixed, goals}`. `env`: noise and environmental factors with `{id, name, symbol, role, categorical, levels, mode, value, mean, sd}`. `fixed`: controlled factors with `{id, name, symbol, categorical, levels, value}`. `goals`: `{name, goal, lower, target, upper}`. |
 | `optimize.set` | `env`, `fixed` (see below) | Stores the settings. |
-| `optimize.run` | `env`, `fixed` (optional, stored first), `solutions` (default 8) | `{table, solutions, notes, robust}`. `solutions`: `[{values, d}]` best first. `robust`: desirability averaged over random factors. |
+| `optimize.run` | `env`, `fixed` (optional, stored first), `solutions` (default 8) | `{table, solutions, notes, robust}`. `solutions`: `[{values, d}]` best first. `robust`: desirability averaged over random factors. Controlled factors in no model (and not the parent of a conditional factor in a model) are held at their centre; a note names them. |
 | `optimize.profile` | `values` (point) | Desirability profiler: `{rows, desirability, values}`. `rows`: plot rows, one per response plus the desirability, with one plot per decision factor. `values`: predicted responses at the point. |
 | `optimize.control_law` | `factor`: id of an environmental factor | Best controlled settings over the range of the environmental factor: `{plots, formulas, table}`. `formulas`: fitted polynomial adjustment laws of the controlled factors that are not held, e.g. `Feed = 12 + 0.3*Humidity (R² = 0.998)`. |
 

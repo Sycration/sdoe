@@ -1000,6 +1000,10 @@ impl Engine {
             out_sols.push(json!({ "values": values, "d": e.d }));
         }
         let mut notes = problems;
+        if !prob.unused.is_empty() {
+            let names: Vec<String> = prob.unused.iter().map(|&f| p.factors[f].name.clone()).collect();
+            notes.push(format!("Not in any model, held at the centre: {}.", names.join(", ")));
+        }
         if robust {
             notes.push(format!(
                 "Robust optimisation: desirability averaged over {} combinations of the random environmental and noise factors.",
