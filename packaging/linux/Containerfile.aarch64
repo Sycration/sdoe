@@ -53,3 +53,9 @@ RUN set -e; \
 # without the sysroot; the build passes --sysroot instead.
 ENV PKG_CONFIG_SYSROOT_DIR=/sysroot \
     PKG_CONFIG_LIBDIR=/sysroot/usr/lib64/pkgconfig:/sysroot/usr/share/pkgconfig
+
+# Tools for building xcb-util-cursor for the target.
+RUN dnf -y install m4 xorg-x11-util-macros && dnf clean all
+
+# Runtime libraries of the host Qt tools (qsb, qmlcachegen, ...).
+RUN dnf -y install libxkbcommon libxkbcommon-x11 fontconfig freetype libglvnd-glx libglvnd-egl mesa-libGL libX11 libxcb && dnf clean all

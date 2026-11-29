@@ -2,6 +2,7 @@
 # Builds the sdoe release assets into dist/v<version>/:
 #
 #   sdoe-<v>-linux-x86_64.AppImage     desktop application, Qt bundled (glibc 2.28 or newer)
+#   sdoe-<v>-linux-aarch64.AppImage    desktop application, Qt bundled (glibc 2.28 or newer)
 #   sdoe-<v>-windows-x86_64.zip        desktop application, Qt bundled
 #   sdoe-<v>-macos.zip                 desktop application (universal), Qt bundled
 #   sdoe-qt-web-<v>-<platform>[.exe]      web server with the WebAssembly build of the
@@ -29,8 +30,9 @@
 #
 # Usage: scripts/release.sh [--skip-tests] [--add] [step...]
 # Steps (default: all): lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64
-#                       lib-macos lib-android lib-wasm app-linux-x86_64
-#                       app-windows-x86_64 app-macos web web-android
+#                       lib-windows-aarch64 lib-macos lib-android lib-wasm lib-python
+#                       app-linux-x86_64 app-linux-aarch64 app-windows-x86_64
+#                       app-windows-aarch64 app-macos web web-android
 #
 # --add puts the assets of the given steps into an existing dist/v<version>/
 # (existing files stay and are not replaced) and writes new checksums and
@@ -51,6 +53,10 @@
 #                  (WASM_QT; downloaded like MACOS_QT), emscripten in the version
 #                  of that Qt (emcc on PATH, or EMSDK), and what lib-linux-*,
 #                  lib-windows-* and *-macos need
+#   app-linux-aarch64: podman or docker, squashfs-tools (mksquashfs), binutils;
+#                  builds the application and Qt 6.8 (from source, the first
+#                  time) in a cross-compiling container with an AlmaLinux 8
+#                  sysroot, and packs it with appimagetool
 #   app-linux-*:   podman or docker, python3, binutils; downloads Qt 6.8 LTS
 #                  and linuxdeploy into build/tools on first use, and builds the
 #                  application in an AlmaLinux 8 container, so that it runs on
@@ -634,6 +640,108 @@ app_linux() {
     [ -f "$OUT/sdoe-$VERSION-linux-x86_64.AppImage" ] || die "linuxdeploy did not produce the AppImage"
 }
 
+
+# ---------------------------------------------------------------------------
+# Linux ARM64 application: cross-built on x86_64 in a container with a glibc
+# 2.28 sysroot. No official Qt for Linux ARM64 runs on glibc older than 2.38,
+# so Qt is built from source (scripts/qt-linux-aarch64.sh) the first time.
+# ---------------------------------------------------------------------------
+
+# Pinned tools of the AppImage packaging (the "continuous" releases change, so
+# the checksums are those of the builds that were tested).
+APPIMAGETOOL_SHA256=e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
+APPIMAGE_RUNTIME_AARCH64_SHA256=9a72a744d221576c9347ec074243acc5c3c7568896b12714e0e82e9f0bf47900
+
+# Downloads a file into build/tools and checks its SHA-256.
+fetch_pinned() {
+    local file=$1 url=$2 sha=$3 tools="$ROOT/build/tools"
+    mkdir -p "$tools"
+    if [ ! -f "$tools/$file" ]; then
+        say "Downloading $file"
+        curl -fL --retry 3 -o "$tools/$file.part" "$url"
+        mv "$tools/$file.part" "$tools/$file"
+    fi
+    echo "$sha  $tools/$file" | sha256sum -c - >/dev/null || die "$file does not have the expected checksum"
+    chmod +x "$tools/$file"
+    echo "$tools/$file"
+}
+
+# Fails unless no ELF file in the directory needs a glibc newer than $2.
+dir_check_glibc() {
+    local dir=$1 max=$2 f v
+    while IFS= read -r -d '' f; do
+        head -c4 "$f" | grep -q ELF || continue
+        v=$(readelf -V "$f" 2>/dev/null | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -1 || true)
+        [ -n "$v" ] || continue
+        if [ "$(printf '%s\n%s\n' "$max" "$v" | sort -V | tail -1)" != "$max" ]; then
+            die "${f#"$dir"/} needs glibc $v; the AppImage targets $max"
+        fi
+    done < <(find "$dir" -type f -print0)
+}
+
+app_linux_aarch64() {
+    say "Application: Linux ARM64 (AppImage, glibc $APP_GLIBC)"
+    need readelf "dnf install binutils"
+    need mksquashfs "dnf install squashfs-tools"
+    local runtime image tools="$ROOT/build/tools"
+    runtime=$(container_runtime)
+    image="localhost/sdoe-linux-aarch64-build:8-$(sha256sum "$ROOT/packaging/linux/Containerfile.aarch64" | cut -c1-12)"
+    if ! "$runtime" image inspect "$image" >/dev/null 2>&1; then
+        say "Building the Linux ARM64 build image $image"
+        "$runtime" build -t "$image" -f "$ROOT/packaging/linux/Containerfile.aarch64" "$ROOT/packaging/linux"
+    fi
+    linux_qt
+    local qt_src="$tools/qt-src" m
+    mkdir -p "$qt_src"
+    # The sources of the Qt modules, with the checksums of the Qt download site.
+    for m in qtbase qtshadertools qtdeclarative qtsvg qtimageformats qtwayland qtlanguageserver; do
+        local f="$m-everywhere-src-$LINUX_QT_VERSION.tar.xz" base="https://download.qt.io/archive/qt/${LINUX_QT_VERSION%.*}/$LINUX_QT_VERSION/submodules"
+        if [ ! -f "$qt_src/$f" ]; then
+            say "Downloading $f"
+            curl -fL --retry 3 -o "$qt_src/$f.part" "$base/$f"
+            (cd "$qt_src" && curl -fsS "$base/$f.sha256" > "$f.sha256.part" && mv "$f.part" "$f" && sha256sum -c "$f.sha256.part" >/dev/null) || die "$f does not have the checksum of the Qt download site"
+        fi
+    done
+    local qt_arm="$tools/qt-linux-aarch64" run=("$runtime" run --rm --security-opt label=disable)
+    mkdir -p "$qt_arm/local" "$qt_arm/prefix" "$qt_arm/build"
+    local -a qt_mounts=(-v "$qt_arm/local:/sysroot/usr/local" -v "$qt_arm/prefix:/qt-prefix")
+    if [ ! -f "$qt_arm/build/done-qtwayland" ]; then
+        say "Building Qt $LINUX_QT_VERSION for Linux ARM64 (takes a long time the first time)"
+        "${run[@]}" -v "$ROOT/scripts:/scripts:ro" -v "$qt_src:/qt-src:ro" -v "$LINUX_QT:/host-qt:ro" "${qt_mounts[@]}" \
+            -v "$qt_arm/build:/qt-build" -e QT_VERSION="$LINUX_QT_VERSION" -e QT_SRC=/qt-src -e HOST_QT=/host-qt \
+            -e QT_PREFIX=/qt-prefix -e QT_BUILD=/qt-build "$image" bash /scripts/qt-linux-aarch64.sh
+    fi
+
+    say "Building the application for Linux ARM64"
+    local sysroot cargo_home="${CARGO_HOME:-$HOME/.cargo}" target="$ROOT/target/linux-aarch64"
+    sysroot=$(rustc --print sysroot)
+    rust_target aarch64-unknown-linux-gnu
+    local -a common=(
+        --rm --security-opt label=disable --userns=keep-id
+        -v "$ROOT:$ROOT" -v "$cargo_home:/cargo" -v "$sysroot:$sysroot:ro"
+        -v "$LINUX_QT:/host-qt:ro" -v "$qt_arm/local:/sysroot/usr/local:ro" -v "$qt_arm/prefix:/qt-prefix:ro"
+        -w "$ROOT" -e HOME=/tmp -e CARGO_HOME=/cargo
+        -e PATH="$sysroot/bin:/usr/local/bin:/usr/bin:/bin" -e RUSTC="$sysroot/bin/rustc"
+        -e CARGO_TARGET_DIR="$target" -e CARGO_PROFILE_RELEASE_STRIP=symbols
+        -e CXX_QT_AUTORCC_OPTIONS="$CXX_QT_AUTORCC_OPTIONS" -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH"
+        -e CARGO_ENCODED_RUSTFLAGS="$CARGO_ENCODED_RUSTFLAGS" -e CFLAGS_aarch64_unknown_linux_gnu="$CFLAGS" -e CXXFLAGS_aarch64_unknown_linux_gnu="$CXXFLAGS"
+        -e ROOT="$ROOT" -e QT_PREFIX=/qt-prefix -e HOST_QT=/host-qt
+    )
+    "$runtime" run "${common[@]}" "$image" bash scripts/app-linux-aarch64-build.sh
+    local appdir="$WORK/appdir-aarch64/AppDir"
+    mkdir -p "$WORK/appdir-aarch64"
+    "$runtime" run "${common[@]}" -e APPDIR="$appdir" -e SDOE_BIN="$target/aarch64-unknown-linux-gnu/release/sdoe" \
+        "$image" bash scripts/app-linux-aarch64-bundle.sh >/dev/null
+    dir_check_glibc "$appdir" "$APP_GLIBC"
+
+    local tool rt
+    tool=$(fetch_pinned appimagetool-x86_64.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage "$APPIMAGETOOL_SHA256")
+    rt=$(fetch_pinned runtime-aarch64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-aarch64 "$APPIMAGE_RUNTIME_AARCH64_SHA256")
+    find "$appdir" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+    ARCH=aarch64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --runtime-file "$rt" "$appdir" "$OUT/sdoe-$VERSION-linux-aarch64.AppImage" >/dev/null
+    [ -f "$OUT/sdoe-$VERSION-linux-aarch64.AppImage" ] || die "appimagetool did not produce the AppImage"
+}
+
 # Copies the MinGW DLLs that the executables and DLLs in $1 load, until
 # nothing is missing. Windows system DLLs are not in the MinGW sysroot and
 # stay out.
@@ -711,7 +819,7 @@ aqt_install() {
     local venv="$ROOT/build/tools/aqt-venv"
     [ -x "$venv/bin/aqt" ] || { python3 -m venv "$venv" && "$venv/bin/pip" install -q aqtinstall; }
     # aqt writes its log to the current directory.
-    (cd "$ROOT/build/tools" && "$venv/bin/aqt" install-qt "$1" desktop "$2" "$3" -m qtimageformats -O "$4")
+    (cd "$ROOT/build/tools" && "$venv/bin/aqt" install-qt "$1" desktop "$2" "$3" -m qtimageformats qtshadertools -O "$4")
 }
 
 # Qt version of an installation, from its qconfig.pri.
@@ -1026,6 +1134,7 @@ wants lib-android && lib_android
 wants lib-wasm && lib_wasm
 wants lib-python && lib_python
 wants app-linux-x86_64 && app_linux
+wants app-linux-aarch64 && app_linux_aarch64
 wants app-windows-x86_64 && app_windows
 wants app-macos && app_macos
 wants web && web
@@ -1085,6 +1194,7 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
             sdoe-qt-web-*android*) what="Web server with the application for the browser: Android API $ANDROID_API+ command-line executable (Termux or adb shell), ABI ${name##*android-}" ;;
             sdoe-qt-web-*macos) what="Web server with the application for the browser: macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal" ;;
             sdoe-*.whl) what="Python wheel (ctypes interface and the native library), ${name##*py3-none-}" ;;
+            *aarch64.AppImage) what="Desktop application for Linux ARM64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
             *.AppImage) what="Desktop application for Linux x86_64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
             sdoe-*windows*) what="Desktop application for Windows x86_64 (unzip and run sdoe.exe)" ;;
             sdoe-*macos*) what="Desktop application for macOS 13 or newer, Apple silicon and Intel (see below)" ;;
