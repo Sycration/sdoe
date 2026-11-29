@@ -167,6 +167,19 @@ def normalize(paths):
 # Check
 # ---------------------------------------------------------------------------
 
+def appimage_offset(path):
+    """Start of the squashfs image: the end of the ELF runtime (section
+    headers are its last part). Works for AppImages of other architectures,
+    which cannot run here."""
+    with open(path, "rb") as f:
+        h = f.read(64)
+    if h[:4] != b"\x7fELF" or h[4] != 2 or h[5] != 1:
+        return ""
+    shoff, = struct.unpack_from("<Q", h, 40)
+    shentsize, shnum = struct.unpack_from("<HH", h, 58)
+    return str(shoff + shentsize * shnum)
+
+
 class Checker:
     def __init__(self, forbid, words, allow):
         self.forbid = [t.encode() for t in forbid if t]
@@ -231,8 +244,7 @@ class Checker:
     def check_appimage(self, path, name):
         with open(path, "rb") as f:
             self.scan_bytes(name, f.read())
-        offset = subprocess.run([path, "--appimage-offset"], capture_output=True, text=True,
-                                env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"}).stdout.strip()
+        offset = appimage_offset(path)
         if not offset.isdigit():
             self.problem(name, "no squashfs offset")
             return
