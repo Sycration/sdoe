@@ -1,0 +1,55 @@
+# Build environment of the Linux ARM64 application, which runs on x86_64.
+# No official Qt binary for Linux ARM64 runs on glibc older than 2.38, so Qt
+# is built from source here, against the glibc 2.28 of AlmaLinux 8 (the same
+# glibc as the x86_64 application). The sysroot is made of the aarch64
+# packages of AlmaLinux 8, unpacked (not installed, so nothing has to run);
+# gcc-toolset-12 provides the libstdc++ headers and the static parts that
+# keep the binaries on the libstdc++ of the system.
+FROM docker.io/library/almalinux:8
+
+RUN dnf -y install epel-release dnf-plugins-core \
+    && { dnf config-manager --enable powertools || dnf config-manager --enable crb; } \
+    && dnf -y install \
+        binutils-aarch64-linux-gnu \
+        cmake \
+        cpio \
+        curl \
+        file \
+        findutils \
+        gcc \
+        gcc-c++ \
+        gcc-c++-aarch64-linux-gnu \
+        git \
+        make \
+        ninja-build \
+        patch \
+        perl \
+        pkgconf-pkg-config \
+        python3 \
+        tar \
+        unzip \
+        wayland-devel \
+        xz \
+    && dnf clean all
+
+# Host tools of Qt (qmake, moc, rcc, qsb, ...) come from the official x86_64
+# Qt that is mounted at build time; the target libraries come from here.
+RUN set -e; \
+    mkdir -p /rpms /sysroot /tmp/er; \
+    dnf -y -q --forcearch=aarch64 --installroot=/tmp/er --releasever=8 --nogpgcheck download --resolve --destdir=/rpms \
+        glibc-devel libstdc++ libgcc kernel-headers \
+        fontconfig-devel freetype-devel libxkbcommon-devel libxkbcommon-x11-devel \
+        libxcb-devel xcb-util-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel xcb-util-wm-devel \
+        libX11-devel libXext-devel libXi-devel libXrender-devel libXcursor-devel libXfixes-devel libXrandr-devel libXinerama-devel libSM-devel libICE-devel \
+        mesa-libGL-devel mesa-libEGL-devel libglvnd-devel libdrm-devel mesa-libgbm-devel \
+        wayland-devel libwayland-client libwayland-cursor libwayland-egl \
+        dbus-devel zlib-devel libpng-devel libjpeg-turbo-devel pcre2-devel \
+        gcc-toolset-12-libstdc++-devel; \
+    cd /sysroot; \
+    for r in /rpms/*.rpm; do rpm2cpio "$r" | cpio -idm --no-preserve-owner >/dev/null 2>&1; done; \
+    rm -rf /rpms /tmp/er; dnf clean all
+
+# The pkg-config files of the sysroot name its libraries by absolute paths
+# without the sysroot; the build passes --sysroot instead.
+ENV PKG_CONFIG_SYSROOT_DIR=/sysroot \
+    PKG_CONFIG_LIBDIR=/sysroot/usr/lib64/pkgconfig:/sysroot/usr/share/pkgconfig
