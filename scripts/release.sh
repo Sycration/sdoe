@@ -94,7 +94,7 @@ if [ -n "${SDOE_LINUX_CONTAINER:-}" ] && [ -f /opt/rh/gcc-toolset-11/enable ]; t
     . /opt/rh/gcc-toolset-11/enable
 fi
 
-ALL_STEPS=(lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64 lib-macos lib-android lib-wasm app-linux-x86_64 app-windows-x86_64 app-macos web web-android)
+ALL_STEPS=(lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64 lib-windows-aarch64 lib-macos lib-android lib-wasm lib-python app-linux-x86_64 app-linux-aarch64 app-windows-x86_64 app-windows-aarch64 app-macos web web-android)
 ANDROID_ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
 ANDROID_RUST_TARGETS=(aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android)
 
@@ -177,6 +177,10 @@ if [ "$IN_LINUX_CONTAINER" = 0 ]; then
     need sha256sum
 fi
 if wants lib-linux-x86_64 || wants lib-linux-aarch64; then
+    need cargo-zigbuild "cargo install cargo-zigbuild"
+    need zig
+fi
+if wants lib-windows-aarch64 || wants web || wants app-windows-aarch64; then
     need cargo-zigbuild "cargo install cargo-zigbuild"
     need zig
 fi
@@ -335,6 +339,54 @@ lib_windows() {
         fi
     done
     pack_zip "libsdoe-$VERSION-windows-x86_64"
+}
+
+# Runs a command with more rustc flags (the flags of the script are encoded
+# in CARGO_ENCODED_RUSTFLAGS).
+with_rustflags() {
+    local extra=$1; shift
+    local -a flags
+    read -ra flags <<< "$extra"
+    local saved=$CARGO_ENCODED_RUSTFLAGS
+    CARGO_ENCODED_RUSTFLAGS="$saved$(printf '\x1f%s' "${flags[@]}")" "$@"
+}
+
+# The Windows ARM64 targets are built with zig's linker and the LLVM
+# unwinder (windows-gnullvm: no MinGW installation needed).
+WIN_ARM64_TRIPLE=aarch64-pc-windows-gnullvm
+WIN_ARM64_FLAGS="-C link-arg=-lunwind"
+
+# Fails when a Windows executable or DLL loads a DLL that Windows does not
+# provide (the runtime libraries of MinGW and the compiler).
+check_windows_imports() {
+    local dep
+    for dep in $(python3 "$ROOT/scripts/pe-info.py" imports "$1"); do
+        case "${dep,,}" in
+            lib*|msvc*|vcruntime*|concrt*) die "$(basename "$1") depends on $dep, which Windows does not provide" ;;
+        esac
+    done
+}
+
+lib_windows_aarch64() {
+    local triple=$WIN_ARM64_TRIPLE
+    say "Library: Windows ARM64"
+    rust_target "$triple"
+    local d rel="$CARGO_TARGET_DIR/$triple/release"
+    d=$(lib_stage windows-aarch64)
+    mkdir -p "$d/bin" "$d/lib"
+    # The linker of zig exports every symbol unless a module definition file
+    # lists the exports; they are the functions of the C header.
+    local def="$WORK/sdoe-exports.def"
+    { printf 'LIBRARY sdoe.dll\nEXPORTS\n'; grep -o '\bsdoe_[a-z_]*(' include/sdoe.h | tr -d '(' | sort -u | sed 's/^/    /'; } > "$def"
+    with_rustflags "$WIN_ARM64_FLAGS -C link-arg=$def" \
+        cargo zigbuild --release -p sdoe-core --lib --target "$triple"
+    cp "$rel/sdoe.dll" "$d/bin/"
+    cp "$def" "$d/lib/sdoe.def"
+    zig dlltool -m arm64 -D sdoe.dll -d "$d/lib/sdoe.def" -l "$d/lib/sdoe.lib"
+    cp "$rel/libsdoe.dll.a" "$d/lib/"
+    [ "$(python3 scripts/pe-info.py exports "$d/bin/sdoe.dll" | sed 1,2d | wc -l)" = "$(sed 1,2d "$def" | wc -l)" ] || die "sdoe.dll exports more than the C interface"
+    check_windows_imports "$d/bin/sdoe.dll"
+    pack_zip "libsdoe-$VERSION-windows-aarch64"
 }
 
 lib_android() {
@@ -871,6 +923,11 @@ web() {
             die "sdoe-qt-web.exe depends on $dep, which Windows does not provide"
         fi
     done
+    rust_target "$WIN_ARM64_TRIPLE"
+    with_rustflags "$WIN_ARM64_FLAGS" cargo zigbuild --release -p sdoe-qt-web --target "$WIN_ARM64_TRIPLE"
+    exe="$OUT/sdoe-qt-web-$VERSION-windows-aarch64.exe"
+    cp "$CARGO_TARGET_DIR/$WIN_ARM64_TRIPLE/release/sdoe-qt-web.exe" "$exe"
+    check_windows_imports "$exe"
     local cpu slices=()
     for cpu in x86_64 aarch64; do
         rust_target "$cpu-apple-darwin"
@@ -908,6 +965,7 @@ web_android() {
 wants lib-linux-x86_64 && lib_linux x86_64
 wants lib-linux-aarch64 && lib_linux aarch64
 wants lib-windows-x86_64 && lib_windows
+wants lib-windows-aarch64 && lib_windows_aarch64
 wants lib-macos && lib_macos
 wants lib-android && lib_android
 wants lib-wasm && lib_wasm
@@ -966,7 +1024,8 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
         case "$name" in
             sdoe-qt-web-*linux-x86_64) what="Web server with the application for the browser: Linux x86_64 (static)" ;;
             sdoe-qt-web-*linux-aarch64) what="Web server with the application for the browser: Linux ARM64 (static)" ;;
-            sdoe-qt-web-*windows*) what="Web server with the application for the browser: Windows x86_64" ;;
+            sdoe-qt-web-*windows-x86_64*) what="Web server with the application for the browser: Windows x86_64" ;;
+            sdoe-qt-web-*windows-aarch64*) what="Web server with the application for the browser: Windows ARM64" ;;
             sdoe-qt-web-*android*) what="Web server with the application for the browser: Android API $ANDROID_API+ command-line executable (Termux or adb shell), ABI ${name##*android-}" ;;
             sdoe-qt-web-*macos) what="Web server with the application for the browser: macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal" ;;
             *.AppImage) what="Desktop application for Linux x86_64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
@@ -975,7 +1034,8 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
             libsdoe-*macos*) what="Dynamic library for macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal (arm64 and x86_64)" ;;
             libsdoe-*linux-x86_64*) what="Shared library for Linux x86_64, glibc $GLIBC or newer" ;;
             libsdoe-*linux-aarch64*) what="Shared library for Linux ARM64, glibc $GLIBC or newer" ;;
-            libsdoe-*windows*) what="DLL for Windows x86_64 with MinGW (libsdoe.dll.a) and MSVC (sdoe.lib) import libraries" ;;
+            libsdoe-*windows-x86_64*) what="DLL for Windows x86_64 with MinGW (libsdoe.dll.a) and MSVC (sdoe.lib) import libraries" ;;
+            libsdoe-*windows-aarch64*) what="DLL for Windows ARM64 with MinGW (libsdoe.dll.a) and MSVC (sdoe.lib) import libraries" ;;
             libsdoe-*android*) what="Shared libraries for Android API $ANDROID_API+ (${ANDROID_ABIS[*]})" ;;
             libsdoe-*wasm*) what="WebAssembly module with the JavaScript interface \`sdoe.js\` and TypeScript definitions (browsers, Node.js 18+, Deno)" ;;
             SHA256SUMS) what="SHA-256 checksums" ;;
