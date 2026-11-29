@@ -167,5 +167,5 @@ example, steps through the main views, saves a PNG of each and exits (works with
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0. See
-[LICENSE](LICENSE) for the full text.
+The engine (`core/`) and the desktop application (`app/`) are licensed under the GNU General Public License v3.0. See
+[LICENSE](LICENSE) for the full text. The web server `sdoe-qt-web` (`web/`) is licensed under the GNU Affero General Public License v3.0. See [web/LICENSE](web/LICENSE).

@@ -3,7 +3,7 @@ name = "sdoe-qt-web"
 version = "0.2.0"
 edition = "2024"
 description = "Web server for the WebAssembly build of the sdoe application"
-license = "GPL-3.0-only"
+license = "AGPL-3.0-only"
 
 [[bin]]
 name = "sdoe-qt-web"
