@@ -102,8 +102,8 @@ if [ -n "${SDOE_LINUX_CONTAINER:-}" ] && [ -f /opt/rh/gcc-toolset-11/enable ]; t
 fi
 
 ALL_STEPS=(lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64 lib-windows-aarch64 lib-macos lib-android lib-wasm lib-python app-linux-x86_64 app-linux-aarch64 app-windows-x86_64 app-windows-aarch64 app-macos web web-android)
-ANDROID_ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
-ANDROID_RUST_TARGETS=(aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android)
+ANDROID_ABIS=(arm64-v8a x86_64)
+ANDROID_RUST_TARGETS=(aarch64-linux-android x86_64-linux-android)
 
 ANDROID_API=${ANDROID_API:-21}
 GLIBC=${GLIBC:-2.28}
