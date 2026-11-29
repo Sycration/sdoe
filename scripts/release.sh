@@ -865,9 +865,12 @@ app_windows_aarch64() {
     for p in styles imageformats iconengines; do
         [ -d "$qt/prefix/plugins/$p" ] && cp -r "$qt/prefix/plugins/$p" "$d/plugins/"
     done
-    for p in QtQuick QtQml QtCore QML Qt; do
+    # The test helpers of Qt (Qt/test, with QuickTest) hold the paths of the
+    # build computer and are not used by the application.
+    for p in QtQuick QtQml QtCore QML; do
         cp -r "$qt/prefix/qml/$p" "$d/qml/"
     done
+    tar -C "$qt/prefix/qml" --exclude=Qt/test -cf - Qt | tar -C "$d/qml" -xf -
     cat > "$d/qt.conf" <<'EOF'
 [Paths]
 Prefix = .
