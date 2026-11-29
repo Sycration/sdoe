@@ -1,4 +1,4 @@
-//! sdoe-web: serves the WebAssembly build of the sdoe application. All
+//! sdoe-qt-web: serves the WebAssembly build of the sdoe application. All
 //! files are part of the executable; the application runs in the browser.
 
 use flate2::read::GzDecoder;
@@ -17,7 +17,7 @@ struct Asset {
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 const USAGE: &str = "\
-Usage: sdoe-web [--listen ADDRESS:PORT] [--open]
+Usage: sdoe-qt-web [--listen ADDRESS:PORT] [--open]
 
 Serves the sdoe application at http://ADDRESS:PORT/ (default
 127.0.0.1:8080). The application runs in the browser; projects stay on the
@@ -107,7 +107,7 @@ fn main() {
             },
             "--open" => open = true,
             "--version" | "-V" => {
-                println!("sdoe-web {}", env!("CARGO_PKG_VERSION"));
+                println!("sdoe-qt-web {}", env!("CARGO_PKG_VERSION"));
                 return;
             }
             "--help" | "-h" => {

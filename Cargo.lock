@@ -477,7 +477,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sdoe-web"
+name = "sdoe-qt-web"
 version = "0.2.0"
 dependencies = [
  "flate2",

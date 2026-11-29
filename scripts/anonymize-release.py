@@ -194,7 +194,7 @@ class Checker:
         if stamps:
             self.problem(where, f"PE timestamps {stamps}")
         if depth == 0:
-            # Embedded gzip streams, such as the web assets of sdoe-web.
+            # Embedded gzip streams, such as the web assets of sdoe-qt-web.
             for m in re.finditer(rb"\x1f\x8b\x08", b):
                 try:
                     d = zlib.decompressobj(31)

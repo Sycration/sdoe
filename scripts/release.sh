@@ -4,10 +4,10 @@
 #   sdoe-<v>-linux-x86_64.AppImage     desktop application, Qt bundled (glibc 2.28 or newer)
 #   sdoe-<v>-windows-x86_64.zip        desktop application, Qt bundled
 #   sdoe-<v>-macos.zip                 desktop application (universal), Qt bundled
-#   sdoe-web-<v>-<platform>[.exe]      web server with the WebAssembly build of the
+#   sdoe-qt-web-<v>-<platform>[.exe]      web server with the WebAssembly build of the
 #                                      application built in (Linux x86_64 and
 #                                      aarch64, static; Windows x86_64; macOS universal)
-#   sdoe-web-<v>-android-<abi>         the same web server for Android (command line, e.g.
+#   sdoe-qt-web-<v>-android-<abi>         the same web server for Android (command line, e.g.
 #                                      Termux), one executable for each of 4 ABIs
 #   libsdoe-<v>-linux-x86_64.tar.gz    shared library (glibc 2.28 or newer)
 #   libsdoe-<v>-linux-aarch64.tar.gz   shared library (glibc 2.28 or newer)
@@ -817,7 +817,7 @@ LINK_EOF
 }
 
 # The application for WebAssembly (Qt for WebAssembly, emscripten), built
-# once into $WORK/web/app for the sdoe-web servers.
+# once into $WORK/web/app for the sdoe-qt-web servers.
 web_app() {
     [ ! -f "$WORK/web/app/sdoe.wasm" ] || return 0
     say "Application: WebAssembly"
@@ -851,7 +851,7 @@ web_app() {
     cp "$rel/sdoe.js" "$rel/sdoe.wasm" "$WASM_QT/plugins/platforms/qtloader.js" "$app/"
 }
 
-# The sdoe-web server with the application built in, for Linux, Windows and macOS.
+# The sdoe-qt-web server with the application built in, for Linux, Windows and macOS.
 web() {
     web_app
     say "Web server: Linux, Windows, macOS"
@@ -859,16 +859,16 @@ web() {
     local arch
     for arch in x86_64 aarch64; do
         rust_target "$arch-unknown-linux-musl"
-        cargo zigbuild --release -p sdoe-web --target "$arch-unknown-linux-musl"
-        cp "$CARGO_TARGET_DIR/$arch-unknown-linux-musl/release/sdoe-web" "$OUT/sdoe-web-$VERSION-linux-$arch"
+        cargo zigbuild --release -p sdoe-qt-web --target "$arch-unknown-linux-musl"
+        cp "$CARGO_TARGET_DIR/$arch-unknown-linux-musl/release/sdoe-qt-web" "$OUT/sdoe-qt-web-$VERSION-linux-$arch"
     done
     rust_target x86_64-pc-windows-gnu
-    cargo build --release -p sdoe-web --target x86_64-pc-windows-gnu
-    local exe="$OUT/sdoe-web-$VERSION-windows-x86_64.exe" dep
-    cp "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/sdoe-web.exe" "$exe"
+    cargo build --release -p sdoe-qt-web --target x86_64-pc-windows-gnu
+    local exe="$OUT/sdoe-qt-web-$VERSION-windows-x86_64.exe" dep
+    cp "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/sdoe-qt-web.exe" "$exe"
     for dep in $(x86_64-w64-mingw32-objdump -p "$exe" | sed -n 's/^\s*DLL Name: //p'); do
         if find "$MINGW_ROOT/bin" -maxdepth 1 -iname "$dep" | grep -q .; then
-            die "sdoe-web.exe depends on $dep, which Windows does not provide"
+            die "sdoe-qt-web.exe depends on $dep, which Windows does not provide"
         fi
     done
     local cpu slices=()
@@ -876,15 +876,15 @@ web() {
         rust_target "$cpu-apple-darwin"
         macos_toolchain "$cpu"
         PATH="$OSXCROSS_BIN:$PATH" MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
-            cargo build --release -p sdoe-web --target "$cpu-apple-darwin"
-        slices+=("$CARGO_TARGET_DIR/$cpu-apple-darwin/release/sdoe-web")
+            cargo build --release -p sdoe-qt-web --target "$cpu-apple-darwin"
+        slices+=("$CARGO_TARGET_DIR/$cpu-apple-darwin/release/sdoe-qt-web")
     done
-    "$OSXCROSS_BIN/lipo" -create -output "$OUT/sdoe-web-$VERSION-macos" "${slices[@]}"
-    macos_check_signatures "$OUT/sdoe-web-$VERSION-macos"
+    "$OSXCROSS_BIN/lipo" -create -output "$OUT/sdoe-qt-web-$VERSION-macos" "${slices[@]}"
+    macos_check_signatures "$OUT/sdoe-qt-web-$VERSION-macos"
     unset SDOE_WEB_APP
 }
 
-# The sdoe-web server for Android: command-line executables (Termux or adb
+# The sdoe-qt-web server for Android: command-line executables (Termux or adb
 # shell) for each ABI, with the application built in.
 web_android() {
     web_app
@@ -895,11 +895,11 @@ web_android() {
         args+=(-t "${ANDROID_ABIS[$i]}")
     done
     # cargo-ndk copies only libraries, so the executables are taken from the target directory.
-    SDOE_WEB_APP="$WORK/web/app" cargo ndk -P "$ANDROID_API" "${args[@]}" build --release -p sdoe-web
+    SDOE_WEB_APP="$WORK/web/app" cargo ndk -P "$ANDROID_API" "${args[@]}" build --release -p sdoe-qt-web
     for i in "${!ANDROID_ABIS[@]}"; do
-        local exe="$CARGO_TARGET_DIR/${ANDROID_RUST_TARGETS[$i]}/release/sdoe-web"
-        [ -f "$exe" ] || die "sdoe-web for ${ANDROID_ABIS[$i]} is missing"
-        cp "$exe" "$OUT/sdoe-web-$VERSION-android-${ANDROID_ABIS[$i]}"
+        local exe="$CARGO_TARGET_DIR/${ANDROID_RUST_TARGETS[$i]}/release/sdoe-qt-web"
+        [ -f "$exe" ] || die "sdoe-qt-web for ${ANDROID_ABIS[$i]} is missing"
+        cp "$exe" "$OUT/sdoe-qt-web-$VERSION-android-${ANDROID_ABIS[$i]}"
     done
 }
 
@@ -964,11 +964,11 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
     for f in "$DIST"/*; do
         name=$(basename "$f")
         case "$name" in
-            sdoe-web-*linux-x86_64) what="Web server with the application for the browser: Linux x86_64 (static)" ;;
-            sdoe-web-*linux-aarch64) what="Web server with the application for the browser: Linux ARM64 (static)" ;;
-            sdoe-web-*windows*) what="Web server with the application for the browser: Windows x86_64" ;;
-            sdoe-web-*android*) what="Web server with the application for the browser: Android API $ANDROID_API+ command-line executable (Termux or adb shell), ABI ${name##*android-}" ;;
-            sdoe-web-*macos) what="Web server with the application for the browser: macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal" ;;
+            sdoe-qt-web-*linux-x86_64) what="Web server with the application for the browser: Linux x86_64 (static)" ;;
+            sdoe-qt-web-*linux-aarch64) what="Web server with the application for the browser: Linux ARM64 (static)" ;;
+            sdoe-qt-web-*windows*) what="Web server with the application for the browser: Windows x86_64" ;;
+            sdoe-qt-web-*android*) what="Web server with the application for the browser: Android API $ANDROID_API+ command-line executable (Termux or adb shell), ABI ${name##*android-}" ;;
+            sdoe-qt-web-*macos) what="Web server with the application for the browser: macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal" ;;
             *.AppImage) what="Desktop application for Linux x86_64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
             sdoe-*windows*) what="Desktop application for Windows x86_64 (unzip and run sdoe.exe)" ;;
             sdoe-*macos*) what="Desktop application for macOS 13 or newer, Apple silicon and Intel (see below)" ;;
@@ -986,9 +986,9 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
     echo
     echo "The native library archives contain the library, the C header \`include/sdoe.h\`, \`API.md\` and \`LICENSE\`."
     echo "The WebAssembly archive contains \`sdoe.wasm\`, \`sdoe.js\`, \`sdoe.d.ts\`, \`package.json\`, \`API.md\` and \`LICENSE\`."
-    if compgen -G "$DIST/sdoe-web-*" >/dev/null; then
+    if compgen -G "$DIST/sdoe-qt-web-*" >/dev/null; then
         echo
-        echo "\`sdoe-web\` is a single executable that serves the application to browsers; the application runs in the browser. Start it and open http://127.0.0.1:8080/ (\`--listen ADDRESS:PORT\` chooses another address, \`--open\` opens the browser)."
+        echo "\`sdoe-qt-web\` is a single executable that serves the application to browsers; the application runs in the browser. Start it and open http://127.0.0.1:8080/ (\`--listen ADDRESS:PORT\` chooses another address, \`--open\` opens the browser)."
     fi
     if [ -e "$DIST/sdoe-$VERSION-macos.zip" ]; then
         echo
