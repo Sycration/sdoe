@@ -151,7 +151,7 @@ def normalize_zip(path):
 
 def normalize(paths):
     for p in paths:
-        if p.endswith(".zip"):
+        if p.endswith((".zip", ".whl")):
             normalize_zip(p)
         else:
             with open(p, "rb") as f:
@@ -268,7 +268,7 @@ class Checker:
         name = os.path.basename(path)
         if os.stat(path, follow_symlinks=False).st_mtime != 0:
             self.problem(name, "file modification time is not the epoch")
-        if name.endswith(".zip"):
+        if name.endswith((".zip", ".whl")):
             self.check_zip(path, name)
         elif name.endswith(".tar.gz"):
             self.check_tar(path, name)

@@ -169,6 +169,12 @@ if [ "$SKIP_FINALIZE" = 0 ]; then
     fi
 fi
 
+# The Python wheels hold the native libraries of all platforms.
+REAL_STEPS=("${STEPS[@]}")
+if wants lib-python; then
+    STEPS+=(lib-linux-x86_64 lib-linux-aarch64 lib-windows-x86_64 lib-windows-aarch64 lib-macos lib-android)
+fi
+
 if [ "$IN_LINUX_CONTAINER" = 0 ]; then
     need cargo
     need rustup
@@ -241,6 +247,8 @@ if wants app-windows-x86_64; then
     [ -d "$MINGW_ROOT/lib/qt6/qml/QtQuick" ] || die "QtQuick for MinGW not found (dnf install mingw64-qt6-qtdeclarative)"
 fi
 
+STEPS=("${REAL_STEPS[@]}")
+
 rust_target() {
     rustup target list --installed | grep -qx "$1" || { say "Adding Rust target $1"; rustup target add "$1"; }
 }
@@ -282,6 +290,10 @@ export CARGO_ENCODED_RUSTFLAGS
 unset RUSTFLAGS
 export CFLAGS="${CFLAGS:-}$cflags" CXXFLAGS="${CXXFLAGS:-}$cflags"
 pack_tar() { tar -C "$WORK" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -czf "$OUT/$1.tar.gz" "$1"; }
+LIB_PACK=1
+# Packs a library staging directory unless it only feeds the Python wheels.
+lib_pack_tar() { [ "$LIB_PACK" = 0 ] || pack_tar "$@"; }
+lib_pack_zip() { [ "$LIB_PACK" = 0 ] || pack_zip "$@"; }
 pack_zip() { (cd "$WORK" && find "$1" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} + && find "$1" | LC_ALL=C sort | zip -qX "$OUT/$1.zip" -@); }
 
 if [ "$SKIP_TESTS" = 0 ]; then
@@ -311,7 +323,7 @@ lib_linux() {
     d=$(lib_stage "linux-$arch")
     mkdir -p "$d/lib"
     cp "$CARGO_TARGET_DIR/$triple/release/libsdoe.so" "$d/lib/"
-    pack_tar "libsdoe-$VERSION-linux-$arch"
+    lib_pack_tar "libsdoe-$VERSION-linux-$arch"
 }
 
 lib_windows() {
@@ -338,7 +350,7 @@ lib_windows() {
             die "sdoe.dll depends on $dep, which Windows does not provide"
         fi
     done
-    pack_zip "libsdoe-$VERSION-windows-x86_64"
+    lib_pack_zip "libsdoe-$VERSION-windows-x86_64"
 }
 
 # Runs a command with more rustc flags (the flags of the script are encoded
@@ -386,7 +398,7 @@ lib_windows_aarch64() {
     cp "$rel/libsdoe.dll.a" "$d/lib/"
     [ "$(python3 scripts/pe-info.py exports "$d/bin/sdoe.dll" | sed 1,2d | wc -l)" = "$(sed 1,2d "$def" | wc -l)" ] || die "sdoe.dll exports more than the C interface"
     check_windows_imports "$d/bin/sdoe.dll"
-    pack_zip "libsdoe-$VERSION-windows-aarch64"
+    lib_pack_zip "libsdoe-$VERSION-windows-aarch64"
 }
 
 lib_android() {
@@ -400,7 +412,7 @@ lib_android() {
     for t in "${ANDROID_ABIS[@]}"; do
         [ -f "$d/jniLibs/$t/libsdoe.so" ] || die "libsdoe.so for $t is missing"
     done
-    pack_zip "libsdoe-$VERSION-android"
+    lib_pack_zip "libsdoe-$VERSION-android"
 }
 
 # Sets up the osxcross compilers and linker for $1 (x86_64 or aarch64) in
@@ -440,7 +452,7 @@ lib_macos() {
     mkdir -p "$d/lib"
     "$OSXCROSS_BIN/lipo" -create -output "$d/lib/libsdoe.dylib" "${slices[@]}"
     macos_check_signatures "$d/lib/libsdoe.dylib"
-    pack_tar "libsdoe-$VERSION-macos"
+    lib_pack_tar "libsdoe-$VERSION-macos"
 }
 
 lib_wasm() {
@@ -458,6 +470,49 @@ lib_wasm() {
     mkdir -p "$d"
     cp js/sdoe.js js/sdoe.d.ts js/package.json API.md LICENSE "$wasm" "$d/"
     pack_zip "libsdoe-$VERSION-wasm"
+}
+
+# Python wheels: one for each platform, around the native library (the same
+# build as in the library archives). The tags are manylinux_2_28 (glibc 2.28),
+# Windows, macOS (universal2) and Android (PEP 738).
+lib_python() {
+    say "Python wheels"
+    need python3
+    # Libraries that no step of this run built are built here and not packed.
+    local saved=$LIB_PACK
+    LIB_PACK=0
+    [ -d "$WORK/libsdoe-$VERSION-linux-x86_64" ] || lib_linux x86_64
+    [ -d "$WORK/libsdoe-$VERSION-linux-aarch64" ] || lib_linux aarch64
+    [ -d "$WORK/libsdoe-$VERSION-windows-x86_64" ] || lib_windows
+    [ -d "$WORK/libsdoe-$VERSION-windows-aarch64" ] || lib_windows_aarch64
+    [ -d "$WORK/libsdoe-$VERSION-macos" ] || lib_macos
+    [ -d "$WORK/libsdoe-$VERSION-android" ] || lib_android
+    LIB_PACK=$saved
+    local w="$OUT" l="$WORK/libsdoe-$VERSION"
+    python3 scripts/build-wheel.py "$VERSION" "$l-linux-x86_64/lib/libsdoe.so" "manylinux_${GLIBC//./_}_x86_64" "$w"
+    python3 scripts/build-wheel.py "$VERSION" "$l-linux-aarch64/lib/libsdoe.so" "manylinux_${GLIBC//./_}_aarch64" "$w"
+    python3 scripts/build-wheel.py "$VERSION" "$l-windows-x86_64/bin/sdoe.dll" win_amd64 "$w"
+    python3 scripts/build-wheel.py "$VERSION" "$l-windows-aarch64/bin/sdoe.dll" win_arm64 "$w"
+    python3 scripts/build-wheel.py "$VERSION" "$l-macos/lib/libsdoe.dylib" "macosx_${MACOSX_DEPLOYMENT_TARGET//./_}_universal2" "$w"
+    python3 scripts/build-wheel.py "$VERSION" "$l-android/jniLibs/arm64-v8a/libsdoe.so" "android_${ANDROID_API}_arm64_v8a" "$w"
+    python3 scripts/build-wheel.py "$VERSION" "$l-android/jniLibs/x86_64/libsdoe.so" "android_${ANDROID_API}_x86_64" "$w"
+    if [ "$SKIP_TESTS" = 0 ] && [ "$(uname -sm)" = "Linux x86_64" ]; then
+        say "Testing the Python wheel on this computer"
+        local t="$WORK/wheel-test"
+        mkdir -p "$t"
+        python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$w/sdoe-$VERSION-py3-none-manylinux_${GLIBC//./_}_x86_64.whl" "$t"
+        PYTHONPATH="$t" python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import sdoe
+assert sdoe.version() == sys.argv[2], sdoe.version()
+with sdoe.Engine() as e:
+    assert e.call("project.example", {"name": "reactor"})["ok"]
+    r = e.call("sheet.get", {"sheet": "runs"})
+    assert r["ok"] and r["result"]["rows"], r
+    assert not e.call("nonsense")["ok"]
+' "$t" "$VERSION"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -969,6 +1024,7 @@ wants lib-windows-aarch64 && lib_windows_aarch64
 wants lib-macos && lib_macos
 wants lib-android && lib_android
 wants lib-wasm && lib_wasm
+wants lib-python && lib_python
 wants app-linux-x86_64 && app_linux
 wants app-windows-x86_64 && app_windows
 wants app-macos && app_macos
@@ -1028,6 +1084,7 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
             sdoe-qt-web-*windows-aarch64*) what="Web server with the application for the browser: Windows ARM64" ;;
             sdoe-qt-web-*android*) what="Web server with the application for the browser: Android API $ANDROID_API+ command-line executable (Termux or adb shell), ABI ${name##*android-}" ;;
             sdoe-qt-web-*macos) what="Web server with the application for the browser: macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal" ;;
+            sdoe-*.whl) what="Python wheel (ctypes interface and the native library), ${name##*py3-none-}" ;;
             *.AppImage) what="Desktop application for Linux x86_64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
             sdoe-*windows*) what="Desktop application for Windows x86_64 (unzip and run sdoe.exe)" ;;
             sdoe-*macos*) what="Desktop application for macOS 13 or newer, Apple silicon and Intel (see below)" ;;
