@@ -465,6 +465,7 @@ dependencies = [
  "cxx-qt-lib",
  "cxx-qt-lib-extras",
  "sdoe-core",
+ "serde",
  "serde_json",
 ]
 

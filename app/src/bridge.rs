@@ -8,7 +8,6 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{Orientation, QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QUrl, QVariant, QVector};
 use sdoe::table::Table;
-use sdoe::sheet::{self, Sheet};
 use serde_json::{Value, json};
 
 #[cxx_qt::bridge]
@@ -385,6 +384,40 @@ impl qobject::Backend {
     }
 }
 
+/// A reply of the `sheet.get` command (the C API returns the same JSON).
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct Reply {
+    result: Sheet,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, Default)]
+#[serde(default)]
+struct Cell {
+    text: String,
+    state: String,
+    editable: bool,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, PartialEq, Default)]
+#[serde(default)]
+struct Column {
+    title: String,
+    kind: String,
+    tip: String,
+    editor: String,
+    choices: Vec<String>,
+    numeric: bool,
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct Sheet {
+    columns: Vec<Column>,
+    rows: Vec<Vec<Cell>>,
+    placeholder: bool,
+}
+
 #[derive(Default)]
 pub struct SheetModelRust {
     sheet: QString,
@@ -400,8 +433,8 @@ impl qobject::SheetModel {
     fn refresh(mut self: Pin<&mut Self>) {
         let name = self.sheet.to_string();
         let new = {
-            let eng = engine();
-            sheet::get(&eng.project, &name).unwrap_or_default()
+            let out = engine().call("sheet.get", &serde_json::json!({ "sheet": name }).to_string());
+            serde_json::from_str::<Reply>(&out).map(|r| r.result).unwrap_or_default()
         };
         let same_shape = new.rows.len() == self.data.rows.len()
             && new.columns.len() == self.data.columns.len()
@@ -445,7 +478,7 @@ impl qobject::SheetModel {
         };
         match role {
             ROLE_DISPLAY => QVariant::from(&QString::from(&c.text)),
-            ROLE_STATE => QVariant::from(&QString::from(c.state)),
+            ROLE_STATE => QVariant::from(&QString::from(&c.state)),
             ROLE_EDITABLE => QVariant::from(&c.editable),
             _ => QVariant::default(),
         }
