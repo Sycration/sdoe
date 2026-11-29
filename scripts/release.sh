@@ -4,6 +4,7 @@
 #   sdoe-<v>-linux-x86_64.AppImage     desktop application, Qt bundled (glibc 2.28 or newer)
 #   sdoe-<v>-linux-aarch64.AppImage    desktop application, Qt bundled (glibc 2.28 or newer)
 #   sdoe-<v>-windows-x86_64.zip        desktop application, Qt bundled
+#   sdoe-<v>-windows-aarch64.zip       desktop application, Qt bundled
 #   sdoe-<v>-macos.zip                 desktop application (universal), Qt bundled
 #   sdoe-qt-web-<v>-<platform>[.exe]      web server with the WebAssembly build of the
 #                                      application built in (Linux x86_64 and
@@ -789,6 +790,104 @@ EOF
     pack_zip "sdoe-$VERSION-windows-x86_64"
 }
 
+
+# ---------------------------------------------------------------------------
+# Windows ARM64 application: cross-built with llvm-mingw (an old release: the
+# libc++ of newer ones breaks the Qt 6.8 headers). Qt is built from source
+# (scripts/qt-windows-aarch64.sh) the first time.
+# ---------------------------------------------------------------------------
+
+LLVM_MINGW_TAG=20240619
+LLVM_MINGW_SHA256=27d33157cc252c29ad6f777a96a0d94176fea1b534ff09b5071485def143b90e
+
+# Copies the DLLs that the executables and DLLs in $1 load from the directories
+# $2... (Qt and the llvm-mingw runtime), until nothing is missing.
+copy_dlls_from() {
+    local dir=$1; shift
+    local added=1 dep src f d
+    while [ "$added" = 1 ]; do
+        added=0
+        while IFS= read -r f; do
+            for dep in $(python3 "$ROOT/scripts/pe-info.py" imports "$f"); do
+                find "$dir" -maxdepth 1 -iname "$dep" | grep -q . && continue
+                for d in "$@"; do
+                    src=$(find "$d" -maxdepth 1 -iname "$dep" -print -quit)
+                    if [ -n "$src" ]; then cp "$src" "$dir/"; added=1; break; fi
+                done
+            done
+        done < <(find "$dir" -type f \( -iname '*.dll' -o -iname '*.exe' \))
+    done
+}
+
+app_windows_aarch64() {
+    local triple=$WIN_ARM64_TRIPLE
+    say "Application: Windows ARM64"
+    linux_qt
+    local tools="$ROOT/build/tools" mingw="$ROOT/build/tools/llvm-mingw-$LLVM_MINGW_TAG"
+    if [ ! -x "$mingw/bin/aarch64-w64-mingw32-clang" ]; then
+        local tar
+        tar=$(fetch_pinned "llvm-mingw-$LLVM_MINGW_TAG.tar.xz" \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_TAG/llvm-mingw-$LLVM_MINGW_TAG-ucrt-ubuntu-20.04-x86_64.tar.xz" "$LLVM_MINGW_SHA256")
+        mkdir -p "$mingw"
+        tar -C "$mingw" --strip-components=1 -xf "$tar"
+    fi
+    local qt_src="$tools/qt-src" m
+    mkdir -p "$qt_src"
+    for m in qtbase qtshadertools qtdeclarative qtsvg qtimageformats qtlanguageserver; do
+        local f="$m-everywhere-src-$LINUX_QT_VERSION.tar.xz" base="https://download.qt.io/archive/qt/${LINUX_QT_VERSION%.*}/$LINUX_QT_VERSION/submodules"
+        if [ ! -f "$qt_src/$f" ]; then
+            say "Downloading $f"
+            curl -fL --retry 3 -o "$qt_src/$f.part" "$base/$f"
+            (cd "$qt_src" && curl -fsS "$base/$f.sha256" > "$f.sha256.part" && mv "$f.part" "$f" && sha256sum -c "$f.sha256.part" >/dev/null) || die "$f does not have the checksum of the Qt download site"
+        fi
+    done
+    local qt="$tools/qt-windows-aarch64/llvm-mingw-$LLVM_MINGW_TAG-$LINUX_QT_VERSION"
+    if [ ! -f "$qt/done" ]; then
+        say "Building Qt $LINUX_QT_VERSION for Windows ARM64 (takes a long time the first time)"
+        QT_VERSION="$LINUX_QT_VERSION" QT_SRC="$qt_src" HOST_QT="$LINUX_QT" LLVM_MINGW="$mingw" \
+            QT_PREFIX="$qt/prefix" QT_BUILD="$qt/build" "$ROOT/scripts/qt-windows-aarch64.sh"
+        touch "$qt/done"
+    fi
+    rust_target "$triple"
+    local w="$WORK/win-arm64" rel="$CARGO_TARGET_DIR/$triple/release"
+    mkdir -p "$w"
+    QMAKE="$LINUX_QT/bin/qmake" qmake_standin "$qt/prefix" "$w/qmake"
+    # The executable loads libc++.dll and libunwind.dll like Qt does.
+    env PATH="$mingw/bin:$PATH" QMAKE="$w/qmake" \
+        CC_aarch64_pc_windows_gnullvm=aarch64-w64-mingw32-clang CXX_aarch64_pc_windows_gnullvm=aarch64-w64-mingw32-clang++ \
+        AR_aarch64_pc_windows_gnullvm="$mingw/bin/llvm-ar" \
+        CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER=aarch64-w64-mingw32-clang \
+        cargo build --release -p sdoe-app --target "$triple"
+    local d="$WORK/sdoe-$VERSION-windows-aarch64" p
+    mkdir -p "$d/plugins/platforms" "$d/qml"
+    cp "$rel/sdoe.exe" "$d/"
+    cp "$qt/prefix/plugins/platforms/qwindows.dll" "$d/plugins/platforms/"
+    for p in styles imageformats iconengines; do
+        [ -d "$qt/prefix/plugins/$p" ] && cp -r "$qt/prefix/plugins/$p" "$d/plugins/"
+    done
+    for p in QtQuick QtQml QtCore QML Qt; do
+        cp -r "$qt/prefix/qml/$p" "$d/qml/"
+    done
+    cat > "$d/qt.conf" <<'EOF'
+[Paths]
+Prefix = .
+Plugins = plugins
+QmlImports = qml
+Qml2Imports = qml
+EOF
+    cp LICENSE "$d/LICENSE.txt"
+    copy_dlls_from "$d" "$qt/prefix/bin" "$mingw/aarch64-w64-mingw32/bin"
+    local f dep
+    while IFS= read -r f; do
+        for dep in $(python3 scripts/pe-info.py imports "$f"); do
+            case "${dep,,}" in
+                lib*|msvc*|vcruntime*|concrt*|qt6*) [ -e "$d/$dep" ] || [ -e "$d/$(basename "$(dirname "$f")")/$dep" ] || find "$d" -iname "$dep" | grep -q . || die "$(basename "$f") needs $dep, which is not in the bundle" ;;
+            esac
+        done
+    done < <(find "$d" -type f \( -iname '*.dll' -o -iname '*.exe' \))
+    pack_zip "sdoe-$VERSION-windows-aarch64"
+}
+
 # Writes a qmake stand-in to $2 for cxx-qt: headers and libraries of the
 # Qt in $1 (for another platform), host tools of the Linux Qt.
 qmake_standin() {
@@ -1136,6 +1235,7 @@ wants lib-python && lib_python
 wants app-linux-x86_64 && app_linux
 wants app-linux-aarch64 && app_linux_aarch64
 wants app-windows-x86_64 && app_windows
+wants app-windows-aarch64 && app_windows_aarch64
 wants app-macos && app_macos
 wants web && web
 wants web-android && web_android
@@ -1196,6 +1296,7 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
             sdoe-*.whl) what="Python wheel (ctypes interface and the native library), ${name##*py3-none-}" ;;
             *aarch64.AppImage) what="Desktop application for Linux ARM64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
             *.AppImage) what="Desktop application for Linux x86_64, glibc $APP_GLIBC or newer (make it executable and run it)" ;;
+            sdoe-*windows-aarch64*) what="Desktop application for Windows ARM64 (unzip and run sdoe.exe)" ;;
             sdoe-*windows*) what="Desktop application for Windows x86_64 (unzip and run sdoe.exe)" ;;
             sdoe-*macos*) what="Desktop application for macOS 13 or newer, Apple silicon and Intel (see below)" ;;
             libsdoe-*macos*) what="Dynamic library for macOS $MACOSX_DEPLOYMENT_TARGET or newer, universal (arm64 and x86_64)" ;;
