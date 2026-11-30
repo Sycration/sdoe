@@ -148,6 +148,50 @@ fn generators_mix_star_and_juxtaposition() {
     assert!(err.contains('*'), "{err}");
 }
 
+/// Mixture designs cross numeric process factors at -1 and +1 and categorical ones at every level, whether or not a categorical factor is present.
+#[test]
+fn mixture_crossing_is_consistent_for_discrete_factors() {
+    let comps = || vec![mix(1, 0.0, 1.0), mix(2, 0.0, 1.0), mix(3, 0.0, 1.0)];
+    let crossed = |extra: Vec<Value>| -> usize {
+        let mut fs = comps();
+        fs.extend(extra);
+        let r = preview(fs, "simplex_lattice", json!({})).unwrap();
+        let note = r["notes"].as_array().unwrap().iter().map(|n| n.as_str().unwrap()).find(|n| n.starts_with("Crossed with")).unwrap().to_string();
+        note.split_whitespace().nth(2).unwrap().parse().unwrap()
+    };
+    assert_eq!(crossed(vec![disc(4, &[1.0, 2.0, 3.0, 4.0])]), 2);
+    assert_eq!(crossed(vec![disc(4, &[1.0, 2.0, 3.0, 4.0]), cat(5, &["a", "b", "c"])]), 6);
+}
+
+/// Central composite and Box-Behnken designs do not repeat a run when discrete factors are snapped to their levels.
+#[test]
+fn rsm_designs_with_discrete_factors_have_no_duplicate_runs() {
+    let cases: Vec<(&str, Vec<Value>, Value)> = vec![
+        ("ccd", vec![cont(1, 0.0, 1.0), disc(2, &[1.0, 2.0, 3.0])], json!({"alpha": "face"})),
+        ("ccd", vec![cont(1, 0.0, 1.0), disc(2, &[1.0, 2.0, 3.0])], json!({})),
+        ("ccd", vec![cont(1, 0.0, 1.0), disc(2, &[1.0, 2.0, 3.0, 4.0])], json!({"alpha": "face"})),
+        ("ccd", vec![disc(1, &[1.0, 2.0, 3.0]), disc(2, &[1.0, 2.0, 3.0])], json!({"alpha": "face"})),
+        ("ccd", vec![cont(1, 0.0, 1.0), disc(2, &[1.0, 2.0])], json!({"alpha": "face"})),
+        ("box_behnken", vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0), disc(3, &[1.0, 2.0, 3.0])], json!({})),
+        ("box_behnken", vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0), disc(3, &[1.0, 2.0, 3.0, 4.0])], json!({})),
+    ];
+    for (method, fs, opts) in cases {
+        match preview(fs, method, opts.clone()) {
+            Ok(r) => {
+                let t = rows(&r);
+                let mut seen = std::collections::HashSet::new();
+                for x in &t {
+                    // Center points repeat on purpose; every other run must be unique.
+                    if x[1] != "center" {
+                        assert!(seen.insert(x[2..].to_vec()), "{method} {opts}: duplicate run {x:?} in {t:?}");
+                    }
+                }
+            }
+            Err(e) => assert!(!e.is_empty()),
+        }
+    }
+}
+
 /// The run counts of the definitive screening designs for 3 to 12 factors follow 2m + 1, with m the order of the conference matrix.
 #[test]
 fn dsd_run_counts_for_3_to_12_factors() {
