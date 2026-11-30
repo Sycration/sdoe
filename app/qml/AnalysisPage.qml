@@ -18,6 +18,8 @@ Item {
     property int seenRevision: -1
     property int seenEpoch: -1
     property bool envInteractions: false
+    // Terms offered to model selection: "current" (the model's own terms) or a preset.
+    property string selectionPool: "current"
 
     readonly property var modelFactors: page.model ? page.factors.filter(f => page.model.factors.indexOf(f.id) >= 0) : []
     readonly property var numericModelFactors: modelFactors.filter(f => !f.categorical)
@@ -171,7 +173,11 @@ Item {
     }
 
     function setFormula(text) {
-        if (Api.call("model.set", { response: page.rid, formula: text, hierarchy: hierarchy.checked }) !== undefined) page.selectionLog = []
+        if (Api.call("model.set", { response: page.rid, formula: text, hierarchy: hierarchy.checked }) !== undefined) {
+            page.selectionLog = []
+            // The field keeps the focus after Enter: it shows the canonical formula.
+            if (page.model) formula.text = page.model.formula
+        }
     }
 
     function setCurrent(fid, text) {
@@ -244,13 +250,27 @@ Item {
                         onToggled: page.envInteractions = checked
                     }
                     MenuSeparator {}
+                    FitMenu {
+                        title: qsTr("Selection terms")
+                        Repeater {
+                            model: [["current", qsTr("Current model")], ["linear", qsTr("Linear")], ["2fi", qsTr("Two-factor interactions")], ["quadratic", qsTr("Quadratic")]]
+                            delegate: MenuItem {
+                                required property var modelData
+                                text: modelData[1]
+                                checkable: true
+                                autoExclusive: true
+                                checked: page.selectionPool === modelData[0]
+                                onTriggered: page.selectionPool = modelData[0]
+                            }
+                        }
+                    }
                     MenuItem {
                         text: qsTr("Stepwise selection (AICc)")
-                        onTriggered: Api.run("model.select", { response: page.rid, method: "aicc", pool: "current" }, r => { page.selectionLog = r.steps })
+                        onTriggered: Api.run("model.select", { response: page.rid, method: "aicc", pool: page.selectionPool, env_interactions: page.envInteractions }, r => { page.selectionLog = r.steps })
                     }
                     MenuItem {
                         text: qsTr("Backward elimination (p > 0.10)")
-                        onTriggered: Api.run("model.select", { response: page.rid, method: "backward", alpha: 0.10, pool: "current" }, r => { page.selectionLog = r.steps })
+                        onTriggered: Api.run("model.select", { response: page.rid, method: "backward", alpha: 0.10, pool: page.selectionPool, env_interactions: page.envInteractions }, r => { page.selectionLog = r.steps })
                     }
                     MenuItem {
                         text: qsTr("Find best model and transform")

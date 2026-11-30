@@ -48,7 +48,7 @@ Item {
         if (!page.current) return
         const opts = form.collect()
         savedOptions[page.current.id] = opts
-        Api.run("design.preview", { method: page.current.id, options: opts }, r => page.preview = r)
+        Api.run("design.preview", { method: page.current.id, options: opts }, r => { page.preview = r; Api.previewSerial += 1 })
     }
 
     function apply(mode) {

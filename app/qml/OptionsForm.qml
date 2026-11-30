@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Sdoe
+import "Input.js" as In
 
 // Form generated from engine option specs [{key, label, kind, default, min, max, choices, tooltip}].
 ColumnLayout {
@@ -39,6 +40,7 @@ ColumnLayout {
             id: row
             required property var modelData
             Layout.fillWidth: true
+            visible: In.optionApplies(row.modelData, form.values)
             spacing: 8
             Label {
                 visible: row.modelData.kind !== "bool"
@@ -64,8 +66,8 @@ ColumnLayout {
                 Component {
                     id: intEditor
                     SpinBox {
-                        from: row.modelData.min !== undefined ? row.modelData.min : 0
-                        to: row.modelData.max !== undefined ? row.modelData.max : 100000
+                        from: In.intRange(row.modelData).from
+                        to: In.intRange(row.modelData).to
                         editable: true
                         value: Number(form.values[row.modelData.key])
                         onValueModified: form.setValue(row.modelData.key, value)
