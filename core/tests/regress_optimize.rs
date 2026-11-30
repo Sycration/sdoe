@@ -260,11 +260,46 @@ fn optimum_on_a_goal_limit_shows_zero_not_float_noise() {
 fn factor_in_no_model_is_held_at_its_centre() {
     let mut e = engine_with_example("chem-hydrogenation-screening-data.sdoe");
     let r = call(&mut e, "optimize.run", json!({}));
-    assert!(r["notes"].to_string().contains("Not in any model, held at the centre: Agitation"), "{}", r["notes"]);
+    assert!(r["notes"].to_string().contains("Not in the model of any response with a goal, held at the centre: Agitation"), "{}", r["notes"]);
     let cols: Vec<&str> = r["table"]["columns"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
     assert!(!cols.contains(&"Agitation"), "{cols:?}");
     let ag = call(&mut e, "factors.list", json!({})).as_array().unwrap().iter().find(|f| f["name"] == json!("Agitation")).unwrap().clone();
     for s in r["solutions"].as_array().unwrap() {
         assert_eq!(s["values"][ag["id"].as_str().unwrap()], ag["center"], "{s}");
+    }
+}
+
+/// A factor in the model of a response without a goal (here Dissolved
+/// oxygen, only in the Peak lactate model) has no effect on the
+/// desirability; it took arbitrary values, different in the native and
+/// WebAssembly builds.
+#[test]
+fn factor_only_in_models_without_goals_is_held_at_its_centre() {
+    let mut e = engine_with_example("bio-cho-fedbatch-pb-data.sdoe");
+    let r = call(&mut e, "optimize.run", json!({}));
+    assert!(r["notes"].to_string().contains("Dissolved oxygen"), "{}", r["notes"]);
+    for s in r["solutions"].as_array().unwrap() {
+        assert_eq!(s["values"]["4"], json!("45"), "{s}");
+    }
+}
+
+/// Solutions whose desirability differs only by rounding (a plateau where
+/// every goal is met) are ordered by their settings, not by the last bits
+/// of the desirability.
+#[test]
+fn tied_solutions_are_ordered_by_their_settings() {
+    let mut e = engine_with_example("bio-cho-fedbatch-pb-data.sdoe");
+    let r = call(&mut e, "optimize.run", json!({}));
+    let sols = r["solutions"].as_array().unwrap();
+    assert!(sols.len() >= 3);
+    let num = |s: &Value, id: &str| s["values"][id].as_str().unwrap().parse::<f64>().unwrap();
+    for w in sols.windows(2) {
+        let (d0, d1) = (w[0]["d"].as_f64().unwrap(), w[1]["d"].as_f64().unwrap());
+        assert!(d0 >= d1 - 1e-10);
+        if (d0 - d1).abs() < 1e-12 {
+            // Factor 1 is equal across these solutions; factor 2 decides.
+            let key = |s: &Value| (num(s, "1"), num(s, "2"));
+            assert!(key(&w[0]) <= key(&w[1]), "{} then {}", w[0], w[1]);
+        }
     }
 }

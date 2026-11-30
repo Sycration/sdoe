@@ -307,14 +307,18 @@ fn conditional_factors() {
     let eq = call(&mut e, "analysis.equation", json!({"response": rid, "units": "coded"}));
     assert!(eq["text"].as_str().unwrap().contains("Terms with M are 0"), "{}", eq["text"]);
 
-    // The optimum (T = 20) shows M as not applicable.
+    // An optimum at T = 20 shows M as not applicable. (Every solution here
+    // reaches d = 1, so their order follows the settings, not T.)
     set(&mut e, "responses", 0, 2, "Maximize");
     let opt = call(&mut e, "optimize.run", json!({}));
-    let best = &opt["table"]["rows"][0];
-    assert_eq!(best[3], json!("—"), "{opt}");
-    assert_eq!(opt["solutions"][0]["values"][ids[1].clone()], json!(""), "{opt}");
-    let t: f64 = best[2].as_str().unwrap().parse().unwrap();
-    assert!(t > 19.0, "{opt}");
+    let rows = opt["table"]["rows"].as_array().unwrap();
+    let k = rows.iter().position(|r| r[2].as_str().unwrap().parse::<f64>().unwrap() > 19.0).unwrap_or_else(|| panic!("no optimum at T = 20: {opt}"));
+    assert_eq!(rows[k][3], json!("—"), "{opt}");
+    assert_eq!(opt["solutions"][k]["values"][ids[1].clone()], json!(""), "{opt}");
+    for (r, s) in rows.iter().zip(opt["solutions"].as_array().unwrap()) {
+        let t: f64 = r[2].as_str().unwrap().parse().unwrap();
+        assert_eq!(s["values"][ids[1].clone()] == json!(""), t >= 0.0, "{opt}");
+    }
 
     // Optimal designs leave M blank where T >= 0.
     let pv = call(&mut e, "design.preview", json!({"method": "optimal", "options": {"model": "linear", "runs": 10}}));

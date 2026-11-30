@@ -194,7 +194,9 @@ impl<'a> Problem<'a> {
         // factors (they decide where the factor applies).
         let conds = crate::condition::coded_conditions(p);
         let mut used = vec![false; p.factors.len()];
-        let mut stack: Vec<usize> = models.iter().flat_map(|m| m.fit.input.layout.factors_used()).collect();
+        // Only responses with a goal enter the desirability, so only their
+        // models decide which factors the search varies.
+        let mut stack: Vec<usize> = models.iter().filter(|m| m.spec.goal != Goal::None).flat_map(|m| m.fit.input.layout.factors_used()).collect();
         while let Some(f) = stack.pop() {
             if f < used.len() && !used[f] {
                 used[f] = true;
@@ -241,8 +243,10 @@ impl<'a> Problem<'a> {
                         base[fi] = Some(c);
                         continue;
                     }
-                    // A factor in no model has no effect on the desirability:
-                    // it stays at its centre instead of taking an arbitrary value.
+                    // A factor in no model of a response with a goal has no
+                    // effect on the desirability: it stays at its centre
+                    // instead of taking an arbitrary value (which would also
+                    // depend on the last bits of the rounding).
                     if !used[fi] && !f.is_mixture() {
                         unused.push(fi);
                         continue;
@@ -689,7 +693,12 @@ impl<'a> Problem<'a> {
                 found.push((pt, s));
             }
         }
-        found.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // Scores that differ only by rounding (plateaus where every goal is
+        // met give many such ties) rank as equal, and the settings decide
+        // among them, so the order does not depend on the last bits of the
+        // floating-point library (native and WebAssembly builds differ there).
+        let bucket = |s: f64| (s * 1e10).round();
+        found.sort_by(|a, b| bucket(b.1).total_cmp(&bucket(a.1)).then_with(|| compare_points(&a.0, &b.0)));
         let mut out: Vec<(Vec<Option<Coded>>, Evaluation)> = Vec::new();
         for (pt, _) in found {
             let dup = out.iter().any(|(q, _)| {
@@ -708,6 +717,24 @@ impl<'a> Problem<'a> {
         }
         out
     }
+}
+
+/// Lexicographic order of two points by their coded coordinates, rounded
+/// to 1e-6 so that rounding differences do not decide the order.
+fn compare_points(a: &[Option<Coded>], b: &[Option<Coded>]) -> std::cmp::Ordering {
+    let key = |c: &Option<Coded>| match c {
+        None => (0, 0.0),
+        Some(Coded::Level(l)) => (1, *l as f64),
+        Some(Coded::Num(x)) => (2, (x * 1e6).round()),
+    };
+    for (x, y) in a.iter().zip(b) {
+        let (kx, ky) = (key(x), key(y));
+        let o = kx.0.cmp(&ky.0).then(kx.1.total_cmp(&ky.1));
+        if o != std::cmp::Ordering::Equal {
+            return o;
+        }
+    }
+    std::cmp::Ordering::Equal
 }
 
 /// Nelder-Mead minimisation.

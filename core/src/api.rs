@@ -1165,7 +1165,7 @@ impl Engine {
         let mut notes = problems;
         if !prob.unused.is_empty() {
             let names: Vec<String> = prob.unused.iter().map(|&f| p.factors[f].name.clone()).collect();
-            notes.push(format!("Not in any model, held at the centre: {}.", names.join(", ")));
+            notes.push(format!("Not in the model of any response with a goal, held at the centre: {}.", names.join(", ")));
         }
         if robust {
             notes.push(format!(
