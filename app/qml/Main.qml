@@ -180,6 +180,8 @@ ApplicationWindow {
         const f = Backend.startupFile()
         if (f) win.fileUrl = f
         refreshState()
+        const startupError = Backend.startupError()
+        if (startupError) showStatus(startupError, true)
         if (web) {
             // A browser tab cannot be quit: the last two entries of the File
             // menu (separator and Quit) go.
@@ -195,7 +197,11 @@ ApplicationWindow {
             close.accepted = false
             win.pendingAction = () => { win.quitting = true; Qt.quit() }
             confirmDialog.open()
+            return
         }
+        // The help window is a window of its own; quitting ends the process
+        // when the main window closes while it is open.
+        Qt.quit()
     }
 
     menuBar: MenuBar {
