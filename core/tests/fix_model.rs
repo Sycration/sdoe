@@ -1,0 +1,350 @@
+//! Tests for the model, analysis and evaluation fixes of the 2026-11-30 review.
+mod common;
+use common::*;
+use sdoe::model::equation::{Syntax, equations, sanitize_ident};
+use sdoe::project::{Coded, FactorKind, Project, Value};
+use serde_json::{Value as Json, json};
+
+const RID: u64 = 100;
+
+fn response() -> Json {
+    json!({"id": RID, "name": "Y", "units": "", "goal": "none", "lower": null, "target": null, "upper": null, "weight": 1.0, "importance": 3.0})
+}
+
+/// Project with the given factors and one run per `(settings, y)` row; settings are in actual units.
+fn build(factors: Vec<Json>, data: &[(Vec<f64>, f64)]) -> Json {
+    let mut p = project(factors);
+    p["responses"] = json!([response()]);
+    let runs: Vec<Json> = data
+        .iter()
+        .enumerate()
+        .map(|(i, (x, y))| {
+            let mut settings = serde_json::Map::new();
+            for (k, v) in x.iter().enumerate() {
+                settings.insert((k as u64 + 1).to_string(), json!(v));
+            }
+            json!({"id": 200 + i, "std_order": i + 1, "run_order": i + 1, "point_type": "", "status": "done",
+                   "settings": settings, "responses": {RID.to_string(): y}, "note": ""})
+        })
+        .collect();
+    p["runs"] = json!(runs);
+    p
+}
+
+fn set_model(e: &mut sdoe::Engine, formula: &str, transform: Option<&str>) {
+    let mut p = json!({"response": "100", "formula": formula});
+    if let Some(t) = transform {
+        p["transform"] = json!(t);
+    }
+    call(e, "model.set", p);
+}
+
+fn rows(table: &Json) -> Vec<Vec<String>> {
+    table["rows"].as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect()).collect()
+}
+
+fn col(table: &Json, name: &str) -> usize {
+    table["columns"].as_array().unwrap().iter().position(|c| c == name).unwrap_or_else(|| panic!("no column {name} in {table}"))
+}
+
+fn stat(fit: &Json, label: &str) -> String {
+    fit["stats"].as_array().unwrap().iter().find(|s| s[0] == label).unwrap_or_else(|| panic!("no stat {label}"))[1].as_str().unwrap().to_string()
+}
+
+fn row_of(table: &Json, label: &str) -> Vec<String> {
+    rows(table).into_iter().find(|r| r[0] == label).unwrap_or_else(|| panic!("no row {label} in {table}"))
+}
+
+// ---------------------------------------------------------------------------
+// A small evaluator for the code syntaxes of the equations (Python).
+// ---------------------------------------------------------------------------
+
+struct Eval<'a> {
+    s: &'a [u8],
+    i: usize,
+    vars: &'a [(String, f64)],
+}
+
+impl Eval<'_> {
+    fn ws(&mut self) {
+        while self.i < self.s.len() && self.s[self.i] == b' ' {
+            self.i += 1;
+        }
+    }
+    fn eat(&mut self, t: &str) -> bool {
+        self.ws();
+        if self.s[self.i..].starts_with(t.as_bytes()) {
+            self.i += t.len();
+            true
+        } else {
+            false
+        }
+    }
+    fn expr(&mut self) -> f64 {
+        let mut v = self.term();
+        loop {
+            if self.eat("+") {
+                v += self.term();
+            } else if self.eat("-") {
+                v -= self.term();
+            } else {
+                return v;
+            }
+        }
+    }
+    fn term(&mut self) -> f64 {
+        let mut v = self.unary();
+        loop {
+            self.ws();
+            if self.s[self.i..].starts_with(b"**") {
+                return v;
+            }
+            if self.eat("*") {
+                v *= self.unary();
+            } else if self.eat("/") {
+                v /= self.unary();
+            } else {
+                return v;
+            }
+        }
+    }
+    fn unary(&mut self) -> f64 {
+        if self.eat("-") { -self.unary() } else { self.pow() }
+    }
+    fn pow(&mut self) -> f64 {
+        let b = self.primary();
+        if self.eat("**") { b.powf(self.unary()) } else { b }
+    }
+    fn primary(&mut self) -> f64 {
+        self.ws();
+        if self.eat("(") {
+            let v = self.expr();
+            assert!(self.eat(")"), "missing )");
+            return v;
+        }
+        if self.eat("math.exp") {
+            assert!(self.eat("("));
+            let v = self.expr();
+            assert!(self.eat(")"));
+            return v.exp();
+        }
+        let c = self.s[self.i];
+        if c.is_ascii_digit() || c == b'.' {
+            let st = self.i;
+            while self.i < self.s.len() {
+                let c = self.s[self.i];
+                let exp_sign = (c == b'-' || c == b'+') && matches!(self.s[self.i - 1], b'e' | b'E') && self.i > st;
+                if c.is_ascii_digit() || c == b'.' || c == b'e' || c == b'E' || exp_sign {
+                    self.i += 1;
+                } else {
+                    break;
+                }
+            }
+            return std::str::from_utf8(&self.s[st..self.i]).unwrap().parse().unwrap();
+        }
+        let st = self.i;
+        while self.i < self.s.len() && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_') {
+            self.i += 1;
+        }
+        let name = std::str::from_utf8(&self.s[st..self.i]).unwrap();
+        self.vars.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("unknown variable {name}")).1
+    }
+}
+
+/// Value of the right-hand side of a Python equation line.
+fn eval_python(line: &str, vars: &[(String, f64)]) -> f64 {
+    let rhs = line.split_once(" = ").unwrap().1;
+    let mut e = Eval { s: rhs.as_bytes(), i: 0, vars };
+    let v = e.expr();
+    e.ws();
+    assert_eq!(e.i, rhs.len(), "trailing text in {rhs}");
+    v
+}
+
+/// Largest relative disagreement between the printed actual-unit equations (6 significant digits
+/// requested) and `predict_point`, over the runs, their midpoints and the centre of the box.
+fn equation_error(p: &Project, rid: u64) -> Option<f64> {
+    let fit = sdoe::results::fit_for(p, rid).ok()?;
+    let name = &p.responses[p.response_index(rid).unwrap()].name;
+    let eqs = equations(p, &fit, name, true, Syntax::Python, 6);
+    if eqs.iter().any(|e| e.text.starts_with('#')) {
+        return None;
+    }
+    // Conditions of categorical factors in the form "Name = Level".
+    let mut conds: Vec<Vec<(usize, String)>> = Vec::new();
+    for e in &eqs {
+        let mut v = Vec::new();
+        if !e.condition.is_empty() {
+            for part in e.condition.split(", ") {
+                let (n, l) = part.split_once(" = ")?;
+                let fi = p.factors.iter().position(|f| f.name == n && f.is_categorical())?;
+                v.push((fi, l.to_string()));
+            }
+        }
+        conds.push(v);
+    }
+    let pts: Vec<Vec<Option<Coded>>> = {
+        let runs: Vec<Vec<Option<Coded>>> = fit.input.rows.iter().map(|&r| p.coded_run(&p.runs[r])).collect();
+        let mut v = runs.clone();
+        for w in runs.windows(2) {
+            let mid: Vec<Option<Coded>> = w[0]
+                .iter()
+                .zip(&w[1])
+                .map(|(a, b)| match (a, b) {
+                    (Some(Coded::Num(x)), Some(Coded::Num(y))) => Some(Coded::Num((x + y) / 2.0)),
+                    _ => *a,
+                })
+                .collect();
+            v.push(mid);
+        }
+        v
+    };
+    let mut worst = 0.0f64;
+    let mut checked = Vec::new();
+    for pt in &pts {
+        let Some(pr) = fit.predict_point(pt, 0.05) else { continue };
+        if !pr.y.is_finite() {
+            continue;
+        }
+        let level = |fi: usize| match pt[fi] {
+            Some(Coded::Level(l)) => p.factors[fi].cat_levels()[l].clone(),
+            _ => String::new(),
+        };
+        let matching: Vec<usize> = (0..eqs.len()).filter(|&k| conds[k].iter().all(|(fi, l)| level(*fi) == *l)).collect();
+        let [k] = matching[..] else { return None };
+        let vars: Vec<(String, f64)> = (0..p.factors.len())
+            .filter_map(|fi| {
+                // Linear decoding, so that midpoints of discrete factors are not snapped to a level.
+                let Some(Coded::Num(x)) = pt[fi] else { return None };
+                let f = &p.factors[fi];
+                let v = match f.kind {
+                    FactorKind::Mixture { low, .. } => low + x * p.mixture_coding().span(),
+                    _ => {
+                        let (c, h) = f.center_half();
+                        c + x * h
+                    }
+                };
+                Some((sanitize_ident(&f.name), v))
+            })
+            .collect();
+        checked.push((eval_python(&eqs[k].text, &vars), pr.y));
+    }
+    let scale = checked.iter().map(|c| c.1.abs()).sum::<f64>() / checked.len().max(1) as f64;
+    for (printed, y) in checked {
+        worst = worst.max((printed - y).abs() / y.abs().max(scale));
+    }
+    Some(worst)
+}
+
+fn two_factor_project() -> Project {
+    serde_json::from_value(project(vec![cont(1, -1.0, 1.0), cont(2, -1.0, 1.0)])).unwrap()
+}
+
+fn linear_data(ys: &[f64]) -> Vec<(Vec<f64>, f64)> {
+    let n = ys.len();
+    ys.iter().enumerate().map(|(i, y)| (vec![-1.0 + 2.0 * i as f64 / (n - 1) as f64], *y)).collect()
+}
+
+fn block_project() -> Json {
+    // 2^3 full factorial; C is a block factor with a small effect.
+    let mut f3 = cat(3, &["1", "2"]);
+    f3["role"] = json!("block");
+    let mut data = Vec::new();
+    for r in 0..8u32 {
+        let (a, b) = (if r & 1 == 1 { 1.0 } else { -1.0 }, if r & 2 == 2 { 1.0 } else { -1.0 });
+        let c = r >> 2 & 1;
+        let cs = if c == 1 { -1.0 } else { 1.0 };
+        let y = 5.0 + 0.5 * a + 0.6 * b + 0.7 * a * b + 0.1 * cs;
+        data.push((vec![a, b, 0.0], y, c));
+    }
+    let mut p = build(vec![cont(1, -1.0, 1.0), cont(2, -1.0, 1.0), f3], &data.iter().map(|d| (vec![d.0[0], d.0[1]], d.1)).collect::<Vec<_>>());
+    for (i, d) in data.iter().enumerate() {
+        p["runs"][i]["settings"]["3"] = json!(if d.2 == 0 { "1" } else { "2" });
+    }
+    p
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation
+// ---------------------------------------------------------------------------
+
+fn eval_project(factors: Vec<Json>) -> Project {
+    serde_json::from_value(project(factors)).unwrap()
+}
+
+fn coded(p: &Project, pts: &[&[f64]]) -> Vec<Vec<Option<Coded>>> {
+    pts.iter().map(|x| x.iter().enumerate().map(|(i, v)| p.code(i, &Value::Num(*v))).collect()).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Conditions
+// ---------------------------------------------------------------------------
+
+fn condition_project() -> Project {
+    let mut f1 = cont(1, -10.0, 10.0);
+    f1["name"] = json!("P<Q");
+    let mut p = project(vec![f1, cont(2, 0.0, 1.0), cont(3, 0.0, 1.0)]);
+    p["factors"][1]["name"] = json!("Temp");
+    serde_json::from_value(p).unwrap()
+}
+
+/// With a factor at 1000..1010 and the model A + A^2, the printed coefficients at 6 digits
+/// cancelled and the equation was 0.4 % off.
+#[test]
+fn actual_unit_equation_matches_predict_for_a_large_factor_centre() {
+    let data: Vec<(Vec<f64>, f64)> = (0..12)
+        .map(|i| {
+            let a = 1000.0 + 10.0 * i as f64 / 11.0;
+            let z = a - 1005.0;
+            (vec![a], 13.0 + 0.5 * z + 0.1 * z * z + 0.01 * ((i * 7 % 5) as f64 - 2.0))
+        })
+        .collect();
+    let mut e = engine_with_project(&build(vec![cont(1, 1000.0, 1010.0)], &data));
+    set_model(&mut e, "A + A^2", None);
+    let err = equation_error(&e.project, RID).unwrap();
+    assert!(err < 1e-9, "relative difference {err:e}");
+    let text = call(&mut e, "analysis.equation", json!({"response": "100", "units": "actual", "syntax": "python"}))["text"].as_str().unwrap().to_string();
+    assert!(text.contains("F1"), "{text}");
+}
+
+/// The printed actual-unit equation of every example response reproduces predict_point.
+#[test]
+fn actual_unit_equations_of_all_examples_match_predict() {
+    let dir = format!("{}/../examples", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with("-data.sdoe")).collect();
+    names.sort();
+    assert!(names.len() >= 30);
+    let mut compared = 0;
+    for n in names {
+        let p = sdoe::io::load_project(&example_text(&n)).unwrap();
+        for r in &p.responses {
+            if let Some(err) = equation_error(&p, r.id) {
+                assert!(err < 1e-9, "{n} {}: relative difference {err:e}", r.name);
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared >= 50, "only {compared} responses compared");
+}
+
+/// The "too many combinations" message was returned as equation text, which is not code.
+#[test]
+fn too_many_combinations_message_is_a_comment_in_code_syntaxes() {
+    let mut e = engine_with_example("field-pricing-page-test-data.sdoe");
+    let rids: Vec<String> = e.project.responses.iter().map(|r| r.id.to_string()).collect();
+    let mut seen = 0;
+    for rid in rids {
+        let plain = call(&mut e, "analysis.equation", json!({"response": rid, "units": "actual", "syntax": "plain"}))["text"].as_str().unwrap().to_string();
+        if !plain.contains("Too many") {
+            continue;
+        }
+        seen += 1;
+        for (syn, start) in [("python", "# "), ("c", "// "), ("latex", "% "), ("excel", "=NA()")] {
+            let t = call(&mut e, "analysis.equation", json!({"response": rid, "units": "actual", "syntax": syn}))["text"].as_str().unwrap().to_string();
+            assert!(t.starts_with(start), "{syn}: {t}");
+            assert!(t.contains("Too many"), "{syn}: {t}");
+        }
+    }
+    assert!(seen > 0, "no response of the example triggers the message");
+}
+

@@ -153,6 +153,60 @@ fn render_sum(items: &[(f64, Vec<String>)], sig: usize, syntax: Syntax) -> Strin
     if s.is_empty() { "0".into() } else { s }
 }
 
+/// Relative agreement between a printed and an exact equation over the factor box.
+const PRINT_TOL: f64 = 1e-11;
+
+/// Number of significant digits, at least `min_sig`, with which the
+/// coefficients of an actual-unit polynomial reproduce the exact polynomial to
+/// `PRINT_TOL` (relative to the mean magnitude over the factor box). The check
+/// samples the centre, the corners (up to 2^10) and fixed pseudo-random points.
+/// Large factor centres relative to the half-range need many digits because
+/// the terms of the expanded polynomial cancel.
+fn digits_for(p: &Project, mons: &[(Vec<(usize, u32)>, f64)], min_sig: usize) -> usize {
+    let mut used: Vec<usize> = mons.iter().flat_map(|(m, _)| m.iter().map(|x| x.0)).collect();
+    used.sort_unstable();
+    used.dedup();
+    let ranges: Vec<(f64, f64)> = used.iter().map(|&f| p.factors[f].range()).collect();
+    let mut points: Vec<Vec<f64>> = vec![ranges.iter().map(|r| (r.0 + r.1) / 2.0).collect()];
+    for bits in 0..(1usize << used.len().min(10)) {
+        points.push(ranges.iter().enumerate().map(|(i, r)| if i < 10 && bits >> i & 1 == 1 { r.1 } else { r.0 }).collect());
+    }
+    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+    for _ in 0..32 {
+        points.push(
+            ranges
+                .iter()
+                .map(|r| {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    r.0 + (r.1 - r.0) * ((state >> 11) as f64 / (1u64 << 53) as f64)
+                })
+                .collect(),
+        );
+    }
+    let eval = |coef: &dyn Fn(f64) -> f64, x: &[f64]| -> f64 {
+        mons.iter()
+            .map(|(m, c)| {
+                let mut v = coef(*c);
+                for &(f, pw) in m {
+                    let i = used.iter().position(|&u| u == f).unwrap();
+                    v *= x[i].powi(pw as i32);
+                }
+                v
+            })
+            .sum()
+    };
+    let exact: Vec<f64> = points.iter().map(|x| eval(&|c| c, x)).collect();
+    let scale = exact.iter().map(|v| v.abs()).sum::<f64>() / exact.len() as f64;
+    for sig in min_sig..=17 {
+        let rounded = |c: f64| format::num(c, sig).parse::<f64>().unwrap_or(c);
+        let ok = points.iter().zip(&exact).all(|(x, e)| (eval(&rounded, x) - e).abs() <= PRINT_TOL * e.abs().max(scale));
+        if ok {
+            return sig;
+        }
+    }
+    17
+}
+
 fn lhs(name: &str, tr: Transform, syntax: Syntax) -> String {
     let n = name.to_string();
     match (tr, syntax) {
@@ -311,11 +365,16 @@ pub fn equations(p: &Project, fit: &Fit, response_name: &str, actual: bool, synt
         }
     }
     if combos.len() << branch.len().min(16) > 64 {
-        return vec![Equation {
-            condition: String::new(),
-            text: "Too many categorical level combinations for actual-unit equations; use coded units.".into(),
-            explicit: None,
-        }];
+        let msg = "Too many categorical level combinations for actual-unit equations; use coded units.";
+        // Code syntaxes get the message in a form that does not break the code.
+        let text = match syntax {
+            Syntax::Plain => msg.to_string(),
+            Syntax::Python => format!("# {msg}"),
+            Syntax::C => format!("// {msg}"),
+            Syntax::Latex => format!("% {msg}"),
+            Syntax::Excel => format!("=NA()+N(\"{msg}\")"),
+        };
+        return vec![Equation { condition: String::new(), text, explicit: None }];
     }
     let mc = p.mixture_coding();
     let mut out = Vec::new();
@@ -411,9 +470,10 @@ pub fn equations(p: &Project, fit: &Fit, response_name: &str, actual: bool, synt
         let mut mons: Vec<(Vec<(usize, u32)>, f64)> = total.into_iter().collect();
         mons.sort_by_key(|(m, _)| (m.iter().map(|x| x.1).sum::<u32>(), m.clone()));
         let scale = mons.iter().map(|(_, c)| c.abs()).fold(0.0, f64::max);
+        let mons: Vec<(Vec<(usize, u32)>, f64)> = mons.into_iter().filter(|(m, c)| m.is_empty() || c.abs() > 1e-13 * scale).collect();
+        let sig = digits_for(p, &mons, sig);
         let items: Vec<(f64, Vec<String>)> = mons
             .into_iter()
-            .filter(|(m, c)| m.is_empty() || c.abs() > 1e-13 * scale)
             .map(|(m, c)| {
                 (c, m.iter().map(|&(f, pw)| power(&var_name(p, f, syntax, false), pw, syntax)).collect())
             })
