@@ -516,3 +516,53 @@ fn evaluate_leaves_a_blank_for_a_rank_deficient_design() {
     assert!(evaluate(&p, &full, &terms, 2.0, 0.05).unwrap().a_value.is_finite());
 }
 
+#[test]
+fn condition_accepts_a_unicode_minus() {
+    use sdoe::condition::parse;
+    let p = condition_project();
+    let c = parse(&p, 2, "A < \u{2212}5").unwrap();
+    assert_eq!(c.values, vec![Value::Num(-5.0)]);
+}
+
+#[test]
+fn condition_rejects_chained_comparisons_clearly() {
+    use sdoe::condition::parse;
+    let p = condition_project();
+    let err = parse(&p, 2, "A<5<6").unwrap_err();
+    assert!(err.contains("one comparison"), "{err}");
+}
+
+/// A bound that leaves the condition true at one point only, or at all points but one, is rejected.
+#[test]
+fn condition_extent_rule_is_symmetric() {
+    use sdoe::condition::parse;
+    let p = condition_project();
+    for ok in ["A < 5", "A <= 5", "A > 5", "A >= 5", "A < 9.99", "A > -9.99"] {
+        parse(&p, 2, ok).unwrap_or_else(|e| panic!("{ok}: {e}"));
+    }
+    for single in ["A <= -10", "A >= 10"] {
+        let err = parse(&p, 2, single).unwrap_err();
+        assert!(err.contains("single value"), "{single}: {err}");
+    }
+    for always in ["A <= 10", "A >= -10", "A < 10", "A > -10", "A <= 11", "A >= -11"] {
+        let err = parse(&p, 2, always).unwrap_err();
+        assert!(err.contains("always true"), "{always}: {err}");
+    }
+    for never in ["A > 10", "A > 11", "A < -10", "A < -11", "A >= 11", "A <= -11"] {
+        let err = parse(&p, 2, never).unwrap_err();
+        assert!(err.contains("never true"), "{never}: {err}");
+    }
+}
+
+/// A quoted or bracketed factor name may contain operator characters.
+#[test]
+fn condition_names_with_operator_characters_can_be_quoted() {
+    use sdoe::condition::parse;
+    let p = condition_project();
+    for text in ["\"P<Q\" < 3", "[P<Q] < 3", "`P<Q` < 3", "  [P<Q]<3"] {
+        let c = parse(&p, 2, text).unwrap_or_else(|e| panic!("{text}: {e}"));
+        assert_eq!(c.factor, p.factors[0].id);
+        assert_eq!(c.values, vec![Value::Num(3.0)]);
+    }
+    assert!(parse(&p, 2, "P<Q < 3").is_err());
+}

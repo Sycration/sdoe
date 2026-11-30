@@ -93,8 +93,32 @@ pub fn describe(p: &Project, fi: usize) -> String {
     p.factors[fi].condition.as_ref().map(|c| format(p, c)).unwrap_or_default()
 }
 
-/// Splits `left op right` at the first comparison operator.
+/// Splits `left op right` at the first comparison operator. A factor name
+/// in double quotes, backquotes or square brackets at the start of the text
+/// may contain operator characters; the quotes are removed from the left part.
 fn split_op(text: &str) -> Option<(&str, CondOp, &str)> {
+    let t = text.trim_start();
+    let skipped = text.len() - t.len();
+    let close = match t.chars().next() {
+        Some('"') => Some('"'),
+        Some('`') => Some('`'),
+        Some('[') => Some(']'),
+        _ => None,
+    };
+    if let Some(close) = close {
+        if let Some(end) = t[1..].find(close) {
+            let name_end = skipped + 1 + end;
+            let rest = &text[name_end + 1..];
+            let (between, op, right) = split_op_plain(rest)?;
+            if between.trim().is_empty() {
+                return Some((&text[skipped + 1..name_end], op, right));
+            }
+        }
+    }
+    split_op_plain(text)
+}
+
+fn split_op_plain(text: &str) -> Option<(&str, CondOp, &str)> {
     const OPS: [(&str, CondOp); 11] = [
         ("<=", CondOp::Le),
         (">=", CondOp::Ge),
@@ -125,7 +149,13 @@ fn lookup(p: &Project, name: &str) -> Option<usize> {
 /// Parses condition text for factor `fi`, e.g. `T < 0`, `Temp >= -5` or
 /// `Method = Freeze, Flash`, and checks it against the project.
 pub fn parse(p: &Project, fi: usize, text: &str) -> Result<Condition, String> {
+    // A Unicode minus sign stands for '-'.
+    let text = text.replace('\u{2212}', "-");
+    let text = text.as_str();
     let (left, op, right) = split_op(text).ok_or("write a condition such as T < 0 or M = A, B")?;
+    if op.is_comparison() && right.contains(|c: char| "<>=!≤≥≠".contains(c)) {
+        return Err("write one comparison, such as T < 5, not a chain such as 0 < T < 5 (use two factors or one bound)".into());
+    }
     let left = left.trim();
     let pi = lookup(p, left).ok_or_else(|| format!("unknown factor '{left}'"))?;
     let parent = &p.factors[pi];
@@ -250,21 +280,23 @@ fn check_extent(p: &Project, c: &Condition) -> Result<(), String> {
             (hit == levels.len(), hit == 0)
         }
         _ => {
+            // The condition must hold on part of the range and fail on part
+            // of it, both with a non-empty interior. `A <= lo` and `A >= hi`
+            // hold at a single point, and `A <= hi` and `A >= lo` fail at
+            // most at a single point; all four are rejected.
             let (lo, hi) = parent.range();
             let t = c.values[0].as_num().unwrap_or(0.0);
-            let inside = t > lo && t < hi;
-            let edge_ok = match c.op {
-                CondOp::Le => t >= lo && t < hi,
-                CondOp::Ge => t > lo && t <= hi,
-                _ => inside,
-            };
-            if !edge_ok {
-                return Err(format!(
-                    "the value must lie inside the range of {} ({} to {})",
-                    parent.symbol,
-                    format::num(lo, 10),
-                    format::num(hi, 10)
-                ));
+            let below = matches!(c.op, CondOp::Lt | CondOp::Le);
+            let (never, point, always) = if below { (t < lo || (t == lo && c.op == CondOp::Lt), t == lo && c.op == CondOp::Le, t >= hi) } else { (t > hi || (t == hi && c.op == CondOp::Gt), t == hi && c.op == CondOp::Ge, t <= lo) };
+            let range = format!("{} to {}", format::num(lo, 10), format::num(hi, 10));
+            if never {
+                return Err(format!("the condition is never true: the value must lie inside the range of {} ({range})", parent.symbol));
+            }
+            if always {
+                return Err(format!("the condition is always true: the value must lie inside the range of {} ({range})", parent.symbol));
+            }
+            if point {
+                return Err(format!("the condition holds only at a single value of {} ({range})", parent.symbol));
             }
             (false, false)
         }
