@@ -375,7 +375,13 @@ impl Parser<'_> {
                     }
                     frontier = next;
                 }
-                return Ok(out);
+                let mut uniq: Vec<Term> = Vec::new();
+                for t in out {
+                    if !uniq.contains(&t) {
+                        uniq.push(t);
+                    }
+                }
+                return Ok(uniq);
             }
             return Ok(set
                 .into_iter()
@@ -391,7 +397,11 @@ impl Parser<'_> {
                 let f = self.lookup(&name)?;
                 Ok((vec![Term::single(f, 1)], false))
             }
-            Some(Tok::Int(1)) => Ok((vec![], false)),
+            // `1` is the intercept term, so it is the identity of a product
+            // (A*1 is A); `0` stands for no term, as in R's `+ 0`.
+            Some(Tok::Int(1)) => Ok((vec![Term(vec![])], false)),
+            Some(Tok::Int(0)) => Ok((vec![], false)),
+            Some(Tok::Int(n)) => Err(format!("{n} is not a term; only 1 (the intercept) and 0 (none) are allowed")),
             Some(Tok::LParen) => {
                 if self.depth >= MAX_DEPTH {
                     return Err(format!("parentheses are nested more than {MAX_DEPTH} deep"));

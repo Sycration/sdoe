@@ -348,3 +348,20 @@ fn too_many_combinations_message_is_a_comment_in_code_syntaxes() {
     assert!(seen > 0, "no response of the example triggers the message");
 }
 
+/// `A*1` dropped A because 1 was the empty set of terms; `1` is the identity of a product, as in R.
+#[test]
+fn one_is_the_identity_in_a_formula_product() {
+    use sdoe::model::terms::{format_formula, parse_formula};
+    let p = two_factor_project();
+    let f = |s: &str| format_formula(&p, &parse_formula(&p, s).unwrap());
+    assert_eq!(f("A*1"), f("A"));
+    assert_eq!(f("A + B*1"), f("A + B"));
+    assert_eq!(f("1*A*B"), f("A*B"));
+    assert_eq!(f("A*(1+B)"), f("A + A*B"));
+    assert_eq!(f("(1+A)^2"), f("A"));
+    // 0 is accepted as "no term" (R's "+ 0"), other numbers get a message.
+    assert_eq!(f("A + 0"), f("A"));
+    let err = parse_formula(&p, "A + 2").unwrap_err();
+    assert!(err.contains("not a term"), "{err}");
+}
+
