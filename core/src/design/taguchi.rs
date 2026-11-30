@@ -149,7 +149,7 @@ fn assign(arr: &OArray, need: &[usize]) -> Option<(Vec<usize>, bool)> {
 fn needed_levels(p: &Project, f: usize, cont_levels: usize) -> usize {
     match &p.factors[f].kind {
         FactorKind::Continuous { .. } => cont_levels,
-        FactorKind::Discrete { levels } => levels.len(),
+        FactorKind::Discrete { .. } => level_grid(p, f, cont_levels).len(),
         FactorKind::Categorical { levels } => levels.len(),
         FactorKind::Mixture { .. } => 0,
     }
@@ -185,7 +185,11 @@ fn choose(choice: &str, need: &[usize]) -> Result<(OArray, Vec<usize>, bool), St
 }
 
 pub fn crossed(p: &Project, o: &Opts) -> Result<Generated, String> {
-    let cont_levels: usize = o.str("levels", "2").parse().unwrap_or(2);
+    let cont_levels: usize = match o.str("levels", "2").trim() {
+        "2" => 2,
+        "3" => 3,
+        other => return Err(format!("option 'levels' must be 2 or 3, not '{other}'")),
+    };
     let control: Vec<usize> = p
         .factors
         .iter()
