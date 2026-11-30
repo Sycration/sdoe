@@ -1,7 +1,7 @@
 //! Mixture designs: simplex lattice and simplex centroid in pseudo-components,
 //! optionally crossed with a factorial in process factors.
 
-use super::{GenRun, Generated, Opts, designed, designed_non_mixture, level_grid, two_level_full};
+use super::{GenRun, Generated, Opts, check_runs, designed, designed_non_mixture, level_grid, two_level_count, two_level_full};
 use crate::model::terms::{Preset, preset_terms};
 use crate::project::{Coded, FactorKind, Project};
 
@@ -69,12 +69,21 @@ fn finish(p: &Project, mix: &[usize], blends: Vec<(Vec<f64>, &'static str)>, rep
     }
     // Crossing with process factors.
     let proc = designed_non_mixture(p);
+    let proc_count = if proc.iter().all(|&f| !p.factors[f].is_categorical()) {
+        two_level_count(proc.len())
+    } else {
+        proc.iter().try_fold(1usize, |acc, &f| acc.checked_mul(level_grid(p, f, 2).len()))
+    };
+    check_runs(
+        proc_count.and_then(|c| c.checked_mul(kept.len().max(1))).and_then(|c| c.checked_mul(reps.max(1))),
+        "this mixture design crossed with the process factors",
+    )?;
     let proc_runs: Vec<Vec<(usize, Coded)>> = if proc.is_empty() {
         vec![vec![]]
     } else {
         let all_two = proc.iter().all(|&f| !p.factors[f].is_categorical());
         if all_two {
-            two_level_full(proc.len())
+            two_level_full(proc.len())?
                 .into_iter()
                 .map(|row| proc.iter().zip(row).map(|(&f, s)| (f, Coded::Num(s as f64))).collect())
                 .collect()

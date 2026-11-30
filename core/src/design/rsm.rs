@@ -32,6 +32,11 @@ fn split(p: &Project) -> (Vec<usize>, Vec<usize>) {
     (num, cat)
 }
 
+/// Number of level combinations of categorical factors, or None on overflow.
+fn cat_combo_count(p: &Project, cats: &[usize]) -> Option<usize> {
+    cats.iter().try_fold(1usize, |acc, &c| acc.checked_mul(p.factors[c].level_count()))
+}
+
 /// All level combinations of categorical factors (empty combination if none).
 fn cat_combos(p: &Project, cats: &[usize]) -> Vec<Vec<(usize, usize)>> {
     let mut combos: Vec<Vec<(usize, usize)>> = vec![vec![]];
@@ -75,9 +80,11 @@ pub fn ccd(p: &Project, o: &Opts) -> Result<Generated, String> {
         return Err("central composite designs need at least 2 numeric factors".into());
     }
     let core = res_v_core(k, o.str("fraction", "auto") == "full");
-    let fm = core.matrix();
+    let fm = core.matrix().map_err(|e| format!("the factorial part of this central composite design: {e}"))?;
     let nfact = fm.len() as f64;
     let n0 = o.int("center_points", ccd_default_center(k)).max(0) as usize;
+    let per_combo = fm.len() + 2 * k + n0;
+    super::check_runs(cat_combo_count(p, &cats).and_then(|c| c.checked_mul(per_combo)), "this central composite design")?;
     let blocks = o.str("blocks", "1") == "2";
     let alpha_kind = o.str("alpha", "rotatable");
     // Center points of the factorial and the axial block.
@@ -256,8 +263,10 @@ pub fn box_behnken(p: &Project, o: &Opts) -> Result<Generated, String> {
         }
     };
     let nf = p.factors.len();
-    let combos = cat_combos(p, &cats);
     let n0 = o.int("center_points", bbd_default_center(num.len())).max(0) as usize;
+    let per_combo = groups.iter().map(|g| 1usize << g.len()).sum::<usize>() + n0;
+    super::check_runs(cat_combo_count(p, &cats).and_then(|c| c.checked_mul(per_combo)), "this Box-Behnken design")?;
+    let combos = cat_combos(p, &cats);
     let mut runs = Vec::new();
     for combo in &combos {
         for g in &groups {

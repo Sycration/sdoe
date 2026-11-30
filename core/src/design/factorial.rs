@@ -1,6 +1,6 @@
 //! Full factorial and regular two-level fractional factorial designs.
 
-use super::{GenRun, Generated, Opts, center_runs, designed_non_mixture, level_grid, replicate, two_level, two_level_full};
+use super::{GenRun, Generated, Opts, center_runs, check_runs, designed_non_mixture, level_grid, replicate, two_level, two_level_count, two_level_full};
 use crate::model::terms::{Preset, preset_terms};
 use crate::project::{Coded, Project};
 use crate::rng::Rng;
@@ -157,9 +157,10 @@ impl Fraction {
         Fraction { k, base: k, gens: vec![], words: vec![], complete: true, resolution: usize::MAX, wlp: vec![0; k + 1] }
     }
 
-    /// Design matrix in +/-1 units, base factors in standard order.
-    pub fn matrix(&self) -> Vec<Vec<i8>> {
-        two_level_full(self.base)
+    /// Design matrix in +/-1 units, base factors in standard order. Returns
+    /// an error when the fraction has more than [`super::MAX_RUNS`] runs.
+    pub fn matrix(&self) -> Result<Vec<Vec<i8>>, String> {
+        Ok(two_level_full(self.base)?
             .into_iter()
             .map(|mut row| {
                 for &(m, neg) in &self.gens {
@@ -173,11 +174,12 @@ impl Fraction {
                 }
                 row
             })
-            .collect()
+            .collect())
     }
 
+    /// Number of runs (2^base), saturating at usize::MAX.
     pub fn runs(&self) -> usize {
-        1 << self.base
+        two_level_count(self.base).unwrap_or(usize::MAX)
     }
 
     fn rank_key(&self) -> Vec<usize> {
@@ -234,7 +236,11 @@ pub fn best_fraction(k: usize, p: usize) -> Option<Fraction> {
             *best = Some(f);
         }
     };
-    if binom(cands.len(), p) <= 250_000.0 {
+    // Exhaustive search over generator sets when it is cheap: each candidate
+    // enumerates 2^p words, and above FULL_WORDS_MAX_GENS generators the
+    // short-word search per candidate is far slower, so those sizes always
+    // take the heuristic search below.
+    if p <= FULL_WORDS_MAX_GENS && binom(cands.len(), p) * (1u64 << p) as f64 <= 1e9 && binom(cands.len(), p) <= 250_000.0 {
         let mut idx: Vec<usize> = (0..p).collect();
         loop {
             let gens = idx.iter().map(|&i| (cands[i], false)).collect();
@@ -691,12 +697,13 @@ pub fn fractional(p: &Project, o: &Opts) -> Result<Generated, String> {
         } else {
             let runs: usize = runs_choice.parse().map_err(|_| "invalid run count".to_string())?;
             let n = runs.trailing_zeros() as usize;
-            if 1usize << n != runs || n > k {
+            if runs == 0 || two_level_count(n) != Some(runs) || n > k {
                 return Err("the run count must be a power of two not above the full factorial".into());
             }
             if (1usize << n) <= k {
                 return Err(format!("{runs} runs cannot estimate {k} main effects"));
             }
+            check_runs(Some(runs), "this fraction")?;
             best_fraction(k, k - n).ok_or("no fraction of that size exists")?
         };
         (frac, (0..k).collect())
@@ -713,7 +720,7 @@ pub fn fractional(p: &Project, o: &Opts) -> Result<Generated, String> {
         }
         Ok(())
     };
-    let m = frac.matrix();
+    let m = frac.matrix()?;
     add_matrix(&m, 1, &mut runs)?;
     let foldover = o.bool("foldover", false);
     if foldover {
@@ -798,7 +805,7 @@ mod tests {
     #[test]
     fn fraction_is_balanced_and_orthogonal() {
         let f = best_fraction(7, 3).unwrap();
-        let m = f.matrix();
+        let m = f.matrix().unwrap();
         for i in 0..7 {
             assert_eq!(m.iter().map(|r| r[i] as i32).sum::<i32>(), 0);
             for j in i + 1..7 {

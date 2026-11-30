@@ -5,8 +5,8 @@
 
 use super::{GenRun, Generated, Opts, designed, env_factors, level_grid};
 use crate::linalg::{Mat, chol_logdet, cholesky, dot, inverse_spd};
-use crate::model::terms::{ModelLayout, Preset, Term, parse_formula, preset_terms};
-use crate::project::{Coded, FactorKind, Project, RunStatus, Value};
+use crate::model::terms::{ColPart, ModelLayout, Preset, Term, parse_formula, preset_terms};
+use crate::project::{Coded, FactorKind, Project, Role, RunStatus, Value};
 use crate::rng::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,9 +240,100 @@ impl<'a> Region<'a> {
         pt
     }
 
-    /// Moment matrix W = E[f(x) f(x)'] over the region (Monte Carlo).
-    pub fn moment_matrix(&self, layout: &ModelLayout, env: &[usize], samples: usize) -> Mat {
-        let mut rng = Rng::new(0xA11CE);
+    /// Exact moment matrix W = E[f(x) f(x)'] for regions where every factor
+    /// is drawn independently, as in [`Self::sample_point`]: continuous
+    /// factors uniform on [-1, 1], discrete and categorical factors uniform
+    /// over their levels. Returns None with mixture components or
+    /// conditional factors, where the factors are not independent.
+    pub fn exact_moment_matrix(&self, layout: &ModelLayout, env: &[usize]) -> Option<Mat> {
+        if !self.mixture.is_empty() || self.p.factors.iter().any(|f| f.condition.is_some()) {
+            return None;
+        }
+        enum Dist {
+            Uniform,
+            Grid(Vec<f64>),
+            Levels(usize),
+        }
+        let nf = self.p.factors.len();
+        let mut dist: Vec<Option<Dist>> = (0..nf).map(|_| None).collect();
+        for f in 0..nf {
+            let fac = &self.p.factors[f];
+            let sampled = !self.grid[f].is_empty() || env.contains(&f);
+            if !sampled {
+                continue;
+            }
+            dist[f] = Some(if fac.is_categorical() {
+                Dist::Levels(fac.level_count().max(1))
+            } else if let FactorKind::Continuous { .. } = fac.kind {
+                Dist::Uniform
+            } else {
+                let g = if self.grid[f].is_empty() { level_grid(self.p, f, 0) } else { self.grid[f].clone() };
+                Dist::Grid(g.iter().map(|c| c.num()).collect())
+            });
+        }
+        // Per column: for each factor, the total power (numeric) or the
+        // effect-coding parts (categorical).
+        let p = layout.ncols();
+        let parts: Vec<&[ColPart]> = (0..p).map(|c| layout.columns[c].parts.as_slice()).collect();
+        let factor_of = |part: &ColPart| match *part {
+            ColPart::Num { factor, .. } | ColPart::Cat { factor, .. } => factor,
+        };
+        let mut w = Mat::zeros(p, p);
+        for i in 0..p {
+            for j in i..p {
+                let mut factors: Vec<usize> = parts[i].iter().chain(parts[j]).map(factor_of).collect();
+                factors.sort_unstable();
+                factors.dedup();
+                let mut v = 1.0;
+                for &f in &factors {
+                    let both = parts[i].iter().chain(parts[j]).filter(|q| factor_of(q) == f);
+                    let m = match dist[f].as_ref()? {
+                        Dist::Uniform | Dist::Grid(_) => {
+                            let s: u32 = both
+                                .map(|q| match *q {
+                                    ColPart::Num { power, .. } => Some(power),
+                                    ColPart::Cat { .. } => None,
+                                })
+                                .sum::<Option<u32>>()?;
+                            match dist[f].as_ref()? {
+                                Dist::Uniform => if s % 2 == 0 { 1.0 / (s + 1) as f64 } else { 0.0 },
+                                Dist::Grid(g) => g.iter().map(|x| x.powi(s as i32)).sum::<f64>() / g.len() as f64,
+                                Dist::Levels(_) => unreachable!(),
+                            }
+                        }
+                        Dist::Levels(k) => {
+                            let cats: Vec<(usize, usize)> = both
+                                .map(|q| match *q {
+                                    ColPart::Cat { level, k, .. } => Some((level, k)),
+                                    ColPart::Num { .. } => None,
+                                })
+                                .collect::<Option<Vec<_>>>()?;
+                            (0..*k)
+                                .map(|l| {
+                                    cats.iter()
+                                        .map(|&(level, kk)| if l == level { 1.0 } else if l == kk - 1 { -1.0 } else { 0.0 })
+                                        .product::<f64>()
+                                })
+                                .sum::<f64>()
+                                / *k as f64
+                        }
+                    };
+                    v *= m;
+                    if v == 0.0 {
+                        break;
+                    }
+                }
+                w[(i, j)] = v;
+                w[(j, i)] = v;
+            }
+        }
+        Some(w)
+    }
+
+    /// Monte Carlo moment matrix W = E[f(x) f(x)'] over the region, from
+    /// `samples` points drawn with the given seed.
+    pub fn moment_matrix(&self, layout: &ModelLayout, env: &[usize], samples: usize, seed: u64) -> Mat {
+        let mut rng = Rng::new(seed);
         let p = layout.ncols();
         let mut w = Mat::zeros(p, p);
         let mut n = 0;
@@ -531,6 +622,13 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     let known_env: Vec<usize> = env_vals.iter().map(|x| x.0).collect();
     let dropped_env: Vec<usize> = env.iter().cloned().filter(|e| !known_env.contains(e)).collect();
     terms.retain(|t| !t.factors().any(|f| dropped_env.contains(&f)));
+    // Block factors are not design coordinates here (the runs carry no block
+    // value), so their terms leave the design model.
+    let block_names: Vec<String> = (0..nf)
+        .filter(|&f| p.factors[f].role == Role::Block && terms.iter().any(|t| t.factors().any(|g| g == f)))
+        .map(|f| p.factors[f].name.clone())
+        .collect();
+    terms.retain(|t| !t.factors().any(|f| p.factors[f].role == Role::Block));
     let layout = ModelLayout::new(p, &terms);
     let pcols = layout.ncols();
 
@@ -581,7 +679,9 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     let region = Region::new(p, &fs, 11);
     // I: average prediction variance trace(W M^-1) with the moment matrix W;
     // A: trace(M^-1), the same form with W = identity.
-    let w = (crit == Criterion::I).then(|| region.moment_matrix(&layout, &known_env, 4000));
+    // Exact where the factors are independent; Monte Carlo otherwise.
+    let exact_w = (crit == Criterion::I).then(|| region.exact_moment_matrix(&layout, &known_env)).flatten();
+    let w = (crit == Criterion::I).then(|| exact_w.clone().unwrap_or_else(|| region.moment_matrix(&layout, &known_env, 4000, 0xA11CE)));
     let w_exchange = match crit {
         Criterion::A => Some(Mat::identity(pcols)),
         _ => w.clone(),
@@ -620,7 +720,11 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
             notes.push(format!("{skipped} existing runs lack values for model factors and were not counted."));
         }
     }
-    if let Some(v) = design_values(&all_rows, pcols, w.as_ref()) {
+    // With a Monte Carlo `w`, the exchange minimises the average prediction
+    // variance on that sample, so its value there is optimistic. The
+    // reported value then uses an independent, larger sample.
+    let w_report = w.as_ref().map(|w| if exact_w.is_some() { w.clone() } else { region.moment_matrix(&layout, &known_env, 20_000, 0x5EED_1234) });
+    if let Some(v) = design_values(&all_rows, pcols, w_report.as_ref()) {
         notes.push(format!("D-efficiency {}%, A = {}{}.", crate::format::num(v.d_eff, 4), crate::format::num(v.a_value, 4), if v.i_value.is_finite() {
             format!(", average prediction variance {}", crate::format::num(v.i_value, 4))
         } else {
@@ -637,6 +741,12 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
         notes.push(format!(
             "No values were given for {}; their terms are left out of the design model and enter the analysis once measured.",
             names.join(", ")
+        ));
+    }
+    if !block_names.is_empty() {
+        notes.push(format!(
+            "Block factors ({}) are left out of the design model; assign blocks to the runs afterwards and add the block terms to the analysis model.",
+            block_names.join(", ")
         ));
     }
     Ok(Generated { runs, notes, blocks: 1, model: terms, keeps_existing: augment, ..Default::default() })

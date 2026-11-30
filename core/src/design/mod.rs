@@ -213,9 +213,31 @@ pub fn snap_discrete(p: &Project, runs: &mut [GenRun]) -> bool {
     changed
 }
 
-/// Full two-level factorial in standard (Yates) order: first column alternates fastest.
-pub fn two_level_full(k: usize) -> Vec<Vec<i8>> {
-    (0..1usize << k).map(|i| (0..k).map(|j| if (i >> j) & 1 == 1 { 1 } else { -1 }).collect()).collect()
+/// Largest number of runs a generated design may have. Larger requests
+/// return an error before any run is built.
+pub const MAX_RUNS: usize = 100_000;
+
+/// Returns an error naming `what` when `runs` (None for an overflow) exceeds
+/// [`MAX_RUNS`].
+pub fn check_runs(runs: Option<usize>, what: &str) -> Result<usize, String> {
+    match runs {
+        Some(n) if n <= MAX_RUNS => Ok(n),
+        Some(n) => Err(format!("{what} would have {n} runs, more than {MAX_RUNS}")),
+        None => Err(format!("{what} would have more than {MAX_RUNS} runs")),
+    }
+}
+
+/// Number of runs of a full two-level factorial in `k` factors, or None when
+/// 2^k does not fit in a usize.
+pub fn two_level_count(k: usize) -> Option<usize> {
+    1usize.checked_shl(k as u32).filter(|_| k < usize::BITS as usize)
+}
+
+/// Full two-level factorial in standard (Yates) order: first column
+/// alternates fastest. Returns an error above [`MAX_RUNS`] runs.
+pub fn two_level_full(k: usize) -> Result<Vec<Vec<i8>>, String> {
+    let n = check_runs(two_level_count(k), &format!("a full two-level factorial in {k} factors"))?;
+    Ok((0..n).map(|i| (0..k).map(|j| if (i >> j) & 1 == 1 { 1 } else { -1 }).collect()).collect())
 }
 
 /// Center points for continuous factors, cycling categorical factors through
