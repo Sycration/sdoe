@@ -46,7 +46,9 @@ fn beta_cf(a: f64, b: f64, x: f64) -> f64 {
     }
     d = 1.0 / d;
     let mut h = d;
-    for m in 1..10_000 {
+    // Near the mode the fraction needs on the order of √max(a, b) terms.
+    let iterations = 10_000 + (100.0 * a.max(b).max(0.0).sqrt()).min(1e8) as usize;
+    for m in 1..iterations {
         let m = m as f64;
         let m2 = 2.0 * m;
         let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
@@ -79,30 +81,103 @@ fn beta_cf(a: f64, b: f64, x: f64) -> f64 {
     h
 }
 
-/// Regularised incomplete beta function I_x(a, b).
-pub fn inc_beta(a: f64, b: f64, x: f64) -> f64 {
-    if x.is_nan() || a.is_nan() || b.is_nan() {
-        return f64::NAN;
+/// Stirling-series remainder δ(x) = ln Γ(x) - [(x - 1/2) ln x - x + ln(2π)/2]
+/// for x >= 8, accurate to about 1e-17.
+fn stirling_delta(x: f64) -> f64 {
+    let r = 1.0 / x;
+    let r2 = r * r;
+    r * (1.0 / 12.0 - r2 * (1.0 / 360.0 - r2 * (1.0 / 1260.0 - r2 * (1.0 / 1680.0 - r2 / 1188.0))))
+}
+
+/// ln Γ(a) - ln Γ(a + b) for a >= 8 and b > 0, without forming the two large
+/// logarithms separately.
+fn ln_gamma_ratio(a: f64, b: f64) -> f64 {
+    let ab = a + b;
+    -(a - 0.5) * (b / a).ln_1p() - b * ab.ln() + b + stirling_delta(a) - stirling_delta(ab)
+}
+
+/// ln B(a, b) = ln Γ(a) + ln Γ(b) - ln Γ(a + b).
+pub fn ln_beta(a: f64, b: f64) -> f64 {
+    let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+    if lo >= 8.0 {
+        let ab = a + b;
+        0.5 * (2.0 * PI).ln() + (a - 0.5) * (a / ab).ln() + (b - 0.5) * (b / ab).ln() - 0.5 * ab.ln()
+            + stirling_delta(a)
+            + stirling_delta(b)
+            - stirling_delta(ab)
+    } else if hi >= 8.0 {
+        ln_gamma(lo) + ln_gamma_ratio(hi, lo)
+    } else {
+        ln_gamma(a) + ln_gamma(b) - ln_gamma(a + b)
+    }
+}
+
+/// ln of x^a y^b / B(a, b), the prefactor of the incomplete beta continued
+/// fraction, with y = 1 - x given separately. For large a and b the terms
+/// are combined around the mode a / (a + b), so the result keeps its
+/// absolute precision instead of losing it to the cancellation of large
+/// logarithms.
+fn beta_prefactor_ln(a: f64, b: f64, x: f64, y: f64) -> f64 {
+    if a.min(b) >= 8.0 {
+        let ab = a + b;
+        // x (a + b) / a - 1 = (x b - y a) / a, and likewise for y.
+        let d = x * b - y * a;
+        a * (d / a).ln_1p() + b * (-d / b).ln_1p() + 0.5 * (a * b / ab).ln() - 0.5 * (2.0 * PI).ln()
+            - (stirling_delta(a) + stirling_delta(b) - stirling_delta(ab))
+    } else {
+        let lx = if x > 0.5 { (-y).ln_1p() } else { x.ln() };
+        let ly = if y > 0.5 { (-x).ln_1p() } else { y.ln() };
+        a * lx + b * ly - ln_beta(a, b)
+    }
+}
+
+/// Both tails of the regularised incomplete beta function: returns
+/// (I_x(a, b), 1 - I_x(a, b)) with y = 1 - x passed in exactly. The smaller
+/// tail comes directly from the continued fraction, so it keeps its relative
+/// precision; the larger one is 1 minus the smaller one.
+pub fn beta_tails(a: f64, b: f64, x: f64, y: f64) -> (f64, f64) {
+    if x.is_nan() || y.is_nan() || a.is_nan() || b.is_nan() || !(a > 0.0) || !(b > 0.0) {
+        return (f64::NAN, f64::NAN);
     }
     if x <= 0.0 {
-        return 0.0;
+        return (0.0, 1.0);
     }
-    if x >= 1.0 {
-        return 1.0;
+    if y <= 0.0 {
+        return (1.0, 0.0);
     }
-    let ln_bt = ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (1.0 - x).ln();
-    let bt = ln_bt.exp();
+    let bt = beta_prefactor_ln(a, b, x, y).exp();
     if x < (a + 1.0) / (a + b + 2.0) {
-        bt * beta_cf(a, b, x) / a
+        let lower = (bt * beta_cf(a, b, x) / a).clamp(0.0, 1.0);
+        (lower, 1.0 - lower)
     } else {
-        1.0 - bt * beta_cf(b, a, 1.0 - x) / b
+        let upper = (bt * beta_cf(b, a, y) / b).clamp(0.0, 1.0);
+        (1.0 - upper, upper)
     }
+}
+
+/// Regularised incomplete beta function I_x(a, b). Returns NaN for a <= 0
+/// or b <= 0.
+pub fn inc_beta(a: f64, b: f64, x: f64) -> f64 {
+    beta_tails(a, b, x, 1.0 - x).0
 }
 
 /// Iteration limit of the incomplete gamma series and continued fraction:
 /// both need on the order of √a terms for large shape `a`.
 fn gamma_iterations(a: f64) -> usize {
     10_000 + (100.0 * a.max(0.0).sqrt()).min(1e8) as usize
+}
+
+/// e^-x x^a / Γ(a), the prefactor of the incomplete gamma series and
+/// continued fraction. For large a the exponent is formed as
+/// a (ln(1 + t) - t) with t = (x - a) / a, which avoids the cancellation of
+/// -x + a ln x - ln Γ(a) when all three terms are large.
+fn gamma_prefactor(a: f64, x: f64) -> f64 {
+    if a >= 8.0 {
+        let t = (x - a) / a;
+        (a * (t.ln_1p() - t) + 0.5 * a.ln() - 0.5 * (2.0 * PI).ln() - stirling_delta(a)).exp()
+    } else {
+        (-x + a * x.ln() - ln_gamma(a)).exp()
+    }
 }
 
 /// Series for P(a, x), used for x < a + 1.
@@ -118,7 +193,7 @@ fn gamma_series(a: f64, x: f64) -> f64 {
             break;
         }
     }
-    sum * (-x + a * x.ln() - ln_gamma(a)).exp()
+    sum * gamma_prefactor(a, x)
 }
 
 /// Continued fraction for Q(a, x) (modified Lentz), used for x >= a + 1.
@@ -146,7 +221,15 @@ fn gamma_cf(a: f64, x: f64) -> f64 {
             break;
         }
     }
-    (-x + a * x.ln() - ln_gamma(a)).exp() * h
+    gamma_prefactor(a, x) * h
+}
+
+/// Chooses the series for P over the continued fraction for Q. The fraction
+/// converges unreliably within a few standard deviations (√a) above the
+/// mean for large a, so the series covers that band; Q = 1 - P there is
+/// at least about 1e-7 and keeps about 9 significant digits.
+fn use_gamma_series(a: f64, x: f64) -> bool {
+    x < a + 1.0 || (a > 50.0 && x < a + 5.0 * a.sqrt())
 }
 
 /// Regularised lower incomplete gamma function P(a, x).
@@ -160,7 +243,7 @@ pub fn inc_gamma_p(a: f64, x: f64) -> f64 {
     if x.is_infinite() {
         return 1.0;
     }
-    if x < a + 1.0 { gamma_series(a, x) } else { 1.0 - gamma_cf(a, x) }
+    if use_gamma_series(a, x) { gamma_series(a, x) } else { 1.0 - gamma_cf(a, x) }
 }
 
 /// Regularised upper incomplete gamma function Q(a, x) = 1 - P(a, x),
@@ -175,7 +258,7 @@ pub fn inc_gamma_q(a: f64, x: f64) -> f64 {
     if x.is_infinite() {
         return 0.0;
     }
-    if x < a + 1.0 { 1.0 - gamma_series(a, x) } else { gamma_cf(a, x) }
+    if use_gamma_series(a, x) { 1.0 - gamma_series(a, x) } else { gamma_cf(a, x) }
 }
 
 pub fn erf(x: f64) -> f64 {
@@ -260,20 +343,44 @@ pub fn normal_quantile(p: f64) -> f64 {
     };
     let e = normal_cdf(x) - p;
     let u = e * (2.0 * PI).sqrt() * (x * x / 2.0).exp();
-    let x = x - u / (1.0 + x * u / 2.0);
-    if x.is_finite() { x } else { f64::NEG_INFINITY }
+    let refined = x - u / (1.0 + x * u / 2.0);
+    // For subnormal p the Halley step overflows; the unrefined value has a
+    // relative error below 1.2e-9.
+    if refined.is_finite() { refined } else { x }
 }
 
 /// Probability that a Student t variable with `df` degrees of freedom
-/// exceeds |t| (one tail).
+/// exceeds |t| (one tail). The beta arguments df / (df + t²) and
+/// t² / (df + t²) are both formed directly, without squaring t when |t| is
+/// large, so neither one loses precision by subtraction from 1 or overflows.
 fn t_tail(t: f64, df: f64) -> f64 {
     if df.is_infinite() {
         return normal_cdf(-t.abs());
     }
-    if t.is_infinite() {
+    let at = t.abs();
+    if at.is_infinite() {
         return 0.0;
     }
-    0.5 * inc_beta(df / 2.0, 0.5, df / (df + t * t))
+    if df > 1e8 {
+        // First-order expansion in 1/df (error O(df^-2)); the beta continued
+        // fraction converges slowly for such large parameters.
+        return normal_cdf(-at) + normal_pdf(at) * (at * at * at + at) / (4.0 * df);
+    }
+    let (x, y) = if at >= 1.0 {
+        let r = df / at / at;
+        if r < 1e-280 {
+            // x = r / (1 + r) is near or below the smallest f64. The lower
+            // tail is then x^a / (a B(a, b)) to first order, formed in logs.
+            let a = df / 2.0;
+            let ln_x = df.ln() - 2.0 * at.ln();
+            return 0.5 * (a * ln_x - a.ln() - ln_beta(a, 0.5)).exp();
+        }
+        (r / (1.0 + r), 1.0 / (1.0 + r))
+    } else {
+        let s = at * at;
+        (df / (df + s), s / (df + s))
+    };
+    0.5 * beta_tails(df / 2.0, 0.5, x, y).0
 }
 
 /// Student t cumulative distribution.
@@ -294,33 +401,58 @@ pub fn t_two_sided_p(t: f64, df: f64) -> f64 {
     (2.0 * t_tail(t, df)).min(1.0)
 }
 
-/// Upper tail probability of the F distribution.
-pub fn f_sf(f: f64, d1: f64, d2: f64) -> f64 {
-    if d1.is_nan() || d2.is_nan() || d1 <= 0.0 || d2 <= 0.0 || f.is_nan() {
-        return f64::NAN;
-    }
+/// Both tails (CDF, survival) of the F distribution at f > 0 with finite
+/// d1 and d2. The beta arguments d1 f / (d1 f + d2) and d2 / (d1 f + d2) are
+/// formed from whichever ratio is at most 1, so neither overflows or loses
+/// precision by subtraction from 1.
+fn f_tails(f: f64, d1: f64, d2: f64) -> (f64, f64) {
+    let r = d1 / d2 * f;
+    let (x, y) = if r.is_finite() && r <= 1.0 {
+        (r / (1.0 + r), 1.0 / (1.0 + r))
+    } else {
+        let s = d2 / d1 / f;
+        (1.0 / (1.0 + s), s / (1.0 + s))
+    };
+    beta_tails(d1 / 2.0, d2 / 2.0, x, y)
+}
+
+/// Both tails (CDF, survival) of the F distribution, including infinite
+/// degrees of freedom: d2 = ∞ gives χ²(d1) / d1, d1 = ∞ gives d2 / χ²(d2),
+/// and both infinite give a point mass at 1.
+fn f_both(f: f64, d1: f64, d2: f64) -> (f64, f64) {
     if f <= 0.0 {
-        return 1.0;
+        return (0.0, 1.0);
     }
     if f.is_infinite() {
-        return 0.0;
+        return (1.0, 0.0);
     }
-    inc_beta(d2 / 2.0, d1 / 2.0, d2 / (d2 + d1 * f))
+    match (d1.is_infinite(), d2.is_infinite()) {
+        (false, false) => f_tails(f, d1, d2),
+        (false, true) => (inc_gamma_p(d1 / 2.0, d1 * f / 2.0), inc_gamma_q(d1 / 2.0, d1 * f / 2.0)),
+        (true, false) => (inc_gamma_q(d2 / 2.0, d2 / f / 2.0), inc_gamma_p(d2 / 2.0, d2 / f / 2.0)),
+        (true, true) => if f < 1.0 { (0.0, 1.0) } else { (1.0, 0.0) },
+    }
+}
+
+fn f_args_invalid(f: f64, d1: f64, d2: f64) -> bool {
+    d1.is_nan() || d2.is_nan() || !(d1 > 0.0) || !(d2 > 0.0) || f.is_nan()
+}
+
+/// Upper tail probability of the F distribution.
+pub fn f_sf(f: f64, d1: f64, d2: f64) -> f64 {
+    if f_args_invalid(f, d1, d2) {
+        return f64::NAN;
+    }
+    f_both(f, d1, d2).1
 }
 
 /// Lower tail probability (CDF) of the F distribution, computed directly so
 /// that small values keep their relative precision.
 pub fn f_cdf(f: f64, d1: f64, d2: f64) -> f64 {
-    if d1.is_nan() || d2.is_nan() || d1 <= 0.0 || d2 <= 0.0 || f.is_nan() {
+    if f_args_invalid(f, d1, d2) {
         return f64::NAN;
     }
-    if f <= 0.0 {
-        return 0.0;
-    }
-    if f.is_infinite() {
-        return 1.0;
-    }
-    inc_beta(d1 / 2.0, d2 / 2.0, d1 * f / (d1 * f + d2))
+    f_both(f, d1, d2).0
 }
 
 /// Solves `g(x) = target` for x > 0, where `g` is non-decreasing, by
@@ -404,28 +536,44 @@ pub fn f_quantile(p: f64, d1: f64, d2: f64) -> f64 {
     }
 }
 
-/// Upper tail of the noncentral F distribution with noncentrality `lambda`.
+/// Upper tail of the noncentral F distribution with noncentrality `lambda`,
+/// as the Poisson mixture Σ_j w_j (1 - I_x(d1/2 + j, d2/2)). The upper tails
+/// are summed directly, so small results keep their relative precision.
 pub fn noncentral_f_sf(f: f64, d1: f64, d2: f64, lambda: f64) -> f64 {
+    if f_args_invalid(f, d1, d2) || lambda.is_nan() || lambda.is_infinite() {
+        return f64::NAN;
+    }
     if lambda <= 0.0 {
         return f_sf(f, d1, d2);
     }
     if f <= 0.0 {
         return 1.0;
     }
-    let x = d1 * f / (d1 * f + d2);
+    if f.is_infinite() {
+        return 0.0;
+    }
+    if d1.is_infinite() || d2.is_infinite() {
+        return f64::NAN;
+    }
+    let r = d1 / d2 * f;
+    let (x, y) = if r.is_finite() && r <= 1.0 {
+        (r / (1.0 + r), 1.0 / (1.0 + r))
+    } else {
+        let s = d2 / d1 / f;
+        (1.0 / (1.0 + s), s / (1.0 + s))
+    };
     let half = lambda / 2.0;
     let jmax = (half + 12.0 * half.sqrt() + 60.0) as usize;
-    let mut cdf = 0.0;
+    let mut sf = 0.0;
     for j in 0..=jmax {
         let jf = j as f64;
-        let lw = -half + jf * half.ln() - ln_gamma(jf + 1.0);
-        let w = lw.exp();
-        if w < 1e-18 && jf > half {
+        let w = (-half + jf * half.ln() - ln_gamma(jf + 1.0)).exp();
+        if w < 1e-300 && jf > half {
             break;
         }
-        cdf += w * inc_beta(d1 / 2.0 + jf, d2 / 2.0, x);
+        sf += w * beta_tails(d1 / 2.0 + jf, d2 / 2.0, x, y).1;
     }
-    (1.0 - cdf).clamp(0.0, 1.0)
+    sf.clamp(0.0, 1.0)
 }
 
 pub fn mean(v: &[f64]) -> f64 {
@@ -455,7 +603,11 @@ pub fn median(v: &[f64]) -> f64 {
     if n % 2 == 1 { s[n / 2] } else { 0.5 * (s[n / 2 - 1] + s[n / 2]) }
 }
 
+/// Pearson correlation. Slices of different lengths give NaN.
 pub fn correlation(a: &[f64], b: &[f64]) -> f64 {
+    if a.len() != b.len() {
+        return f64::NAN;
+    }
     let ma = mean(a);
     let mb = mean(b);
     let mut sab = 0.0;

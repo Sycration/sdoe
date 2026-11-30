@@ -191,6 +191,9 @@ pub fn dot(a: &[f64], b: &[f64]) -> f64 {
 /// on the scaling of the rows and columns.
 pub fn cholesky(a: &Mat) -> Option<Mat> {
     let n = a.rows;
+    if a.cols != n {
+        return None;
+    }
     let mut l = Mat::zeros(n, n);
     for j in 0..n {
         let ajj = a[(j, j)];
@@ -238,11 +241,50 @@ pub fn lower_inverse(l: &Mat) -> Mat {
     inv
 }
 
-/// Inverse of a symmetric positive definite matrix via Cholesky.
+/// Largest reciprocal condition number, in the 1-norm, that the inverses
+/// accept. Below it the computed inverse has fewer than about three correct
+/// digits (relative error near cond × 2.2e-16), so the matrix counts as
+/// numerically singular.
+pub const MIN_RCOND: f64 = 1e-13;
+
+/// Matrix 1-norm: the largest absolute column sum.
+pub fn norm1(a: &Mat) -> f64 {
+    (0..a.cols).map(|j| (0..a.rows).map(|i| a[(i, j)].abs()).sum::<f64>()).fold(0.0, f64::max)
+}
+
+/// Inverse of a symmetric positive definite matrix via Cholesky. The matrix
+/// is first scaled to a unit diagonal, which makes the condition test
+/// independent of the scaling of the rows and columns. Returns `None` for a
+/// matrix that is not numerically positive definite or whose scaled
+/// condition number exceeds 1 / [`MIN_RCOND`].
 pub fn inverse_spd(a: &Mat) -> Option<Mat> {
-    let l = cholesky(a)?;
+    let n = a.rows;
+    if a.cols != n || a.data.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    if (0..n).any(|i| !(a[(i, i)] > 0.0)) {
+        return None;
+    }
+    let s: Vec<f64> = (0..n).map(|i| 1.0 / a[(i, i)].sqrt()).collect();
+    let mut m = Mat::zeros(n, n);
+    for i in 0..n {
+        for j in 0..n {
+            m[(i, j)] = a[(i, j)] * s[i] * s[j];
+        }
+    }
+    let l = cholesky(&m)?;
     let li = lower_inverse(&l);
-    Some(li.transpose().matmul(&li))
+    let mut inv = li.transpose().matmul(&li);
+    if !(norm1(&m) * norm1(&inv) * MIN_RCOND <= 1.0) {
+        return None;
+    }
+    // (S A S)^-1 = S^-1 A^-1 S^-1, so A^-1 = S (S A S)^-1 S.
+    for i in 0..n {
+        for j in 0..n {
+            inv[(i, j)] *= s[i] * s[j];
+        }
+    }
+    Some(inv)
 }
 
 /// Power of two nearest to `1 / m` (1 for a zero `m`). Scaling by it is exact.
@@ -253,11 +295,12 @@ fn pow2_reciprocal(m: f64) -> f64 {
 /// General inverse by Gauss-Jordan elimination with partial pivoting. Rows
 /// and then columns are first scaled by powers of two to a largest entry
 /// near 1, so the singularity test does not depend on the scaling of the
-/// matrix. Returns `None` for a numerically singular or non-finite matrix.
+/// matrix. Returns `None` for a non-square, non-finite or numerically
+/// singular matrix; the last means a scaled condition number above
+/// 1 / [`MIN_RCOND`].
 pub fn inverse(a: &Mat) -> Option<Mat> {
     let n = a.rows;
-    assert_eq!(n, a.cols);
-    if a.data.iter().any(|v| !v.is_finite()) {
+    if a.cols != n || a.data.iter().any(|v| !v.is_finite()) {
         return None;
     }
     let row_s: Vec<f64> = (0..n).map(|i| pow2_reciprocal((0..n).fold(0.0f64, |m, j| m.max(a[(i, j)].abs())))).collect();
@@ -269,6 +312,7 @@ pub fn inverse(a: &Mat) -> Option<Mat> {
             m[(i, j)] = a[(i, j)] * row_s[i] * col_s[j];
         }
     }
+    let scaled_norm = norm1(&m);
     let mut inv = Mat::identity(n);
     for c in 0..n {
         let mut piv = c;
@@ -303,6 +347,9 @@ pub fn inverse(a: &Mat) -> Option<Mat> {
             }
         }
     }
+    if !(scaled_norm * norm1(&inv) * MIN_RCOND <= 1.0) {
+        return None;
+    }
     // (Dr A Dc)^-1 = Dc^-1 A^-1 Dr^-1, so A^-1 = Dc (Dr A Dc)^-1 Dr.
     for i in 0..n {
         for j in 0..n {
@@ -312,14 +359,79 @@ pub fn inverse(a: &Mat) -> Option<Mat> {
     Some(inv)
 }
 
-/// Solves `a x = b` for square `a`.
+/// Solves `a x = b` for square `a` by LU factorisation with partial
+/// pivoting (rows equilibrated by powers of two), followed by one step of
+/// iterative refinement. Returns `None` where [`inverse`] does (singular or
+/// ill-conditioned `a`), and for a `b` of the wrong length.
 pub fn solve(a: &Mat, b: &[f64]) -> Option<Vec<f64>> {
-    inverse(a).map(|inv| inv.mul_vec(b))
+    let n = a.rows;
+    if b.len() != n || b.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    // The condition test of `inverse` decides singularity.
+    inverse(a)?;
+    let row_s: Vec<f64> = (0..n).map(|i| pow2_reciprocal((0..n).fold(0.0f64, |m, j| m.max(a[(i, j)].abs())))).collect();
+    let mut lu = Mat::zeros(n, n);
+    for i in 0..n {
+        for j in 0..n {
+            lu[(i, j)] = a[(i, j)] * row_s[i];
+        }
+    }
+    let mut perm: Vec<usize> = (0..n).collect();
+    for c in 0..n {
+        let piv = (c..n).max_by(|&i, &j| lu[(i, c)].abs().total_cmp(&lu[(j, c)].abs())).unwrap();
+        if lu[(piv, c)] == 0.0 {
+            return None;
+        }
+        if piv != c {
+            for j in 0..n {
+                lu.data.swap(piv * n + j, c * n + j);
+            }
+            perm.swap(piv, c);
+        }
+        let d = lu[(c, c)];
+        for r in c + 1..n {
+            let f = lu[(r, c)] / d;
+            lu[(r, c)] = f;
+            if f != 0.0 {
+                for j in c + 1..n {
+                    lu[(r, j)] -= f * lu[(c, j)];
+                }
+            }
+        }
+    }
+    let lu_solve = |rhs: &[f64]| -> Vec<f64> {
+        let mut y: Vec<f64> = perm.iter().map(|&i| rhs[i] * row_s[i]).collect();
+        for i in 0..n {
+            for j in 0..i {
+                y[i] -= lu[(i, j)] * y[j];
+            }
+        }
+        for i in (0..n).rev() {
+            for j in i + 1..n {
+                y[i] -= lu[(i, j)] * y[j];
+            }
+            y[i] /= lu[(i, i)];
+        }
+        y
+    };
+    let mut x = lu_solve(b);
+    let ax = a.mul_vec(&x);
+    let r: Vec<f64> = b.iter().zip(&ax).map(|(bi, ai)| bi - ai).collect();
+    for (xi, d) in x.iter_mut().zip(lu_solve(&r)) {
+        *xi += d;
+    }
+    Some(x)
 }
 
-/// Determinant via LU with partial pivoting.
+/// Determinant via LU with partial pivoting. A non-square matrix gives NaN.
+/// The product can overflow or underflow for large matrices; use
+/// [`chol_logdet`] for the log-determinant of a positive definite matrix.
 pub fn determinant(a: &Mat) -> f64 {
     let n = a.rows;
+    if a.cols != n {
+        return f64::NAN;
+    }
     let mut m = a.clone();
     let mut det = 1.0;
     for c in 0..n {
@@ -358,6 +470,11 @@ pub fn determinant(a: &Mat) -> f64 {
 /// span of the earlier kept columns is marked as aliased and dropped. This
 /// mirrors the usual DOE convention of reporting later terms as aliased with
 /// earlier ones.
+///
+/// The alias test is relative to each column's uncentred norm, so the
+/// columns must be on a comparable, roughly centred scale (as coded factor
+/// columns are). A column such as 1e9 + small variation is numerically
+/// parallel to the intercept and counts as aliased.
 #[derive(Clone, Debug)]
 pub struct LsqDecomp {
     /// n x r matrix with orthonormal columns.
@@ -366,8 +483,12 @@ pub struct LsqDecomp {
     pub r: Mat,
     /// Original indices of the kept columns.
     pub kept: Vec<usize>,
-    /// Original indices of the aliased columns.
+    /// Original indices of the aliased columns. Non-finite columns are also
+    /// listed here, and in `nonfinite`.
     pub dropped: Vec<usize>,
+    /// Original indices of columns with a NaN or infinite entry. These are
+    /// left out of the decomposition; they are not aliased in the usual sense.
+    pub nonfinite: Vec<usize>,
 }
 
 impl LsqDecomp {
@@ -377,11 +498,21 @@ impl LsqDecomp {
         let mut rcols: Vec<Vec<f64>> = Vec::new();
         let mut kept = Vec::new();
         let mut dropped = Vec::new();
+        let mut nonfinite = Vec::new();
         // Columns below 1e-12 of the largest column norm count as zero
         // (rounding noise); the alias test for the others is relative to the
         // column's own norm.
-        let max_norm = (0..x.cols).map(|j| x.col(j).iter().map(|v| v * v).sum::<f64>().sqrt()).fold(0.0, f64::max);
+        let finite: Vec<bool> = (0..x.cols).map(|j| x.col(j).iter().all(|v| v.is_finite())).collect();
+        let max_norm = (0..x.cols)
+            .filter(|&j| finite[j])
+            .map(|j| x.col(j).iter().map(|v| v * v).sum::<f64>().sqrt())
+            .fold(0.0, f64::max);
         for j in 0..x.cols {
+            if !finite[j] {
+                nonfinite.push(j);
+                dropped.push(j);
+                continue;
+            }
             let mut v = x.col(j);
             let orig = dot(&v, &v).sqrt();
             let mut coeffs = vec![0.0; qcols.len()];
@@ -420,7 +551,7 @@ impl LsqDecomp {
                 r[(i, k)] = v;
             }
         }
-        LsqDecomp { q, r, kept, dropped }
+        LsqDecomp { q, r, kept, dropped, nonfinite }
     }
 
     pub fn rank(&self) -> usize {
@@ -474,9 +605,14 @@ pub fn back_substitute(r: &Mat, b: &[f64]) -> Vec<f64> {
 }
 
 /// Eigen decomposition of a symmetric matrix by cyclic Jacobi rotations.
-/// Returns eigenvalues in descending order and eigenvectors as columns.
+/// Returns eigenvalues in descending order and eigenvectors as columns. The
+/// result for a non-symmetric matrix has no meaning. A non-square matrix, or
+/// one with a NaN or infinite entry, gives NaN eigenvalues.
 pub fn sym_eigen(a: &Mat) -> (Vec<f64>, Mat) {
     let n = a.rows;
+    if a.cols != n || a.data.iter().any(|v| !v.is_finite()) {
+        return (vec![f64::NAN; n], Mat::identity(n));
+    }
     let mut m = a.clone();
     let mut v = Mat::identity(n);
     // Rotations stop once the off-diagonal part is negligible relative to
