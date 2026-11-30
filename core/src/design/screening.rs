@@ -1,7 +1,7 @@
 //! Screening designs: Plackett-Burman (Hadamard matrices) and definitive
 //! screening designs (conference matrices).
 
-use super::{GenRun, Generated, Opts, center_runs, designed_non_mixture, snap_discrete, two_level};
+use super::{GenRun, Generated, Opts, center_runs, designed_non_mixture, level_grid, snap_discrete, two_level};
 use crate::model::terms::{Preset, preset_terms};
 use crate::project::{Coded, FactorKind, Project};
 
@@ -185,6 +185,28 @@ pub fn definitive_screening(p: &Project, o: &Opts) -> Result<Generated, String> 
     if k < 3 {
         return Err("definitive screening designs need at least 3 factors".into());
     }
+    for &f in &fs {
+        let fac = &p.factors[f];
+        match &fac.kind {
+            FactorKind::Categorical { .. } => {
+                return Err(format!(
+                    "{} is categorical; a definitive screening design cannot keep its main effect orthogonal to the others (use a Plackett-Burman, fractional factorial or optimal design)",
+                    fac.name
+                ));
+            }
+            FactorKind::Discrete { .. } => {
+                let has_center = level_grid(p, f, 3).iter().any(|c| c.num().abs() < 1e-9);
+                if level_grid(p, f, 3).len() < 3 || !has_center {
+                    return Err(format!(
+                        "{} is discrete and needs at least 3 levels, one of them at the center of its range, for a definitive screening design",
+                        fac.name
+                    ));
+                }
+            }
+            FactorKind::Mixture { .. } => return Err("mixture components are not supported".into()),
+            FactorKind::Continuous { .. } => {}
+        }
+    }
     let mut m = if k % 2 == 0 { k } else { k + 1 };
     let c = loop {
         if let Some(c) = conference(m) {
@@ -198,21 +220,11 @@ pub fn definitive_screening(p: &Project, o: &Opts) -> Result<Generated, String> 
     let nf = p.factors.len();
     let mut runs = Vec::new();
     for sign in [1i8, -1] {
-        for (ri, row) in c.iter().enumerate() {
+        for row in c.iter() {
             let mut r = GenRun::new(nf, "screening");
             for (j, &f) in fs.iter().enumerate() {
                 let v = row[j] * sign;
-                r.coded[f] = Some(match &p.factors[f].kind {
-                    FactorKind::Categorical { levels } => {
-                        if levels.len() != 2 {
-                            return Err(format!("{} needs exactly 2 levels for a definitive screening design", p.factors[f].name));
-                        }
-                        let hi = if v == 0 { (ri + if sign > 0 { 0 } else { 1 }) % 2 == 0 } else { v > 0 };
-                        Coded::Level(hi as usize)
-                    }
-                    FactorKind::Mixture { .. } => return Err("mixture components are not supported".into()),
-                    _ => Coded::Num(v as f64),
-                });
+                r.coded[f] = Some(Coded::Num(v as f64));
             }
             runs.push(r);
         }
@@ -225,9 +237,6 @@ pub fn definitive_screening(p: &Project, o: &Opts) -> Result<Generated, String> 
         "Main effects are orthogonal to each other and to all two-factor interactions and quadratic effects.".into(),
         "Use stepwise selection to identify active quadratic and interaction terms.".into(),
     ];
-    if fs.iter().any(|&f| p.factors[f].is_categorical()) {
-        notes.push("Categorical factors take alternating levels where continuous factors are at their center.".into());
-    }
     if snapped {
         notes.push("Discrete factors use their level nearest to the design value.".into());
     }

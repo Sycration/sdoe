@@ -54,7 +54,7 @@ The **Model** line of the preview is stored with the design. It is the default m
 
 Designs set **Controlled** and **Noise** factors. **Environmental** factors are not set by a design. The preview notes list them, and their values are recorded during the experiment and used as covariates in the analysis. The only exception is the optimal design, which can plan around known or forecast values of environmental factors.
 
-Every factor must have at least two levels. For a continuous or mixture factor, Low must be below High. Otherwise the program reports an error for every method.
+Every factor must have at least two levels. For a continuous or mixture factor, Low must be below High, and both must be finite numbers. For a mixture component, 0 <= Low < High <= the mixture total. Otherwise the program reports an error for every method.
 
 If a factor has a condition (it applies only when another factor has a certain value), see [setup-and-data.md](setup-and-data.md). The factor is left blank in the runs where it does not apply. A full factorial contains each valid combination once per replicate and optimal designs are built with the conditions taken into account. All other designs place their points without regard to the conditions, and a note in the preview states this.
 
@@ -76,7 +76,7 @@ A centre point has all numeric factors at the middle of their range. Centre poin
 - test for curvature in two-level designs,
 - add information on the quadratic terms in response surface designs.
 
-Categorical factors cannot have a centre. Where a design has centre points and categorical factors, the centre points cycle through the levels of the categorical factors (full factorial, fractional factorial, Plackett-Burman, definitive screening). A discrete factor with no level at the centre of its range is a problem: the program then adds no centre points.
+Categorical factors cannot have a centre. Where a design has centre points and categorical factors, the centre points cycle through the levels of the categorical factors (full factorial, fractional factorial, Plackett-Burman; definitive screening designs take no categorical factors). A discrete factor with no level at the centre of its range is a problem: the program then adds no centre points.
 
 ### Replicates
 
@@ -97,7 +97,7 @@ The optimal and Latin hypercube designs use random numbers. Their **Seed** optio
 | Full factorial | yes | yes, own levels | yes, any number of levels | no |
 | Fractional factorial | yes | yes, lowest and highest level | exactly 2 levels | no |
 | Plackett-Burman | yes | yes, lowest and highest level | exactly 2 levels | no |
-| Definitive screening | yes | yes, nearest level to each design value | exactly 2 levels | no |
+| Definitive screening | yes | yes, at least 3 levels with one at the centre of the range | not available | no |
 | Central composite | yes | yes, nearest level | yes, crossed with the design | no |
 | Box-Behnken | yes | yes, at least 3 levels | yes, crossed with the design | no |
 | Optimal (custom) | yes | yes | yes | yes |
@@ -124,7 +124,7 @@ Every combination of the levels of all factors.
 
 **Run count.** (product of the numbers of levels) + centre points, times replicates. The limit is 100000 runs.
 
-**Model supported.** Two-factor interactions; quadratic when any factor has 3 or more levels.
+**Model supported.** Two-factor interactions, plus a squared term for each numeric factor that has 3 or more levels in the design.
 
 **Example.** Four factors, two levels, 2 centre points: 16 + 2 = 18 runs.
 
@@ -172,7 +172,7 @@ A regular 2^(k-p) fraction of the full two-level factorial: 2^(k-p) runs for k f
 
 **User generators.** A generator has the form `target = word`. The target is a factor symbol. The word is a product of factor symbols and an optional sign.
 
-- Symbols are those on the Setup page (case does not matter). Write them next to each other (`ABC`) or separated by `*` (`A*B*C`). Use `*` when symbols have more than one character.
+- Symbols are those on the Setup page (case does not matter). Write them next to each other (`ABC`), separated by `*` (`A*B*C`), or both (`AB*C`). When any symbol has more than one character, `*` is required between factors, and juxtaposed input is rejected.
 - Separate generators with commas, semicolons or new lines.
 - A leading `-` reverses the sign of the generated column.
 - The word must contain at least two factors. Each target can appear once. A word that contains another target is rewritten with the generator of that target.
@@ -266,18 +266,17 @@ A three-level design (each factor at -1, 0 and +1) built from a conference matri
 - Main effects are not aliased with any two-factor interaction or quadratic effect.
 - Quadratic effects are estimable, but not independent of each other or of interactions.
 
-**Availability.** At least 3 factors, no mixture components. Categorical factors must have exactly 2 levels. The program takes the conference matrix of order m, the smallest even number not less than k for which one exists (for odd k, m = k + 1, and one column is not used).
+**Availability.** At least 3 factors, no mixture components. Categorical factors are not allowed, because a two-level factor cannot keep its main effect orthogonal to the others. A discrete factor needs at least 3 levels, one of them at the centre of its range. The program takes the conference matrix of order m, the smallest even number not less than k for which one exists (for odd k, m = k + 1, and one column is not used).
 
 | Option | Meaning | Default |
 |---|---|---|
 | **Extra center points** | Centre runs added to the one that is always present, 0 to 10. | 0 |
 
-**Run count.** 2m + 1 + extra centre points, where m is the order of the conference matrix: 9 runs for 4 factors, 11 for 3 factors (m = 4), 13 for 5 or 6 factors (m = 6). Orders for which no matrix exists are skipped, so some k have more columns than factors.
+**Run count.** 2m + 1 + extra centre points, where m is the order of the conference matrix: 9 runs for 3 or 4 factors (m = 4), 13 for 5 or 6 factors (m = 6), 17 for 7 or 8 factors (m = 8), 25 for 9 to 12 factors (m = 12). Orders for which no matrix exists are skipped, so some k have more columns than factors.
 
 **Special cases.**
 
-- Categorical factors take alternating levels in the runs where continuous factors are at their centre.
-- Discrete factors use the level nearest to each design value.
+- Discrete factors take their lowest level, their centre level and their highest level.
 
 **Model supported.** Main effects. Use stepwise selection on the Analysis page to find active quadratic and interaction terms.
 
@@ -305,7 +304,7 @@ A factorial core, axial (star) points and centre points. It supports a full quad
 
 **When to use.** Optimisation of 2 to 6 continuous factors after screening, when the experiment can go slightly outside the range of the factors, or with face-centred or inscribed variants when it cannot.
 
-**Availability.** At least 2 numeric factors (continuous or discrete), no mixture components. Categorical factors are allowed: the whole design is repeated for every combination of the categorical levels.
+**Availability.** At least 2 numeric factors (continuous or discrete), no mixture components. Categorical factors are allowed: the whole design is repeated for every combination of the categorical levels. A discrete factor whose snapped levels make an axial or center point coincide with a factorial point (for example a discrete factor with 2 levels) is rejected with an error recommending another design.
 
 **Structure.**
 
@@ -545,7 +544,7 @@ A mixture design: the blends are placed on a regular lattice in the space of com
 | **Add axial check blends** | Adds one blend per component, shifted towards that component. Used to check lack of fit. | off |
 | **Replicates** | Repeats the set of blends, 1 to 10. | 1 |
 
-**Run count.** For q components and degree m, C(m + q - 1, q - 1) lattice points, plus the centroid (when added and not already present) and q axial blends (when added), times replicates. When there are process factors, the blends are repeated for each combination of the process-factor levels: continuous factors at -1 and +1 when all process factors are numeric, otherwise every factor at the levels of its two-level grid (categorical factors at all their levels).
+**Run count.** For q components and degree m, C(m + q - 1, q - 1) lattice points, plus the centroid (when added and not already present) and q axial blends (when added), times replicates. When there are process factors, the blends are repeated for each combination of the process-factor levels: numeric factors (continuous and discrete) at -1 and +1, that is at their lowest and highest level, and categorical factors at all their levels.
 
 **Bounds.** Blends are laid out in pseudo-components when lower bounds exist. A blend that exceeds a component's upper bound is left out, and a note gives the count. When too few blends remain (fewer than the number of components) the program reports an error. Use the optimal design for constrained regions.
 
@@ -595,7 +594,7 @@ An inner orthogonal array for the controlled factors, crossed with an outer desi
 
 | Option | Meaning | Default |
 |---|---|---|
-| **Levels per continuous factor** | 2 or 3 levels for continuous factors. | 2 |
+| **Levels per continuous factor** | 2 or 3 levels for continuous factors. Other values are rejected. | 2 |
 | **Inner array** | `Smallest that fits` or a named array. | Smallest that fits |
 | **Outer design** | `Full factorial when small, else array`, `Full factorial` or `Orthogonal array`. | Full factorial when small, else array |
 

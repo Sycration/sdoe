@@ -375,11 +375,8 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         reason: r,
     });
 
-    let dsd_ok = k >= 3 && mix.is_empty() && dn.iter().all(|&i| match &p.factors[i].kind {
-        FactorKind::Categorical { levels } => levels.len() == 2,
-        _ => true,
-    });
-    let (a, r) = avail(dsd_ok, "Requires at least 3 continuous or two-level categorical factors.");
+    let dsd_ok = k >= 3 && mix.is_empty() && dn.iter().all(|&i| !matches!(p.factors[i].kind, FactorKind::Categorical { .. }));
+    let (a, r) = avail(dsd_ok, "Requires at least 3 continuous or discrete factors and no categorical factors.");
     out.push(MethodSpec {
         id: "dsd",
         name: "Definitive screening",
@@ -587,8 +584,17 @@ fn check_factors(p: &Project) -> Result<(), String> {
                     return Err(format!("{} is discrete with fewer than 2 distinct levels; it needs at least 2", f.name));
                 }
             }
+            FactorKind::Continuous { low, high } | FactorKind::Mixture { low, high } if !low.is_finite() || !high.is_finite() => {
+                return Err(format!("{} needs finite bounds, not {low} and {high}", f.name));
+            }
             FactorKind::Continuous { low, high } | FactorKind::Mixture { low, high } if low >= high => {
                 return Err(format!("{} has a low bound ({low}) that is not below its high bound ({high})", f.name));
+            }
+            FactorKind::Mixture { low, high } if *low < 0.0 || *high > p.mixture_total + 1e-12 => {
+                return Err(format!(
+                    "{} has bounds ({low} to {high}) outside the range 0 to the mixture total ({}) that a mixture component can take",
+                    f.name, p.mixture_total
+                ));
             }
             _ => {}
         }

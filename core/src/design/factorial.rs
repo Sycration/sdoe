@@ -1,7 +1,7 @@
 //! Full factorial and regular two-level fractional factorial designs.
 
 use super::{GenRun, Generated, Opts, center_runs, check_runs, designed_non_mixture, level_grid, replicate, two_level, two_level_count, two_level_full};
-use crate::model::terms::{Preset, preset_terms};
+use crate::model::terms::{Preset, Term, preset_terms};
 use crate::project::{Coded, Project};
 use crate::rng::Rng;
 
@@ -37,12 +37,17 @@ pub fn full_factorial(p: &Project, o: &Opts) -> Result<Generated, String> {
     let reps = o.int("replicates", 1).max(1) as usize;
     let blocks = o.bool("block_replicates", false) && reps > 1;
     let runs = replicate(runs, reps, blocks);
-    let max_levels = grids.iter().map(|g| g.len()).max().unwrap_or(2);
-    let preset = if max_levels >= 3 { Preset::Quadratic } else { Preset::Interactions };
+    let mut model = preset_terms(p, Preset::Interactions, false);
+    // Squared terms only for numeric factors that have 3 or more levels in the grid.
+    for (j, &f) in fs.iter().enumerate() {
+        if p.factors[f].is_numeric() && grids[j].len() >= 3 {
+            model.push(Term::single(f, 2));
+        }
+    }
     if reps > 1 {
         notes.push(format!("{reps} replicates provide a pure-error estimate."));
     }
-    Ok(Generated { runs, notes, blocks: if blocks { reps } else { 1 }, model: preset_terms(p, preset, false), ..Default::default() })
+    Ok(Generated { runs, notes, blocks: if blocks { reps } else { 1 }, model, ..Default::default() })
 }
 
 /// A regular two-level fraction 2^(k-p).
@@ -564,24 +569,23 @@ pub fn parse_generators(text: &str, syms: &[String]) -> Result<Vec<(usize, u64, 
             r = rest.to_string();
         }
         let mut mask = 0u64;
-        let parts: Vec<String> = if r.contains('*') {
-            r.split('*').map(String::from).collect()
-        } else {
-            // Greedy longest-symbol tokenisation of juxtaposed symbols.
-            let mut v = Vec::new();
-            let mut rest = r.as_str();
-            let mut by_len: Vec<&String> = syms.iter().collect();
-            by_len.sort_by_key(|s| std::cmp::Reverse(s.len()));
-            while !rest.is_empty() {
-                let m = by_len
-                    .iter()
-                    .find(|s| rest.len() >= s.len() && rest[..s.len()].eq_ignore_ascii_case(s))
-                    .ok_or_else(|| format!("cannot read '{rest}' in generator '{item}'"))?;
-                v.push(rest[..m.len()].to_string());
-                rest = &rest[m.len()..];
+        // Juxtaposed single-character symbols and '*' can be mixed; longer symbols need '*'.
+        let multi = syms.iter().any(|s| s.chars().count() > 1);
+        let mut parts: Vec<String> = Vec::new();
+        for piece in r.split('*') {
+            if piece.is_empty() {
+                return Err(format!("cannot read generator '{item}': a factor is missing next to '*'"));
             }
-            v
-        };
+            if find(piece).is_some() {
+                parts.push(piece.to_string());
+            } else if multi {
+                return Err(format!(
+                    "cannot read '{piece}' in generator '{item}': with factor symbols longer than one character, write the factors with '*', as in D=A*B*C"
+                ));
+            } else {
+                parts.extend(piece.chars().map(String::from));
+            }
+        }
         for part in parts {
             let i = find(&part).ok_or_else(|| format!("unknown factor '{part}'"))?;
             mask ^= 1u64 << i;
@@ -761,12 +765,13 @@ pub fn fractional(p: &Project, o: &Opts) -> Result<Generated, String> {
             })
             .collect();
         notes.push(format!("Generators: {}", gens.join(", ")));
-        let mut words: Vec<String> = frac
-            .words
+        // Words are ordered by the number of factors they contain.
+        let mut sorted_words = frac.words.clone();
+        sorted_words.sort_by_key(|&(w, _)| w.count_ones());
+        let words: Vec<String> = sorted_words
             .iter()
             .map(|&(w, neg)| format!("{}{}", if neg { "-" } else { "" }, word_name(w, &osyms)))
             .collect();
-        words.sort_by_key(|w| w.trim_start_matches('-').len());
         if frac.complete && words.len() <= 31 {
             notes.push(format!("Defining relation: I = {}", words.join(" = ")));
         } else if !frac.complete && !words.is_empty() && words.len() <= 31 {

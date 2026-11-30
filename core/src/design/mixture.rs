@@ -72,7 +72,7 @@ fn finish(p: &Project, mix: &[usize], blends: Vec<(Vec<f64>, &'static str)>, rep
     let proc_count = if proc.iter().all(|&f| !p.factors[f].is_categorical()) {
         two_level_count(proc.len())
     } else {
-        proc.iter().try_fold(1usize, |acc, &f| acc.checked_mul(level_grid(p, f, 2).len()))
+        proc.iter().try_fold(1usize, |acc, &f| acc.checked_mul(if p.factors[f].is_categorical() { level_grid(p, f, 2).len() } else { 2 }))
     };
     check_runs(
         proc_count.and_then(|c| c.checked_mul(kept.len().max(1))).and_then(|c| c.checked_mul(reps.max(1))),
@@ -90,7 +90,8 @@ fn finish(p: &Project, mix: &[usize], blends: Vec<(Vec<f64>, &'static str)>, rep
         } else {
             let mut combos: Vec<Vec<(usize, Coded)>> = vec![vec![]];
             for &f in &proc {
-                let g = level_grid(p, f, 2);
+                // Numeric factors are crossed at -1 and +1 as in the all-numeric case; categorical factors at every level.
+                let g = if p.factors[f].is_categorical() { level_grid(p, f, 2) } else { vec![Coded::Num(-1.0), Coded::Num(1.0)] };
                 combos = combos
                     .into_iter()
                     .flat_map(|c| {

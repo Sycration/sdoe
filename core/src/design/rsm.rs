@@ -186,6 +186,12 @@ pub fn ccd(p: &Project, o: &Opts) -> Result<Generated, String> {
         }
     }
     let snapped = snap_discrete(p, &mut runs);
+    if snapped {
+        let factorial: Vec<&GenRun> = runs.iter().filter(|r| r.point_type == "factorial").collect();
+        if runs.iter().any(|r| r.point_type != "factorial" && factorial.iter().any(|f| f.coded == r.coded)) {
+            return Err("with the discrete levels of this project, axial or center points of a central composite design coincide with factorial points; give the discrete factors at least 3 levels or use a different design (Box-Behnken, full factorial or optimal)".into());
+        }
+    }
     let mut notes = vec![format!(
         "Central composite design: {} factorial, {} axial and {} center points{}.",
         fm.len(),
