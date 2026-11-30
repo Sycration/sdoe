@@ -107,6 +107,12 @@ pub mod qobject {
         #[cxx_name = "startupFile"]
         fn startup_file(self: &Backend) -> QString;
 
+        /// The error of opening the file named on the command line, empty
+        /// when there was none.
+        #[qinvokable]
+        #[cxx_name = "startupError"]
+        fn startup_error(self: &Backend) -> QString;
+
         /// Development aid: directory for automatic page screenshots
         /// (environment variable SDOE_SCREENSHOT_DIR), empty when unset.
         #[qinvokable]
@@ -155,6 +161,11 @@ pub mod qobject {
         #[inherit]
         fn index(self: &SheetModel, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
 
+        /// Emitted when the engine cannot return the sheet; the model keeps
+        /// its previous contents.
+        #[qsignal]
+        fn failed(self: Pin<&mut SheetModel>, message: QString);
+
         /// Reloads the sheet from the engine.
         #[qinvokable]
         fn refresh(self: Pin<&mut SheetModel>);
@@ -197,6 +208,10 @@ pub mod qobject {
         fn tsv(self: &ResultModel) -> QString;
         #[qinvokable]
         fn tag(self: &ResultModel, row: i32) -> QString;
+        /// Whether a column holds numbers (also when the table has no rows).
+        #[qinvokable]
+        #[cxx_name = "columnNumeric"]
+        fn column_numeric(self: &ResultModel, column: i32) -> bool;
         #[qinvokable]
         #[cxx_name = "widthHint"]
         fn width_hint(self: &ResultModel, column: i32) -> i32;
@@ -239,12 +254,70 @@ fn changed_flag(out: &str) -> bool {
     serde_json::from_str::<Value>(out).ok().and_then(|v| v.get("changed").and_then(Value::as_bool)).unwrap_or(false)
 }
 
-/// Decodes file contents: UTF-8 (with or without BOM), otherwise Latin-1.
-fn decode_text(bytes: Vec<u8>) -> String {
-    match String::from_utf8(bytes) {
-        Ok(s) => s.trim_start_matches('\u{feff}').to_string(),
-        Err(e) => e.into_bytes().iter().map(|&b| b as char).collect(),
+/// Decodes UTF-16 bytes with the given byte order; an odd trailing byte is dropped.
+fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
+    let units = bytes.chunks_exact(2).map(|c| if big_endian { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) });
+    char::decode_utf16(units).map(|r| r.unwrap_or('\u{fffd}')).collect()
+}
+
+/// Whether text without a BOM looks like UTF-16 and with which byte order:
+/// ASCII text in UTF-16 has a NUL in every second byte.
+fn sniff_utf16(bytes: &[u8]) -> Option<bool> {
+    if bytes.len() < 2 || bytes.len() % 2 != 0 {
+        return None;
     }
+    let pairs = bytes.len() / 2;
+    let even = bytes.iter().step_by(2).filter(|&&b| b == 0).count();
+    let odd = bytes.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
+    // Most pairs have a NUL in the same position, and the other byte is not NUL.
+    if odd * 10 >= pairs * 7 && even == 0 {
+        Some(false)
+    } else if even * 10 >= pairs * 7 && odd == 0 {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Decodes file contents: UTF-16 (with a BOM, or recognised by its NUL
+/// bytes), UTF-8 (with or without BOM), otherwise Latin-1.
+pub(crate) fn decode_text(bytes: Vec<u8>) -> String {
+    let text = if bytes.starts_with(&[0xff, 0xfe]) {
+        decode_utf16(&bytes[2..], false)
+    } else if bytes.starts_with(&[0xfe, 0xff]) {
+        decode_utf16(&bytes[2..], true)
+    } else if let Some(be) = sniff_utf16(&bytes) {
+        decode_utf16(&bytes, be)
+    } else {
+        match String::from_utf8(bytes) {
+            Ok(s) => s,
+            Err(e) => return e.into_bytes().iter().map(|&b| b as char).collect(),
+        }
+    };
+    text.trim_start_matches('\u{feff}').to_string()
+}
+
+/// Writes `text` to `path` through a temporary file next to the real target
+/// (the target of a symbolic link, not the link), keeping its permissions.
+fn write_through(path: &str, text: &str) -> std::io::Result<()> {
+    let target = match std::fs::canonicalize(path) {
+        Ok(p) => p,
+        Err(_) => std::path::PathBuf::from(path),
+    };
+    let mut tmp_name = target.as_os_str().to_os_string();
+    tmp_name.push(".tmp-sdoe");
+    let tmp = std::path::PathBuf::from(tmp_name);
+    let res = (|| {
+        std::fs::write(&tmp, text)?;
+        if let Ok(meta) = std::fs::metadata(&target) {
+            std::fs::set_permissions(&tmp, meta.permissions())?;
+        }
+        std::fs::rename(&tmp, &target)
+    })();
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    res
 }
 
 /// Runs a command off the GUI thread. The WebAssembly build has no threads
@@ -338,14 +411,9 @@ impl qobject::Backend {
 
     fn write_file(&self, url: &QString, text: &QString) -> QString {
         let path = local_path(url);
-        let tmp = format!("{path}.tmp-sdoe");
-        let res = std::fs::write(&tmp, text.to_string()).and_then(|_| std::fs::rename(&tmp, &path));
-        match res {
+        match write_through(&path, &text.to_string()) {
             Ok(()) => QString::default(),
-            Err(e) => {
-                let _ = std::fs::remove_file(&tmp);
-                QString::from(&format!("{path}: {e}"))
-            }
+            Err(e) => QString::from(&format!("{path}: {e}")),
         }
     }
 
@@ -354,6 +422,10 @@ impl qobject::Backend {
             Ok(p) => QUrl::from_local_file(&QString::from(&p)).to_qstring(),
             Err(_) => QString::default(),
         }
+    }
+
+    fn startup_error(&self) -> QString {
+        QString::from(&std::env::var("SDOE_STARTUP_ERROR").unwrap_or_default())
     }
 
     fn screenshot_dir(&self) -> QString {
@@ -389,6 +461,15 @@ impl qobject::Backend {
 #[serde(default)]
 struct Reply {
     result: Sheet,
+}
+
+/// The sheet of a `sheet.get` reply, or the error text of a failed command.
+fn parse_sheet_reply(out: &str) -> Result<Sheet, String> {
+    let v: Value = serde_json::from_str(out).map_err(|e| format!("sheet.get: {e}"))?;
+    if v.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(v.get("error").and_then(Value::as_str).unwrap_or("sheet.get failed").to_string());
+    }
+    serde_json::from_value::<Reply>(v).map(|r| r.result).map_err(|e| format!("sheet.get: {e}"))
 }
 
 #[derive(serde::Deserialize, serde::Serialize, Default)]
@@ -432,9 +513,13 @@ const ROLE_EDITABLE: i32 = 258;
 impl qobject::SheetModel {
     fn refresh(mut self: Pin<&mut Self>) {
         let name = self.sheet.to_string();
-        let new = {
-            let out = engine().call("sheet.get", &serde_json::json!({ "sheet": name }).to_string());
-            serde_json::from_str::<Reply>(&out).map(|r| r.result).unwrap_or_default()
+        let out = engine().call("sheet.get", &serde_json::json!({ "sheet": name }).to_string());
+        let new = match parse_sheet_reply(&out) {
+            Ok(sheet) => sheet,
+            Err(e) => {
+                self.as_mut().failed(QString::from(&e));
+                return;
+            }
         };
         let same_shape = new.rows.len() == self.data.rows.len()
             && new.columns.len() == self.data.columns.len()
@@ -513,6 +598,11 @@ impl qobject::SheetModel {
     }
 }
 
+/// Whether the table marks a column as numeric; false outside the columns.
+fn is_numeric_column(table: &Table, column: i32) -> bool {
+    usize::try_from(column).ok().and_then(|c| table.numeric.get(c)).copied().unwrap_or(false)
+}
+
 #[derive(Default)]
 pub struct ResultModelRust {
     source: QString,
@@ -553,6 +643,10 @@ impl qobject::ResultModel {
         self.table.tags.get(row as usize).map(|t| QString::from(t)).unwrap_or_default()
     }
 
+    fn column_numeric(&self, column: i32) -> bool {
+        is_numeric_column(&self.table, column)
+    }
+
     /// Character count of the widest cell in a column (header included).
     fn width_hint(&self, column: i32) -> i32 {
         let c = column as usize;
@@ -591,5 +685,78 @@ impl qobject::ResultModel {
             return QVariant::default();
         }
         self.table.columns.get(section as usize).map(|c| QVariant::from(&QString::from(c))).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utf16(s: &str, be: bool, bom: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut push = |u: u16| out.extend_from_slice(&if be { u.to_be_bytes() } else { u.to_le_bytes() });
+        if bom {
+            push(0xfeff);
+        }
+        s.encode_utf16().for_each(push);
+        out
+    }
+
+    #[test]
+    fn decodes_utf16_with_and_without_bom() {
+        let text = "A\tB\n1,5\t\u{e9}\n";
+        for be in [false, true] {
+            for bom in [false, true] {
+                assert_eq!(decode_text(utf16(text, be, bom)), text, "be={be} bom={bom}");
+            }
+        }
+    }
+
+    #[test]
+    fn numeric_column_without_rows() {
+        let t = Table::new(&["a", "b"], &[false, true]);
+        assert!(t.rows.is_empty());
+        assert!(is_numeric_column(&t, 1));
+        assert!(!is_numeric_column(&t, 0));
+        assert!(!is_numeric_column(&t, 2));
+        assert!(!is_numeric_column(&t, -1));
+    }
+
+    #[test]
+    fn failed_sheet_get_is_an_error() {
+        let e = parse_sheet_reply(r#"{"ok":false,"error":"no such sheet"}"#).err();
+        assert_eq!(e.as_deref(), Some("no such sheet"));
+        assert!(parse_sheet_reply("not json").is_err());
+        let ok = parse_sheet_reply(r#"{"ok":true,"result":{"columns":[],"rows":[]}}"#).unwrap();
+        assert!(ok.rows.is_empty());
+    }
+
+    #[test]
+    fn decodes_utf8_and_latin1() {
+        assert_eq!(decode_text("\u{feff}a,b".as_bytes().to_vec()), "a,b");
+        assert_eq!(decode_text(vec![b'a', 0xe9]), "a\u{e9}");
+        assert_eq!(decode_text(b"plain".to_vec()), "plain");
+        assert_eq!(decode_text(Vec::new()), "");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_keeps_permissions_and_symlinks() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = std::env::temp_dir().join(format!("sdoe-write-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let real = dir.join("real.sdoe");
+        let link = dir.join("link.sdoe");
+        std::fs::write(&real, "old").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
+        symlink(&real, &link).unwrap();
+        write_through(link.to_str().unwrap(), "new").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        assert_eq!(std::fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
+        assert!(!dir.join("real.sdoe.tmp-sdoe").exists());
+        let _ = std::fs::remove_file(&real);
+        let _ = std::fs::remove_file(&link);
+        let _ = std::fs::remove_dir(&dir);
     }
 }

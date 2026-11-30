@@ -27,6 +27,14 @@ cargo build --release -p sdoe-core         # shared library only
 cargo test --release -p sdoe-core          # engine tests
 ```
 
+The JavaScript helpers of the interface (`app/qml/*.js`) and the Rust code of
+the application have tests:
+
+```sh
+cargo test --release -p sdoe-app
+for t in app/tests/*.test.js; do node "$t"; done
+```
+
 The shared library lands in `target/release/` as `libsdoe.so` (Linux),
 `libsdoe.dylib` (macOS) or `sdoe.dll` + `sdoe.dll.lib` (Windows).
 

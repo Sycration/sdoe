@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Sdoe
+import "Input.js" as In
 
 // Project title, factors and responses.
 Item {
@@ -48,7 +49,9 @@ Item {
                 visible: page.state.has_mixture === true
                 Layout.preferredWidth: 80
                 horizontalAlignment: Text.AlignRight
-                onEditingFinished: Api.call("project.set", { mixture_total: text })
+                onEditingFinished: {
+                    if (Api.call("project.set", { mixture_total: text }) === undefined) text = In.mixtureText(page.state)
+                }
             }
         }
 

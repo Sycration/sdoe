@@ -8,21 +8,24 @@ Item {
     id: page
     property var result: null
     property int seenRevision: -1
+    property int seenPreview: -1
 
     function evaluate() {
+        if (!snr.valid) return
         const p = { source: source.currentIndex === 0 ? "runs" : "preview", snr: snr.text }
         const presets = ["", "linear", "2fi", "quadratic", "cubic", ""]
         if (modelBox.currentIndex === 5) p.formula = formula.text
         else p.preset = presets[modelBox.currentIndex]
         p.env_interactions = envInt.checked
         page.seenRevision = Backend.revision
+        page.seenPreview = Api.previewSerial
         Api.fetchLatest("evaluate.run", "evaluate.run", p, r => {
             page.result = r.ok ? r.result : null
             errorLabel.text = r.ok ? "" : r.error
         })
     }
 
-    onVisibleChanged: if (visible && seenRevision !== Backend.revision) evaluate()
+    onVisibleChanged: if (visible && (seenRevision !== Backend.revision || seenPreview !== Api.previewSerial)) evaluate()
     Connections {
         target: Backend
         function onChanged() { if (page.visible) page.evaluate() }
@@ -61,12 +64,11 @@ Item {
             }
             Item { Layout.fillWidth: !formula.visible }
             Label { text: qsTr("Effect / σ") }
-            TextField {
+            ValueField {
                 id: snr
                 text: "2"
                 Layout.preferredWidth: 56
-                horizontalAlignment: Text.AlignRight
-                onEditingFinished: page.evaluate()
+                onApplied: page.evaluate()
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
                 ToolTip.text: qsTr("Size of the effect to detect, in units of the error standard deviation, for the power column")

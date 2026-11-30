@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Sdoe
+import "SheetLogic.js" as SL
 
 // Editable spreadsheet over an engine sheet ("factors", "responses", "runs").
 // Typing starts editing; Enter/Tab commit and move; Delete clears;
@@ -19,6 +20,11 @@ Item {
     readonly property int rowCount: table.rows
     property bool showRowHeader: true
     property int seenEpoch: -1
+    // Whether the selection is every cell (kept by Select All, so that Copy
+    // and Clear need not list the cells).
+    property bool allSelected: false
+    // Set while Select All fills the selection.
+    property bool selecting: false
 
     function refresh() {
         const st = Api.call("project.state", {})
@@ -40,6 +46,7 @@ Item {
     SheetModel {
         id: sm
         sheet: root.sheet
+        onFailed: (message) => Api.error(message)
         onColumnsChanged: {
             root.cols = columns.length ? JSON.parse(columns) : []
             table.forceLayout()
@@ -113,24 +120,29 @@ Item {
     }
 
     function selectionRect() {
+        if (root.allSelected && table.rows > 0 && table.columns > 0) return SL.allRect(table.rows, table.columns)
         const idx = table.selectionModel.selectedIndexes
-        if (idx.length === 0) {
-            const r = table.currentRow, c = table.currentColumn
-            return { top: r, left: c, bottom: r, right: c }
-        }
-        let t = 1e9, l = 1e9, b = -1, rt = -1
-        for (let i = 0; i < idx.length; i++) {
-            t = Math.min(t, idx[i].row); b = Math.max(b, idx[i].row)
-            l = Math.min(l, idx[i].column); rt = Math.max(rt, idx[i].column)
-        }
-        return { top: t, left: l, bottom: b, right: rt }
+        return SL.boundingRect(idx, table.currentRow, table.currentColumn)
+    }
+
+    function selectAll() {
+        root.selecting = true
+        table.selectionModel.clearSelection()
+        for (let i = 0; i < table.rows; i++)
+            table.selectionModel.select(table.index(i, 0), ItemSelectionModel.Select | ItemSelectionModel.Rows)
+        root.selecting = false
+        root.allSelected = table.rows > 0
     }
 
     function selectedRows() {
         const set = {}
-        const idx = table.selectionModel.selectedIndexes
-        for (let i = 0; i < idx.length; i++) set[idx[i].row] = true
-        if (idx.length === 0 && table.currentRow >= 0) set[table.currentRow] = true
+        if (root.allSelected) {
+            for (let i = 0; i < table.rows; i++) set[i] = true
+        } else {
+            const idx = table.selectionModel.selectedIndexes
+            for (let i = 0; i < idx.length; i++) set[idx[i].row] = true
+            if (idx.length === 0 && table.currentRow >= 0) set[table.currentRow] = true
+        }
         const last = table.rows - 1
         return Object.keys(set).map(Number).filter(r => r < last).sort((a, b) => a - b)
     }
@@ -139,14 +151,16 @@ Item {
         const s = selectionRect()
         if (s.top < 0) return
         const res = Api.call("sheet.copy", { sheet: root.sheet, top: s.top, left: s.left, bottom: s.bottom, right: s.right })
-        if (res) clip.copyText(res.text)
+        if (!res) return false
+        clip.copyText(res.text)
+        return true
     }
 
     function pasteClipboard() {
         const t = clip.pasteText()
         if (!t) return
-        const r = Math.max(0, table.currentRow), c = Math.max(0, table.currentColumn)
-        const res = Api.call("sheet.paste", { sheet: root.sheet, row: r, col: c, text: t })
+        const o = SL.pasteOrigin(selectionRect())
+        const res = Api.call("sheet.paste", { sheet: root.sheet, row: o.row, col: o.col, text: t })
         if (res && res.errors.length > 0) {
             Api.error(res.errors.slice(0, 6).join("\n") + (res.errors.length > 6 ? "\n…" : ""))
         }
@@ -191,6 +205,8 @@ Item {
             required property var display
             required property int column
             readonly property var info: root.cols[column] || ({})
+            Accessible.role: Accessible.ColumnHeader
+            Accessible.name: hcell.display === undefined ? "" : hcell.display
             implicitHeight: 28
             implicitWidth: 80
             color: Theme.window
@@ -259,13 +275,19 @@ Item {
         clip: true
         model: sm
         focus: true
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Table
+        Accessible.name: root.sheet
         keyNavigationEnabled: true
         pointerNavigationEnabled: true
         resizableColumns: true
         boundsBehavior: Flickable.StopAtBounds
         selectionBehavior: TableView.SelectCells
         selectionMode: TableView.ExtendedSelection
-        selectionModel: ItemSelectionModel {}
+        selectionModel: ItemSelectionModel {
+            onSelectionChanged: if (!root.selecting) root.allSelected = false
+        }
+        onRowsChanged: root.allSelected = false
         ScrollBar.horizontal: ScrollBar {}
         ScrollBar.vertical: ScrollBar {}
 
@@ -285,11 +307,9 @@ Item {
             const r = table.currentRow, c = table.currentColumn
             if (event.matches(StandardKey.Copy)) { root.copySelection(); event.accepted = true; return }
             if (event.matches(StandardKey.Paste)) { root.pasteClipboard(); event.accepted = true; return }
-            if (event.matches(StandardKey.Cut)) { root.copySelection(); root.clearSelection(); event.accepted = true; return }
+            if (event.matches(StandardKey.Cut)) { if (root.copySelection()) root.clearSelection(); event.accepted = true; return }
             if (event.matches(StandardKey.SelectAll)) {
-                table.selectionModel.clearSelection()
-                for (let i = 0; i < table.rows; i++)
-                    table.selectionModel.select(table.index(i, 0), ItemSelectionModel.Select | ItemSelectionModel.Rows)
+                root.selectAll()
                 event.accepted = true
                 return
             }
@@ -297,13 +317,21 @@ Item {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_F2) {
                 root.beginEdit(r, c, null); event.accepted = true; return
             }
-            if (event.key === Qt.Key_Tab) { root.setCurrent(r, c + 1); event.accepted = true; return }
-            if (event.key === Qt.Key_Backtab) { root.setCurrent(r, c - 1); event.accepted = true; return }
+            // Tab at the last cell and Backtab at the first leave the grid.
+            if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                const t = SL.tabTarget(r, c, table.rows, table.columns, event.key === Qt.Key_Tab ? 1 : -1)
+                if (t) { root.setCurrent(t.row, t.col); event.accepted = true }
+                return
+            }
             const mods = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
-            // One typed character (two UTF-16 units outside the basic plane).
-            const chars = Array.from(event.text)
-            if (!mods && chars.length === 1 && event.text >= " " && event.text !== "\u007f") {
+            if (mods) return
+            // Typed text (also an IME commit of several characters); a dead
+            // key starts an empty edit.
+            if (SL.startsEdit(event.text)) {
                 root.beginEdit(r, c, event.text)
+                event.accepted = true
+            } else if (SL.isDeadKey(event.key)) {
+                root.beginEdit(r, c, "")
                 event.accepted = true
             }
         }
@@ -319,6 +347,8 @@ Item {
             required property bool current
             readonly property var info: root.cols[column] || ({})
             readonly property bool editing: root.editRow === row && root.editCol === column
+            Accessible.role: Accessible.Cell
+            Accessible.name: (cell.info.title || "") + ", " + (cell.display === undefined ? "" : cell.display)
 
             implicitHeight: 26
             color: {

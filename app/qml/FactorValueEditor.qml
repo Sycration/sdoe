@@ -32,13 +32,10 @@ Item {
     }
     Component {
         id: field
-        TextField {
-            readonly property bool numeric: text.trim() === "" || isFinite(Number(text.trim().replace(",", ".")))
+        ValueField {
+            allowEmpty: true
             text: root.value
-            horizontalAlignment: Text.AlignRight
-            selectByMouse: true
-            color: numeric ? Theme.text : Theme.error
-            onEditingFinished: if (text !== root.value) root.edited(text)
+            onApplied: (v) => { if (v !== root.value) root.edited(v) }
         }
     }
 }

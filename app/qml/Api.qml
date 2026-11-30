@@ -11,6 +11,10 @@ QtObject {
     // Asks open editors to send their value to the engine now (before saving).
     signal commitRequested()
 
+    // Counts the design previews made; pages that show data derived from the
+    // preview compare it with the count they last saw.
+    property int previewSerial: 0
+
     property var _pending: ({})
     // Per key of `fetchLatest`: whether a command runs, and the request queued behind it.
     property var _latest: ({})

@@ -83,7 +83,7 @@ Dialog {
         }
         RowLayout {
             RadioButton { id: append; text: qsTr("Append runs"); checked: true }
-            RadioButton { text: qsTr("Replace runs") }
+            RadioButton { id: replace; text: qsTr("Replace runs") }
             Label {
                 Layout.fillWidth: true
                 visible: dlg.duplicates.length > 0
@@ -97,13 +97,28 @@ Dialog {
                 highlighted: true
                 enabled: dlg.duplicates.length === 0
                 onClicked: {
-                    const r = Api.call("import.apply", { text: dlg.text, mapping: dlg.mapping, mode: append.checked ? "append" : "replace" })
-                    if (r) {
-                        dlg.close()
-                        Api.message(qsTr("Imported %1 runs.").arg(r.runs) + (r.messages.length ? " " + r.messages.join(" ") : ""))
-                    }
+                    if (replace.checked) confirmReplace.open()
+                    else dlg.apply()
                 }
             }
         }
+    }
+
+    function apply() {
+        const r = Api.call("import.apply", { text: dlg.text, mapping: dlg.mapping, mode: append.checked ? "append" : "replace" })
+        if (r) {
+            dlg.close()
+            Api.message(qsTr("Imported %1 runs.").arg(r.runs) + (r.messages.length ? " " + r.messages.join(" ") : ""))
+        }
+    }
+
+    Dialog {
+        id: confirmReplace
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: qsTr("Replace runs")
+        standardButtons: Dialog.Yes | Dialog.No
+        Label { text: qsTr("Replace all runs of the project with the imported ones?") }
+        onAccepted: dlg.apply()
     }
 }

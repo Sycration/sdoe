@@ -22,7 +22,8 @@ Item {
         id: rm
         source: root.table ? JSON.stringify(root.table) : ""
         onModelReset: {
-            root.currentRow = -1
+            // A new table of a selectable list shows its first row selected.
+            root.currentRow = root.selectable && rm.rowCount(rm.index(-1, -1)) > 0 ? 0 : -1
             tv.forceLayout()
         }
     }
@@ -56,7 +57,7 @@ Item {
                 text: hcell.display === undefined ? "" : hcell.display
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: rm.data(rm.index(0, hcell.column), 260) === true ? Text.AlignRight : Text.AlignLeft
+                horizontalAlignment: rm.columnNumeric(hcell.column) ? Text.AlignRight : Text.AlignLeft
                 font.bold: true
             }
         }

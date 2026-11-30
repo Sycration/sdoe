@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Sdoe
+import "Input.js" as In
 
 // Desirability optimisation with fixed or random environmental and noise
 // factors, solution profiles and environment-to-setting adjustment laws.
@@ -71,6 +72,12 @@ Item {
         if (!f) return
         Api.call("optimize.set", settings())
         Api.run("optimize.control_law", { factor: f.id }, r => { page.law = r; tabs.currentIndex = 1 })
+    }
+
+    // The current (centre) value of a factor as text, "" when unknown.
+    function centerOf(id) {
+        const f = (Api.call("factors.list", {}) || []).find(q => q.id === id)
+        return f && f.center !== undefined ? String(f.center) : ""
     }
 
     function setEnv(id, key, value) {
@@ -156,18 +163,16 @@ Item {
                             visible: ecell.s.mode === "random" && !ecell.modelData.categorical
                             Layout.fillWidth: true
                             Label { text: qsTr("Mean") }
-                            TextField {
+                            ValueField {
                                 Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignRight
                                 text: ecell.s.mean || ""
-                                onEditingFinished: page.setEnv(ecell.modelData.id, "mean", text)
+                                onApplied: (v) => page.setEnv(ecell.modelData.id, "mean", v)
                             }
                             Label { text: qsTr("SD") }
-                            TextField {
+                            ValueField {
                                 Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignRight
                                 text: ecell.s.sd || ""
-                                onEditingFinished: page.setEnv(ecell.modelData.id, "sd", text)
+                                onApplied: (v) => page.setEnv(ecell.modelData.id, "sd", v)
                             }
                         }
                     }
@@ -192,7 +197,7 @@ Item {
                             Layout.fillWidth: true
                             onToggled: {
                                 const f = Object.assign({}, page.fixed)
-                                if (checked) f[fcell.modelData.id] = val.value || (fcell.modelData.categorical ? fcell.modelData.levels[0] : "")
+                                if (checked) f[fcell.modelData.id] = In.holdValue(val.value, page.centerOf(fcell.modelData.id), fcell.modelData.levels)
                                 else delete f[fcell.modelData.id]
                                 page.fixed = f
                             }
@@ -279,7 +284,6 @@ Item {
                         selectable: true
                         table: page.result ? page.result.table : null
                         onRowClicked: (row) => { page.selected = row; page.showProfile() }
-                        Component.onCompleted: currentRow = 0
                     }
                     RowLayout {
                         visible: page.profile !== null
@@ -319,7 +323,7 @@ Item {
                                     onClicked: (x, y) => {
                                         const vals = Object.assign({}, page.result.solutions[page.selected].values)
                                         const fid = modelData.note
-                                        const f = Api.call("factors.list", {}).find(q => q.id === fid)
+                                        const f = (Api.call("factors.list", {}) || []).find(q => q.id === fid)
                                         if (!f) return
                                         vals[fid] = f.categorical ? f.levels[Math.max(0, Math.min(f.levels.length - 1, Math.round(x)))] : String(Number(x.toPrecision(5)))
                                         const res = page.result
