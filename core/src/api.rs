@@ -1243,19 +1243,23 @@ fn parse_opt_settings(p: &Project, a: &Map<String, Json>) -> Result<OptimizeSett
 /// Random run order, randomised within blocks.
 pub fn randomize(p: &mut Project, seed: u64) {
     let mut rng = Rng::new(seed);
-    let block_id = p.factors.iter().find(|f| f.role == Role::Block).map(|f| f.id);
-    let block_of = |r: &Run| -> String {
-        block_id
-            .and_then(|id| r.settings.get(&id))
-            .map(|v| match v {
-                Value::Num(x) => format!("{:020.6}", x),
-                Value::Text(t) => t.clone(),
-            })
-            .unwrap_or_default()
+    let block_fi = p.factors.iter().position(|f| f.role == Role::Block);
+    // position of the run's block: the index of its level, or its number;
+    // runs without a block value come first
+    let block_of = |r: &Run| -> f64 {
+        let Some(bi) = block_fi else { return 0.0 };
+        match r.settings.get(&p.factors[bi].id) {
+            Some(Value::Num(x)) => *x,
+            Some(Value::Text(t)) => match p.factors[bi].level_index(t) {
+                Some(i) => i as f64,
+                None => t.trim().parse().unwrap_or(f64::MAX),
+            },
+            None => f64::NEG_INFINITY,
+        }
     };
     let mut idx: Vec<usize> = (0..p.runs.len()).collect();
     rng.shuffle(&mut idx);
-    idx.sort_by_key(|&i| block_of(&p.runs[i]));
+    idx.sort_by(|&i, &j| block_of(&p.runs[i]).total_cmp(&block_of(&p.runs[j])));
     for (k, &i) in idx.iter().enumerate() {
         p.runs[i].run_order = k as u32 + 1;
     }

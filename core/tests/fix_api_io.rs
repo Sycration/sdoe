@@ -126,3 +126,26 @@ fn sheet_set_past_the_placeholder_row_is_an_error() {
     call(&mut e, "sheet.set", json!({"sheet": "runs", "row": n, "col": 4, "text": "1"}));
     assert_eq!(call(&mut e, "project.state", json!({}))["runs"].as_u64().unwrap(), n + 1);
 }
+
+#[test]
+fn randomize_keeps_blocks_in_level_order() {
+    let levels: Vec<String> = (1..=12).map(|b| b.to_string()).collect();
+    let mut fs = vec![cont(1, 0.0, 1.0), factor(2, json!({"type": "categorical", "levels": levels}))];
+    fs[1]["role"] = json!("block");
+    let mut p = project(fs);
+    let runs: Vec<_> = (0..24u64)
+        .map(|i| {
+            let block = (i * 7) % 12 + 1;
+            json!({"id": i + 1, "std_order": i + 1, "run_order": i + 1, "settings": {"1": 0.5, "2": block.to_string()}})
+        })
+        .collect();
+    p["runs"] = json!(runs);
+    let mut e = engine_with_project(&p);
+    call(&mut e, "runs.randomize", json!({"seed": 5}));
+    let sheet = call(&mut e, "sheet.get", json!({"sheet": "runs"}));
+    let col = sheet["columns"].as_array().unwrap().iter().position(|c| c["title"].as_str().unwrap().contains("F2")).unwrap();
+    let blocks: Vec<u32> = sheet["rows"].as_array().unwrap()[..24].iter().map(|r| r[col]["text"].as_str().unwrap().parse().unwrap()).collect();
+    let mut sorted = blocks.clone();
+    sorted.sort();
+    assert_eq!(blocks, sorted, "block 10 must follow block 9");
+}
