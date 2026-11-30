@@ -53,9 +53,15 @@ Item {
         }
     }
 
+    // Hidden sheets refresh when they are shown again, not on every change.
+    property bool stale: false
+    onVisibleChanged: if (visible && stale) { stale = false; refresh() }
     Connections {
         target: Backend
-        function onChanged() { root.refresh() }
+        function onChanged() {
+            if (root.visible) root.refresh()
+            else root.stale = true
+        }
     }
     Connections {
         target: Api

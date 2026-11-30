@@ -329,6 +329,22 @@ fn run_command(job: impl FnOnce() + Send + 'static) {
     std::thread::spawn(job);
 }
 
+/// Runs a command on a snapshot of the engine, so that the engine lock is
+/// held only to take the snapshot and to adopt the result: synchronous calls
+/// from the interface thread do not wait for a long command. Undo and redo
+/// need the history and run on the engine itself.
+fn run_unlocked(method: &str, params: &str) -> String {
+    if method == "edit.undo" || method == "edit.redo" {
+        return engine().call(method, params);
+    }
+    let mut snap = engine().snapshot();
+    let out = snap.call(method, params);
+    match engine().adopt(snap) {
+        Ok(()) => out,
+        Err(e) => json!({ "ok": false, "error": e }).to_string(),
+    }
+}
+
 /// The purpose of the pending `openContent` request and the Backend that
 /// receives the file.
 static PENDING_OPEN: std::sync::Mutex<Option<(String, cxx_qt::CxxQtThread<qobject::Backend>)>> = std::sync::Mutex::new(None);
@@ -381,7 +397,7 @@ impl qobject::Backend {
         let qt = self.qt_thread();
         let (m, p) = (method.to_string(), params.to_string());
         run_command(move || {
-            let out = engine().call(&m, &p);
+            let out = run_unlocked(&m, &p);
             let changed = changed_flag(&out);
             let _ = qt.queue(move |mut this| {
                 if changed {
@@ -472,7 +488,7 @@ fn parse_sheet_reply(out: &str) -> Result<Sheet, String> {
     serde_json::from_value::<Reply>(v).map(|r| r.result).map_err(|e| format!("sheet.get: {e}"))
 }
 
-#[derive(serde::Deserialize, serde::Serialize, Default)]
+#[derive(serde::Deserialize, serde::Serialize, PartialEq, Default)]
 #[serde(default)]
 struct Cell {
     text: String,
@@ -489,6 +505,21 @@ struct Column {
     editor: String,
     choices: Vec<String>,
     numeric: bool,
+}
+
+/// Inclusive ranges of row indices whose cells differ between two row lists
+/// of equal length.
+fn changed_row_ranges(old: &[Vec<Cell>], new: &[Vec<Cell>]) -> Vec<(usize, usize)> {
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for (i, (a, b)) in old.iter().zip(new).enumerate() {
+        if a != b {
+            match ranges.last_mut() {
+                Some(r) if r.1 + 1 == i => r.1 = i,
+                _ => ranges.push((i, i)),
+            }
+        }
+    }
+    ranges
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -526,13 +557,17 @@ impl qobject::SheetModel {
             && new.columns.iter().zip(&self.data.columns).all(|(a, b)| a.title == b.title && a.editor == b.editor && a.choices == b.choices);
         let cols = serde_json::to_string(&new.columns).unwrap_or_default();
         if same_shape {
+            // Only rows whose cells changed are announced, so a one-cell edit
+            // does not make the view re-read every cell.
+            let ranges = changed_row_ranges(&self.data.rows, &new.rows);
             self.as_mut().rust_mut().data = new;
-            let rows = self.data.rows.len() as i32;
             let ncols = self.data.columns.len() as i32;
-            if rows > 0 && ncols > 0 {
-                let tl = self.index(0, 0, &QModelIndex::default());
-                let br = self.index(rows - 1, ncols - 1, &QModelIndex::default());
-                self.as_mut().data_changed(&tl, &br, &QVector::<i32>::default());
+            if ncols > 0 {
+                for (top, bottom) in ranges {
+                    let tl = self.index(top as i32, 0, &QModelIndex::default());
+                    let br = self.index(bottom as i32, ncols - 1, &QModelIndex::default());
+                    self.as_mut().data_changed(&tl, &br, &QVector::<i32>::default());
+                }
             }
         } else {
             unsafe {
@@ -690,6 +725,30 @@ impl qobject::ResultModel {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn changed_rows_are_grouped_into_ranges() {
+        let c = |t: &str| Cell { text: t.into(), ..Default::default() };
+        let old: Vec<Vec<Cell>> = ["a", "b", "c", "d", "e"].iter().map(|t| vec![c(t)]).collect();
+        let new: Vec<Vec<Cell>> = ["a", "B", "C", "d", "E"].iter().map(|t| vec![c(t)]).collect();
+        assert_eq!(changed_row_ranges(&old, &new), vec![(1, 2), (4, 4)]);
+        assert!(changed_row_ranges(&old, &old.iter().map(|r| vec![c(&r[0].text)]).collect::<Vec<_>>()).is_empty());
+    }
+
+    #[test]
+    fn background_commands_run_on_a_snapshot() {
+        // Undo works after a command adopted from a snapshot, and undo itself
+        // runs on the engine.
+        let out: serde_json::Value = serde_json::from_str(&run_unlocked("project.example", "{}")).unwrap();
+        assert_eq!(out["ok"], serde_json::json!(true));
+        let title = |s: &str| -> String { serde_json::from_str::<serde_json::Value>(s).unwrap()["result"]["title"].as_str().unwrap().to_string() };
+        let before = title(&engine().call("project.state", "{}"));
+        run_unlocked("project.set", r#"{"title":"Changed in background"}"#);
+        assert_eq!(title(&engine().call("project.state", "{}")), "Changed in background");
+        let out: serde_json::Value = serde_json::from_str(&run_unlocked("edit.undo", "{}")).unwrap();
+        assert_eq!(out["ok"], serde_json::json!(true), "{out}");
+        assert_eq!(title(&engine().call("project.state", "{}")), before);
+    }
+
     use super::*;
 
     fn utf16(s: &str, be: bool, bom: bool) -> Vec<u8> {
