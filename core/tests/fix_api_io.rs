@@ -247,3 +247,138 @@ fn import_reads_comma_numbers_by_delimiter() {
     assert!(csv.contains(",1.234,1.5,"), "{csv}");
     assert!(csv.contains(",2.345,2.5,"), "{csv}");
 }
+
+/// A valid project with a continuous and a categorical factor, one response and two runs.
+fn base_project() -> serde_json::Value {
+    let mut p = project(vec![cont(1, 0.0, 10.0), cat(2, &["X", "Y"]), disc(3, &[1.0, 2.0, 3.0])]);
+    p["responses"] = json!([{"id": 4, "name": "Y1", "units": "", "goal": "none", "weight": 1.0, "importance": 3.0}]);
+    p["runs"] = json!([
+        {"id": 5, "std_order": 1, "run_order": 1, "settings": {"1": 2.0, "2": "X", "3": 1.0}, "responses": {"4": 1.5}},
+        {"id": 6, "std_order": 2, "run_order": 2, "settings": {"1": 3.0, "2": "Y", "3": 2.0}, "responses": {"4": 2.5}},
+    ]);
+    p["next_id"] = json!(7);
+    p
+}
+
+/// Error of `project.open` for the project after `edit`, which must be rejected.
+fn open_error(edit: impl FnOnce(&mut serde_json::Value)) -> String {
+    let mut p = base_project();
+    edit(&mut p);
+    let mut e = sdoe::Engine::new();
+    call_err(&mut e, "project.open", json!({"text": p.to_string()}))
+}
+
+#[test]
+fn base_project_loads() {
+    engine_with_project(&base_project());
+}
+
+#[test]
+fn load_rejects_settings_of_unknown_factors() {
+    let err = open_error(|p| p["runs"][0]["settings"]["99"] = json!(1.0));
+    assert!(err.contains("factor 99"), "{err}");
+}
+
+#[test]
+fn load_rejects_responses_of_unknown_responses() {
+    let err = open_error(|p| p["runs"][0]["responses"]["99"] = json!(1.0));
+    assert!(err.contains("response 99"), "{err}");
+}
+
+#[test]
+fn load_rejects_text_in_numeric_factor() {
+    let err = open_error(|p| p["runs"][0]["settings"]["1"] = json!("hot"));
+    assert!(err.contains("numeric factor"), "{err}");
+}
+
+#[test]
+fn load_rejects_number_in_categorical_factor() {
+    let err = open_error(|p| p["runs"][0]["settings"]["2"] = json!(1.0));
+    assert!(err.contains("categorical"), "{err}");
+}
+
+#[test]
+fn load_rejects_unknown_level() {
+    let err = open_error(|p| p["runs"][0]["settings"]["2"] = json!("Z"));
+    assert!(err.contains("not one of its levels"), "{err}");
+}
+
+#[test]
+fn load_rejects_duplicate_run_ids() {
+    let err = open_error(|p| p["runs"][1]["id"] = json!(5));
+    assert!(err.contains("id that is used by another run"), "{err}");
+}
+
+#[test]
+fn load_rejects_duplicate_and_empty_symbols_and_names() {
+    let err = open_error(|p| p["factors"][1]["symbol"] = json!("A"));
+    assert!(err.contains("symbol"), "{err}");
+    let err = open_error(|p| p["factors"][1]["symbol"] = json!(" "));
+    assert!(err.contains("empty symbol"), "{err}");
+    let err = open_error(|p| p["factors"][1]["name"] = json!("f1"));
+    assert!(err.contains("more than one factor"), "{err}");
+    let err = open_error(|p| p["factors"][1]["name"] = json!(""));
+    assert!(err.contains("empty name"), "{err}");
+}
+
+#[test]
+fn load_rejects_duplicate_levels() {
+    let err = open_error(|p| p["factors"][1]["kind"]["levels"] = json!(["X", "x"]));
+    assert!(err.contains("appears twice"), "{err}");
+    let err = open_error(|p| p["factors"][2]["kind"]["levels"] = json!([1.0, 2.0, 2.0]));
+    assert!(err.contains("appears twice"), "{err}");
+}
+
+#[test]
+fn load_rejects_design_model_with_unknown_factor() {
+    let err = open_error(|p| p["design"] = json!({"method": "x", "model": [[[99, 1]]]}));
+    assert!(err.contains("design model"), "{err}");
+}
+
+#[test]
+fn load_rejects_optimize_fixed_with_unknown_factor() {
+    let err = open_error(|p| p["optimize"]["fixed"] = json!({"99": 1.0}));
+    assert!(err.contains("factor 99"), "{err}");
+}
+
+#[test]
+fn load_rejects_format_zero() {
+    let err = open_error(|p| p["format"] = json!(0));
+    assert!(err.contains("format"), "{err}");
+}
+
+#[test]
+fn load_handles_huge_ids_without_overflow() {
+    let err = open_error(|p| p["next_id"] = json!(u64::MAX));
+    assert!(err.contains("next_id"), "{err}");
+    let err = open_error(|p| p["runs"][1]["id"] = json!(u64::MAX));
+    assert!(err.contains("id"), "{err}");
+    // a next_id that is too small is raised past the largest id
+    let mut p = base_project();
+    p["next_id"] = json!(1);
+    let mut e = engine_with_project(&p);
+    let saved: serde_json::Value = serde_json::from_str(call(&mut e, "project.save", json!({}))["text"].as_str().unwrap()).unwrap();
+    assert_eq!(saved["next_id"], json!(7));
+}
+
+#[test]
+fn all_examples_load_and_resave_identically() {
+    let dir = format!("{}/../examples", env!("CARGO_MANIFEST_DIR"));
+    let mut n = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|x| x != "sdoe") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut e = sdoe::Engine::new();
+        let out = reply(&mut e, "project.open", json!({"text": text}));
+        assert_eq!(out["ok"], json!(true), "{}: {out}", path.display());
+        let first = call(&mut e, "project.save", json!({}))["text"].as_str().unwrap().to_string();
+        let mut e2 = engine_with_text(&first);
+        let second = call(&mut e2, "project.save", json!({}))["text"].as_str().unwrap().to_string();
+        assert_eq!(first, second, "{}", path.display());
+        n += 1;
+    }
+    assert!(n >= 70, "{n} examples");
+}
