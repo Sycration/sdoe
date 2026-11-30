@@ -51,6 +51,22 @@ fn dsd_with_three_level_discrete_is_orthogonal_with_center() {
     }
 }
 
+/// The full-factorial model has squared terms only for numeric factors with 3 or more levels in the design.
+#[test]
+fn full_factorial_model_squares_only_factors_with_three_levels() {
+    let fs = vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0), cat(3, &["a", "b", "c"])];
+    let r = preview(fs, "full_factorial", json!({})).unwrap();
+    let m = r["model"].to_string();
+    assert!(!m.contains("^2"), "unestimable squared terms in {m}");
+    let fs = vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0), disc(3, &[1.0, 2.0, 3.0])];
+    let r = preview(fs, "full_factorial", json!({})).unwrap();
+    let m = r["model"].to_string();
+    assert!(!m.contains("A^2") && !m.contains("B^2") && m.contains("C^2"), "wrong squared terms in {m}");
+    let r = preview(vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0)], "full_factorial", json!({"levels": 3})).unwrap();
+    let m = r["model"].to_string();
+    assert!(m.contains("A^2") && m.contains("B^2"), "no squared terms in {m}");
+}
+
 /// The run counts of the definitive screening designs for 3 to 12 factors follow 2m + 1, with m the order of the conference matrix.
 #[test]
 fn dsd_run_counts_for_3_to_12_factors() {

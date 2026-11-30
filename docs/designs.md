@@ -124,7 +124,7 @@ Every combination of the levels of all factors.
 
 **Run count.** (product of the numbers of levels) + centre points, times replicates. The limit is 100000 runs.
 
-**Model supported.** Two-factor interactions; quadratic when any factor has 3 or more levels.
+**Model supported.** Two-factor interactions, plus a squared term for each numeric factor that has 3 or more levels in the design.
 
 **Example.** Four factors, two levels, 2 centre points: 16 + 2 = 18 runs.
 

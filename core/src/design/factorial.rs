@@ -1,7 +1,7 @@
 //! Full factorial and regular two-level fractional factorial designs.
 
 use super::{GenRun, Generated, Opts, center_runs, designed_non_mixture, level_grid, replicate, two_level, two_level_full};
-use crate::model::terms::{Preset, preset_terms};
+use crate::model::terms::{Preset, Term, preset_terms};
 use crate::project::{Coded, Project};
 use crate::rng::Rng;
 
@@ -37,12 +37,17 @@ pub fn full_factorial(p: &Project, o: &Opts) -> Result<Generated, String> {
     let reps = o.int("replicates", 1).max(1) as usize;
     let blocks = o.bool("block_replicates", false) && reps > 1;
     let runs = replicate(runs, reps, blocks);
-    let max_levels = grids.iter().map(|g| g.len()).max().unwrap_or(2);
-    let preset = if max_levels >= 3 { Preset::Quadratic } else { Preset::Interactions };
+    let mut model = preset_terms(p, Preset::Interactions, false);
+    // Squared terms only for numeric factors that have 3 or more levels in the grid.
+    for (j, &f) in fs.iter().enumerate() {
+        if p.factors[f].is_numeric() && grids[j].len() >= 3 {
+            model.push(Term::single(f, 2));
+        }
+    }
     if reps > 1 {
         notes.push(format!("{reps} replicates provide a pure-error estimate."));
     }
-    Ok(Generated { runs, notes, blocks: if blocks { reps } else { 1 }, model: preset_terms(p, preset, false), ..Default::default() })
+    Ok(Generated { runs, notes, blocks: if blocks { reps } else { 1 }, model, ..Default::default() })
 }
 
 /// A regular two-level fraction 2^(k-p).
