@@ -324,8 +324,10 @@ Where a factor does not apply:
 `design.methods` returns
 `[{id, name, group, description, options, available, reason}]`; `reason`
 explains why a method is not available. Each option is
-`{key, label, kind, default, min, max, choices, tooltip}` with `kind` `int`,
+`{key, label, kind, default, min, max, choices, tooltip, when}` with `kind` `int`,
 `float`, `bool`, `text` or `choice`, and `choices` as `[[value, label]]`.
+`when` (present only for conditional options) is `{key, value}`: the option
+applies only while option `key` has that value.
 Option values may be sent as JSON numbers, booleans or strings.
 Option values may be sent as JSON numbers, booleans or strings. An `int` option
 outside its `min`–`max` range is an error naming the option. Factors with fewer

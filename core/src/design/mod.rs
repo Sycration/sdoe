@@ -54,6 +54,16 @@ pub struct OptSpec {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<(String, String)>,
     pub tooltip: String,
+    /// The option applies only while another option has a given value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when: Option<OptWhen>,
+}
+
+/// Condition of an option: option `key` has the value `value`.
+#[derive(Clone, Debug, Serialize)]
+pub struct OptWhen {
+    pub key: String,
+    pub value: String,
 }
 
 impl OptSpec {
@@ -67,16 +77,17 @@ impl OptSpec {
             max: Some(max as f64),
             choices: vec![],
             tooltip: tip.into(),
+            when: None,
         }
     }
     pub fn float(key: &str, label: &str, default: f64, tip: &str) -> OptSpec {
-        OptSpec { key: key.into(), label: label.into(), kind: "float", default: json!(default), min: None, max: None, choices: vec![], tooltip: tip.into() }
+        OptSpec { key: key.into(), label: label.into(), kind: "float", default: json!(default), min: None, max: None, choices: vec![], tooltip: tip.into(), when: None }
     }
     pub fn boolean(key: &str, label: &str, default: bool, tip: &str) -> OptSpec {
-        OptSpec { key: key.into(), label: label.into(), kind: "bool", default: json!(default), min: None, max: None, choices: vec![], tooltip: tip.into() }
+        OptSpec { key: key.into(), label: label.into(), kind: "bool", default: json!(default), min: None, max: None, choices: vec![], tooltip: tip.into(), when: None }
     }
     pub fn text(key: &str, label: &str, default: &str, tip: &str) -> OptSpec {
-        OptSpec { key: key.into(), label: label.into(), kind: "text", default: json!(default), min: None, max: None, choices: vec![], tooltip: tip.into() }
+        OptSpec { key: key.into(), label: label.into(), kind: "text", default: json!(default), min: None, max: None, choices: vec![], tooltip: tip.into(), when: None }
     }
     pub fn choice(key: &str, label: &str, default: &str, choices: &[(&str, &str)], tip: &str) -> OptSpec {
         OptSpec {
@@ -88,7 +99,13 @@ impl OptSpec {
             max: None,
             choices: choices.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
             tooltip: tip.into(),
+            when: None,
         }
+    }
+    /// Marks the option as applying only while option `key` is `value`.
+    pub fn when(mut self, key: &str, value: &str) -> OptSpec {
+        self.when = Some(OptWhen { key: key.into(), value: value.into() });
+        self
     }
 }
 
@@ -350,8 +367,9 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
                 max: None,
                 choices: run_choices,
                 tooltip: String::new(),
+                when: None,
             },
-            OptSpec::choice("resolution", "Minimum resolution", "4", &[("3", "III"), ("4", "IV"), ("5", "V")], "Used when runs are chosen automatically"),
+            OptSpec::choice("resolution", "Minimum resolution", "4", &[("3", "III"), ("4", "IV"), ("5", "V")], "").when("runs", "auto"),
             OptSpec::text("generators", "Generators", "", "Optional, e.g. E=ABC, F=-BCD"),
             OptSpec::int("center_points", "Center points", 0, 0, 50, ""),
             OptSpec::int("replicates", "Replicates", 1, 1, 20, ""),
@@ -439,7 +457,7 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
             &[("linear", "Linear"), ("2fi", "Two-factor interactions"), ("quadratic", "Quadratic"), ("cubic", "Cubic"), ("custom", "Custom formula")],
             "",
         ),
-        OptSpec::text("formula", "Custom formula", "", "Used when the model is Custom, e.g. (A+B+C)^2 + A^2"),
+        OptSpec::text("formula", "Custom formula", "", "e.g. (A+B+C)^2 + A^2").when("model", "custom"),
         OptSpec::int("runs", "Runs (0 = model terms + 6)", 0, 0, 1000, ""),
         OptSpec::boolean("augment", "Augment existing runs", false, "Keeps the current runs and adds new runs that complement them"),
         OptSpec::int("starts", "Random starts", 20, 1, 500, ""),

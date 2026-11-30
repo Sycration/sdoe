@@ -130,3 +130,16 @@ fn reported_i_value_is_exact_for_box_regions() {
     let exact = exact_i_value(&points);
     assert!(((reported - exact) / exact).abs() < 1e-3, "reported {reported}, exact {exact}");
 }
+
+#[test]
+fn conditional_options_carry_their_condition() {
+    let mut e = engine_with_project(&project(letters(3)));
+    let methods = call(&mut e, "design.methods", json!({}));
+    let opt = |method: &str, key: &str| -> Value {
+        let m = methods.as_array().unwrap().iter().find(|m| m["id"] == json!(method)).unwrap();
+        m["options"].as_array().unwrap().iter().find(|o| o["key"] == json!(key)).unwrap().clone()
+    };
+    assert_eq!(opt("optimal", "formula")["when"], json!({"key": "model", "value": "custom"}));
+    assert_eq!(opt("fractional_factorial", "resolution")["when"], json!({"key": "runs", "value": "auto"}));
+    assert!(opt("optimal", "runs").get("when").is_none());
+}
