@@ -81,7 +81,8 @@ fn finish(p: &Project, mix: &[usize], blends: Vec<(Vec<f64>, &'static str)>, rep
         } else {
             let mut combos: Vec<Vec<(usize, Coded)>> = vec![vec![]];
             for &f in &proc {
-                let g = level_grid(p, f, 2);
+                // Numeric factors are crossed at -1 and +1 as in the all-numeric case; categorical factors at every level.
+                let g = if p.factors[f].is_categorical() { level_grid(p, f, 2) } else { vec![Coded::Num(-1.0), Coded::Num(1.0)] };
                 combos = combos
                     .into_iter()
                     .flat_map(|c| {
