@@ -1,0 +1,68 @@
+//! Regression tests for the fixes of the API and file handling review.
+mod common;
+use common::*;
+use sdoe::project::Transform;
+use serde_json::json;
+
+fn reactor() -> sdoe::Engine {
+    let mut e = sdoe::Engine::new();
+    call(&mut e, "project.example", json!({"name": "reactor"}));
+    e
+}
+
+fn first_response(e: &mut sdoe::Engine) -> String {
+    call(e, "responses.list", json!({}))[0]["id"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn transform_parse_rejects_non_finite_and_huge_lambda() {
+    for bad in ["power nan", "power inf", "power -inf", "power 1e308", "power 11", "power -10.5", "nan"] {
+        assert_eq!(Transform::parse(bad), None, "{bad}");
+    }
+    assert_eq!(Transform::parse("power 0.5"), Some(Transform::Power(0.5)));
+    assert_eq!(Transform::parse("power -10"), Some(Transform::Power(-10.0)));
+    let mut e = reactor();
+    let rid = first_response(&mut e);
+    for bad in ["power nan", "power inf", "power 1e308"] {
+        call_err(&mut e, "model.set", json!({"response": rid, "transform": bad}));
+    }
+}
+
+#[test]
+fn power_transform_round_trips_through_save_and_open() {
+    let mut e = reactor();
+    let rid = first_response(&mut e);
+    call(&mut e, "model.set", json!({"response": rid, "transform": "power 0.25"}));
+    let text = call(&mut e, "project.save", json!({}))["text"].as_str().unwrap().to_string();
+    let mut e2 = engine_with_text(&text);
+    assert_eq!(call(&mut e2, "model.get", json!({"response": rid}))["transform"], json!("Power 0.25"));
+    assert_eq!(call(&mut e2, "project.save", json!({}))["text"].as_str().unwrap(), text);
+}
+
+#[test]
+fn load_rejects_stored_bad_lambda() {
+    let mut e = reactor();
+    let rid = first_response(&mut e);
+    call(&mut e, "model.set", json!({"response": rid, "transform": "power 2"}));
+    let text = call(&mut e, "project.save", json!({}))["text"].as_str().unwrap().to_string();
+    for (from, to) in [("\"lambda\": 2.0", "\"lambda\": null"), ("\"lambda\": 2.0", "\"lambda\": 1e308")] {
+        assert!(text.contains(from), "{text}");
+        let mut e2 = sdoe::Engine::new();
+        let err = call_err(&mut e2, "project.open", json!({"text": text.replace(from, to)}));
+        assert!(err.contains("lambda"), "{err}");
+    }
+}
+
+#[test]
+fn even_power_rejects_negative_y_and_odd_power_keeps_sign() {
+    assert!(Transform::Power(2.0).apply(-1.0).is_nan());
+    assert!(Transform::Power(-2.0).apply(-3.0).is_nan());
+    assert_eq!(Transform::Power(2.0).apply(3.0), 9.0);
+    assert_eq!(Transform::Power(3.0).apply(-2.0), -8.0);
+    assert!(Transform::Power(3.0).apply(0.0).abs() == 0.0);
+    assert!(Transform::Power(1.5).apply(-1.0).is_nan());
+    let back = Transform::Power(3.0).inverse(-8.0);
+    assert!((back + 2.0).abs() < 1e-12, "{back}");
+    let back = Transform::Power(-1.0).inverse(-0.5);
+    assert!((back + 2.0).abs() < 1e-12, "{back}");
+}

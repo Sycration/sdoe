@@ -12,7 +12,18 @@ pub fn save_project(p: &Project) -> Result<String, String> {
 }
 
 pub fn load_project(text: &str) -> Result<Project, String> {
-    let p: Project = serde_json::from_str(text).map_err(|e| format!("not a valid project file: {e}"))?;
+    let raw: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not a valid project file: {e}"))?;
+    // a power transform written as `"lambda": null` (older files saved a
+    // non-finite lambda that way) gets a message that names the response
+    if let Some(models) = raw.get("models").and_then(|m| m.as_object()) {
+        for (rid, spec) in models {
+            let tr = &spec["transform"];
+            if tr["type"] == "power" && !tr["lambda"].is_number() {
+                return Err(format!("not a valid project file: the power transform of the model of response {rid} has no finite lambda"));
+            }
+        }
+    }
+    let p: Project = serde_json::from_value(raw).map_err(|e| format!("not a valid project file: {e}"))?;
     if p.format > FORMAT_VERSION {
         return Err("the project was saved by a newer version".into());
     }
@@ -92,6 +103,14 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
         }
     }
     p.models.retain(|id, _| rids.contains(id));
+    for (rid, spec) in &p.models {
+        if !spec.transform.is_valid() {
+            return Err(format!(
+                "the power transform of the model of response {rid} needs a finite lambda between -{m} and {m}",
+                m = MAX_POWER_LAMBDA
+            ));
+        }
+    }
     for spec in p.models.values() {
         for t in &spec.terms {
             for &(fid, pw) in &t.0 {
