@@ -25,6 +25,8 @@ pub struct Engine {
     undo: Vec<Project>,
     redo: Vec<Project>,
     dirty: bool,
+    /// the project as last saved or loaded; `dirty` is true when the project differs from it
+    saved: Project,
     revision: u64,
     epoch: u64,
     preview: Option<Generated>,
@@ -101,12 +103,18 @@ fn opt_f64(a: &Map<String, Json>, k: &str, d: f64) -> f64 {
 
 impl Engine {
     pub fn new() -> Engine {
-        Engine { project: Project::default(), undo: Vec::new(), redo: Vec::new(), dirty: false, revision: 0, epoch: 0, preview: None }
+        Engine { project: Project::default(), undo: Vec::new(), redo: Vec::new(), dirty: false, saved: Project::default(), revision: 0, epoch: 0, preview: None }
     }
 
     fn changed(&mut self) {
-        self.dirty = true;
+        self.dirty = self.project != self.saved;
         self.revision += 1;
+    }
+
+    /// Marks the current project as the saved state.
+    fn mark_clean(&mut self) {
+        self.saved = self.project.clone();
+        self.dirty = false;
     }
 
     /// Runs a mutation with undo support; the snapshot is dropped on error.
@@ -179,7 +187,7 @@ impl Engine {
                 self.preview = None;
                 self.epoch += 1;
                 self.changed();
-                self.dirty = false;
+                self.mark_clean();
                 Ok(json!(null))
             }
             "project.open" => {
@@ -190,7 +198,7 @@ impl Engine {
                 self.preview = None;
                 self.epoch += 1;
                 self.changed();
-                self.dirty = false;
+                self.mark_clean();
                 Ok(json!(null))
             }
             "project.save" => {
@@ -198,7 +206,7 @@ impl Engine {
                 Ok(json!({ "text": text }))
             }
             "project.mark_saved" => {
-                self.dirty = false;
+                self.mark_clean();
                 Ok(json!(null))
             }
             "project.state" => Ok(self.state()),
@@ -231,6 +239,7 @@ impl Engine {
                 self.preview = None;
                 self.epoch += 1;
                 self.changed();
+                self.mark_clean();
                 Ok(json!(null))
             }
             "edit.undo" => {

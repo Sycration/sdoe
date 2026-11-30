@@ -128,7 +128,7 @@ a JSON object produce an error.
 | `project.new` | — | Empty project; clears undo/redo and the design preview. |
 | `project.open` | `text`: project file text | Loads the project; clears undo/redo and the design preview. |
 | `project.save` | — | `{text}`: project file text (see [Project file format](#project-file-format)). |
-| `project.mark_saved` | — | Clears the unsaved-changes flag. |
+| `project.mark_saved` | — | Records the current project as the saved state and clears the unsaved-changes flag. |
 | `project.state` | — | See below. |
 | `project.set` | `title`, `notes`, `mixture_total` (number > 0); all optional | Sets the given fields. A `mixture_total` that is not a number is an error. |
 | `project.example` | `name`: `reactor` (default) or `blend` | Loads an example project. |
@@ -140,7 +140,7 @@ a JSON object produce an error.
 | Key | Meaning |
 |---|---|
 | `title`, `notes` | Project text. |
-| `dirty` | Unsaved changes. |
+| `dirty` | The project differs from the state last loaded (`new`, `open`, `example`) or marked saved. Undo or redo back to that state clears it. |
 | `can_undo`, `can_redo` | History state. |
 | `revision` | Change counter. |
 | `epoch` | Increases when a different project is loaded (`new`, `open`, `example`). |

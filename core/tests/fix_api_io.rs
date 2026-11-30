@@ -382,3 +382,30 @@ fn all_examples_load_and_resave_identically() {
     }
     assert!(n >= 70, "{n} examples");
 }
+
+fn dirty(e: &mut sdoe::Engine) -> bool {
+    call(e, "project.state", json!({}))["dirty"].as_bool().unwrap()
+}
+
+#[test]
+fn dirty_follows_the_saved_state_through_undo_and_redo() {
+    let mut e = reactor();
+    assert!(!dirty(&mut e), "a freshly loaded example is not dirty");
+    call(&mut e, "project.set", json!({"title": "one"}));
+    assert!(dirty(&mut e));
+    call(&mut e, "edit.undo", json!({}));
+    assert!(!dirty(&mut e), "undo back to the loaded state");
+    call(&mut e, "edit.redo", json!({}));
+    assert!(dirty(&mut e));
+    // saved after the first change: the saved state is "one"
+    call(&mut e, "project.mark_saved", json!({}));
+    assert!(!dirty(&mut e));
+    call(&mut e, "project.set", json!({"title": "two"}));
+    assert!(dirty(&mut e));
+    call(&mut e, "edit.undo", json!({}));
+    assert!(!dirty(&mut e), "undo back to the saved state");
+    call(&mut e, "edit.undo", json!({}));
+    assert!(dirty(&mut e), "undo past the saved state");
+    call(&mut e, "edit.redo", json!({}));
+    assert!(!dirty(&mut e), "redo to the saved state");
+}
