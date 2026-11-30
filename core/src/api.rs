@@ -38,6 +38,8 @@ pub struct Engine {
     /// For a snapshot: (revision, epoch, preview_serial, saved_serial) of
     /// the engine it was taken from.
     base: Option<(u64, u64, u64, u64)>,
+    /// Cancellation flag of the running command.
+    cancel: crate::cancel::Canceller,
 }
 
 impl Default for Engine {
@@ -123,7 +125,16 @@ impl Engine {
             preview_serial: 0,
             saved_serial: 0,
             base: None,
+            cancel: crate::cancel::Canceller::new(),
         }
+    }
+
+    /// Handle that cancels the command running on this engine from another
+    /// thread, without the engine itself. A cancelled command returns the
+    /// error "cancelled" and leaves the engine unchanged; a request made
+    /// while no command runs cancels the next one.
+    pub fn canceller(&self) -> crate::cancel::Canceller {
+        self.cancel.clone()
     }
 
     /// Copy of the engine without the undo and redo history, for running a
@@ -143,6 +154,7 @@ impl Engine {
             preview_serial: self.preview_serial,
             saved_serial: self.saved_serial,
             base: Some((self.revision, self.epoch, self.preview_serial, self.saved_serial)),
+            cancel: crate::cancel::Canceller::new(),
         }
     }
 
@@ -218,6 +230,7 @@ impl Engine {
                 std::panic::resume_unwind(payload);
             }
         };
+        let outcome = if crate::cancel::cancelled() { Err(crate::cancel::CANCELLED.to_string()) } else { outcome };
         match outcome {
             Ok(v) => {
                 if self.project != snapshot {
@@ -250,7 +263,20 @@ impl Engine {
             }
         };
         let rev = self.revision;
-        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.dispatch(method, &args)));
+        let preview_serial = self.preview_serial;
+        let saved_serial = self.saved_serial;
+        let cancel = self.cancel.clone();
+        let res = {
+            let _scope = crate::cancel::enter(&cancel);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.dispatch(method, &args)))
+        };
+        // A command that completed its change before the request arrived
+        // stands; one that changed nothing reports the cancellation (its
+        // result may come from loops that stopped early).
+        let unchanged = self.revision == rev && self.preview_serial == preview_serial && self.saved_serial == saved_serial;
+        if cancel.take() && unchanged {
+            return json!({"ok": false, "error": crate::cancel::CANCELLED}).to_string();
+        }
         let out = match res {
             Ok(Ok(v)) => json!({"ok": true, "result": v, "changed": self.revision != rev, "revision": self.revision}),
             Ok(Err(e)) => json!({"ok": false, "error": e}),
@@ -445,6 +471,9 @@ impl Engine {
                     "model": model,
                     "augment": g.keeps_existing,
                 });
+                if crate::cancel::cancelled() {
+                    return Err(crate::cancel::CANCELLED.into());
+                }
                 self.set_preview(Some(g));
                 Ok(out)
             }

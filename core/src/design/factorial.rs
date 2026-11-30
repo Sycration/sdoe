@@ -247,7 +247,12 @@ pub fn best_fraction(k: usize, p: usize) -> Option<Fraction> {
     // take the heuristic search below.
     if p <= FULL_WORDS_MAX_GENS && binom(cands.len(), p) * (1u64 << p) as f64 <= 1e9 && binom(cands.len(), p) <= 250_000.0 {
         let mut idx: Vec<usize> = (0..p).collect();
+        let mut count = 0usize;
         loop {
+            count += 1;
+            if count % 256 == 0 && crate::cancel::cancelled() {
+                return best;
+            }
             let gens = idx.iter().map(|&i| (cands[i], false)).collect();
             consider(Fraction::new(k, gens), &mut best);
             // Next combination.
@@ -280,6 +285,9 @@ pub fn best_fraction(k: usize, p: usize) -> Option<Fraction> {
     // Greedy: each generator in turn takes the candidate with the best key.
     let mut greedy: Vec<u64> = Vec::new();
     for _ in 0..p {
+        if crate::cancel::cancelled() {
+            return None;
+        }
         let mut best_c: Option<(Vec<u64>, u64)> = None;
         for &c in &cands {
             if greedy.contains(&c) {
@@ -324,6 +332,9 @@ pub fn best_fraction(k: usize, p: usize) -> Option<Fraction> {
         while improved && evals <= BUDGET {
             improved = false;
             for i in 0..p {
+                if crate::cancel::cancelled() {
+                    return None;
+                }
                 for &c in &cands {
                     if sel.contains(&c) {
                         continue;
@@ -363,6 +374,9 @@ fn no_short_word_columns(n: usize, k: usize, rng: &mut Rng) -> Option<Vec<u64>> 
     let mut order: Vec<u64> = (1..size as u64).collect();
     let mut forbidden = vec![false; size];
     for _ in 0..3000 {
+        if crate::cancel::cancelled() {
+            return None;
+        }
         rng.shuffle(&mut order);
         forbidden.iter_mut().for_each(|f| *f = false);
         let mut cols: Vec<u64> = Vec::new();

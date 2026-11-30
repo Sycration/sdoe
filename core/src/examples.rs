@@ -28,6 +28,9 @@ fn response(p: &mut Project, name: &str, units: &str, goal: Goal, lower: f64, up
 }
 
 pub fn build(name: &str) -> Result<Project, String> {
+    // The examples take milliseconds; their design searches run with a
+    // canceller of their own, so a cancel request does not stop them.
+    let _scope = crate::cancel::enter(&crate::cancel::Canceller::new());
     match name {
         "reactor" => Ok(reactor()),
         "blend" => Ok(blend()),

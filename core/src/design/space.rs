@@ -70,7 +70,10 @@ pub fn latin_hypercube(p: &Project, o: &Opts) -> Result<Generated, String> {
         }
     }
     let mut temp = phi * 0.05;
-    for _ in 0..iters {
+    for it in 0..iters {
+        if it % 256 == 0 && crate::cancel::cancelled() {
+            break;
+        }
         let j = rng.below(k);
         let a = rng.below(n);
         let b = rng.below(n);

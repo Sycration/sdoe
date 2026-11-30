@@ -654,6 +654,10 @@ impl<'a> Problem<'a> {
             let mut scored: Vec<(f64, Vec<f64>)> = starts.into_iter().map(|x| (self.score(&self.point_from(&x, combo)), x)).collect();
             scored.sort_by(|a, b| b.0.total_cmp(&a.0));
             for (_, x0) in scored.into_iter().take(if dim == 0 { 1 } else { 8 }) {
+                // Checkpoint once per refined start.
+                if crate::cancel::cancelled() {
+                    break;
+                }
                 let x = if dim == 0 {
                     x0
                 } else {

@@ -58,6 +58,14 @@ SdoeEngine *sdoe_engine_snapshot(SdoeEngine *engine);
  * in the meantime) engine is unchanged. Release with sdoe_string_free. */
 char *sdoe_engine_adopt(SdoeEngine *engine, SdoeEngine *snapshot);
 
+/* Cancels the command running on engine; callable from any thread while
+ * sdoe_call runs. With no command running, the next one is cancelled. The
+ * cancelled sdoe_call returns {"ok":false,"error":"cancelled"} and leaves the
+ * engine unchanged; a command that already completed its change succeeds.
+ * Returns at once. NULL is ignored. In the WebAssembly build commands run on
+ * the calling thread, so a cancel cannot arrive during a call. */
+void sdoe_engine_cancel(SdoeEngine *engine);
+
 /* Releases a string returned by sdoe_call, sdoe_engine_adopt or sdoe_version. */
 void sdoe_string_free(char *s);
 

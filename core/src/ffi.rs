@@ -11,6 +11,15 @@ use std::sync::Mutex;
 
 pub struct SdoeEngine {
     inner: Mutex<Engine>,
+    /// Outside the mutex, so that `sdoe_engine_cancel` works while a
+    /// command holds the lock.
+    cancel: crate::cancel::Canceller,
+}
+
+impl SdoeEngine {
+    fn wrap(engine: Engine) -> SdoeEngine {
+        SdoeEngine { cancel: engine.canceller(), inner: Mutex::new(engine) }
+    }
 }
 
 fn to_c(s: String) -> *mut c_char {
@@ -20,7 +29,7 @@ fn to_c(s: String) -> *mut c_char {
 /// Creates an engine with an empty project.
 #[unsafe(no_mangle)]
 pub extern "C" fn sdoe_engine_new() -> *mut SdoeEngine {
-    Box::into_raw(Box::new(SdoeEngine { inner: Mutex::new(Engine::new()) }))
+    Box::into_raw(Box::new(SdoeEngine::wrap(Engine::new())))
 }
 
 /// Destroys an engine. Passing NULL does nothing.
@@ -83,7 +92,7 @@ pub unsafe extern "C" fn sdoe_engine_snapshot(engine: *mut SdoeEngine) -> *mut S
     }
     let eng = unsafe { &*engine };
     match catch_unwind(AssertUnwindSafe(|| lock(eng).snapshot())) {
-        Ok(snap) => Box::into_raw(Box::new(SdoeEngine { inner: Mutex::new(snap) })),
+        Ok(snap) => Box::into_raw(Box::new(SdoeEngine::wrap(snap))),
         Err(_) => std::ptr::null_mut(),
     }
 }
@@ -108,6 +117,21 @@ pub unsafe extern "C" fn sdoe_engine_adopt(engine: *mut SdoeEngine, snapshot: *m
         Ok(Ok(())) => to_c(r#"{"ok":true}"#.into()),
         Ok(Err(e)) => to_c(serde_json::json!({"ok": false, "error": e}).to_string()),
         Err(_) => to_c(r#"{"ok":false,"error":"internal error"}"#.into()),
+    }
+}
+
+/// Cancels the command running on `engine` from another thread; when no
+/// command runs, the next one is cancelled. The cancelled `sdoe_call`
+/// returns {"ok":false,"error":"cancelled"} and leaves the engine unchanged.
+/// A command that already completed its change still succeeds. Does not
+/// wait for the command to stop. NULL is ignored.
+///
+/// # Safety
+/// `engine` must be a live handle or NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sdoe_engine_cancel(engine: *mut SdoeEngine) {
+    if !engine.is_null() {
+        unsafe { &*engine }.cancel.cancel();
     }
 }
 

@@ -490,6 +490,11 @@ pub fn coordinate_exchange(
         for _pass in 0..60 {
             let mut improved = false;
             for i in 0..pts.len() {
+                // Checkpoint once per design row; the caller reports the
+                // cancellation.
+                if crate::cancel::cancelled() {
+                    return None;
+                }
                 // Ordinary coordinates.
                 for &f in &coords {
                     let mut best_move: Option<(Coded, Vec<f64>, f64, (f64, f64, Vec<f64>, f64, Vec<f64>, f64))> = None;

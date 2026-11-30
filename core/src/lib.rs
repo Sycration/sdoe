@@ -7,6 +7,7 @@
 
 pub mod analysis;
 pub mod api;
+pub mod cancel;
 pub mod condition;
 pub mod design;
 pub mod examples;
