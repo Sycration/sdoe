@@ -58,6 +58,10 @@ QtObject {
         timer.start()
     }
 
+    // Cancels the commands that hold the busy overlay; their `done` and
+    // `failed` callbacks do not run.
+    function cancelBusy() { Backend.cancelBusy() }
+
     // Runs a command on a background thread without the busy overlay;
     // `reply({ok, result, error})` receives the reply.
     function fetch(method, params, reply) {
@@ -92,6 +96,10 @@ QtObject {
             const cb = api._pending[token]
             delete api._pending[token]
             const r = JSON.parse(result)
+            if (!r.ok && r.error === "cancelled" && !(cb && cb.reply)) {
+                api.message(qsTr("Cancelled"))
+                return
+            }
             if (cb && cb.reply) {
                 cb.reply(r)
             } else if (!r.ok) {

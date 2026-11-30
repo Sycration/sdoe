@@ -327,7 +327,16 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         background: Rectangle { color: "transparent" }
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.08) }
-        BusyIndicator { running: true }
+        ColumnLayout {
+            BusyIndicator { running: true; Layout.alignment: Qt.AlignHCenter }
+            // Without threads (WebAssembly) a cancel cannot reach a running command.
+            Button {
+                text: qsTr("Cancel")
+                visible: Qt.platform.os !== "wasm"
+                Layout.alignment: Qt.AlignHCenter
+                onClicked: Api.cancelBusy()
+            }
+        }
     }
 
     TextEdit { id: clip; visible: false }

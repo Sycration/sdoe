@@ -91,6 +91,15 @@ pub mod qobject {
         #[cxx_name = "callBackground"]
         fn call_background(self: Pin<&mut Backend>, method: &QString, params: &QString) -> i32;
 
+        /// Cancels the background command with the given token, if it runs.
+        #[qinvokable]
+        fn cancel(self: &Backend, token: i32);
+
+        /// Cancels every background command that holds the busy state.
+        #[qinvokable]
+        #[cxx_name = "cancelBusy"]
+        fn cancel_busy(self: &Backend);
+
         #[qinvokable]
         #[cxx_name = "readFile"]
         fn read_file(self: &Backend, url: &QString) -> QString;
@@ -248,6 +257,9 @@ pub struct BackendRust {
     /// Number of `callAsync` commands that have not finished; `busy` holds
     /// while it is above zero.
     running: i32,
+    /// Cancellation handles of the running background commands by token,
+    /// with whether the command holds the busy state.
+    cancellers: std::collections::HashMap<i32, (sdoe::cancel::Canceller, bool)>,
 }
 
 fn changed_flag(out: &str) -> bool {
@@ -329,16 +341,21 @@ fn run_command(job: impl FnOnce() + Send + 'static) {
     std::thread::spawn(job);
 }
 
-/// Runs a command on a snapshot of the engine, so that the engine lock is
-/// held only to take the snapshot and to adopt the result: synchronous calls
-/// from the interface thread do not wait for a long command. Undo and redo
-/// need the history and run on the engine itself.
-fn run_unlocked(method: &str, params: &str) -> String {
-    if method == "edit.undo" || method == "edit.redo" {
-        return engine().call(method, params);
-    }
-    let mut snap = engine().snapshot();
+/// Whether a command needs the undo history, which snapshots do not have,
+/// and so runs on the engine itself.
+fn needs_history(method: &str) -> bool {
+    method == "edit.undo" || method == "edit.redo"
+}
+
+/// Runs a command on a snapshot of the engine and adopts the result, so
+/// that the engine lock is held only to take the snapshot and to adopt:
+/// synchronous calls from the interface thread do not wait for a long
+/// command. A cancelled command changes nothing, so its snapshot is dropped.
+fn run_on_snapshot(mut snap: sdoe::Engine, method: &str, params: &str) -> String {
     let out = snap.call(method, params);
+    if serde_json::from_str::<Value>(&out).ok().and_then(|v| v.get("error").and_then(Value::as_str).map(|e| e == sdoe::cancel::CANCELLED)) == Some(true) {
+        return out;
+    }
     match engine().adopt(snap) {
         Ok(()) => out,
         Err(e) => json!({ "ok": false, "error": e }).to_string(),
@@ -396,10 +413,20 @@ impl qobject::Backend {
         self.as_mut().rust_mut().next_token = token;
         let qt = self.qt_thread();
         let (m, p) = (method.to_string(), params.to_string());
+        // The snapshot is taken here, on the interface thread, so that its
+        // canceller is registered before the command can start.
+        let snap = if needs_history(&m) { None } else { Some(engine().snapshot()) };
+        if let Some(s) = &snap {
+            self.as_mut().rust_mut().cancellers.insert(token, (s.canceller(), counted));
+        }
         run_command(move || {
-            let out = run_unlocked(&m, &p);
+            let out = match snap {
+                Some(s) => run_on_snapshot(s, &m, &p),
+                None => engine().call(&m, &p),
+            };
             let changed = changed_flag(&out);
             let _ = qt.queue(move |mut this| {
+                this.as_mut().rust_mut().cancellers.remove(&token);
                 if changed {
                     let r = this.revision + 1;
                     this.as_mut().set_revision(r);
@@ -414,6 +441,20 @@ impl qobject::Backend {
             });
         });
         token
+    }
+
+    fn cancel(&self, token: i32) {
+        if let Some((c, _)) = self.cancellers.get(&token) {
+            c.cancel();
+        }
+    }
+
+    fn cancel_busy(&self) {
+        for (c, counted) in self.cancellers.values() {
+            if *counted {
+                c.cancel();
+            }
+        }
     }
 
     fn read_file(&self, url: &QString) -> QString {
@@ -735,16 +776,36 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_snapshot_command_changes_nothing() {
+        // A cancelled mutation is rolled back and the snapshot is not adopted.
+        let before = engine().call("project.state", "{}");
+        let snap = engine().snapshot();
+        snap.canceller().cancel();
+        let out: serde_json::Value = serde_json::from_str(&run_on_snapshot(snap, "project.set", r#"{"title":"never"}"#)).unwrap();
+        assert_eq!(out["error"], serde_json::json!("cancelled"), "{out}");
+        assert_eq!(engine().call("project.state", "{}"), before);
+    }
+
+    #[test]
     fn background_commands_run_on_a_snapshot() {
         // Undo works after a command adopted from a snapshot, and undo itself
         // runs on the engine.
-        let out: serde_json::Value = serde_json::from_str(&run_unlocked("project.example", "{}")).unwrap();
+        let run = |m: &str, p: &str| {
+            if needs_history(m) {
+                return engine().call(m, p);
+            }
+            // The guard of `engine()` must end before `run_on_snapshot`
+            // locks again to adopt.
+            let snap = engine().snapshot();
+            run_on_snapshot(snap, m, p)
+        };
+        let out: serde_json::Value = serde_json::from_str(&run("project.example", "{}")).unwrap();
         assert_eq!(out["ok"], serde_json::json!(true));
         let title = |s: &str| -> String { serde_json::from_str::<serde_json::Value>(s).unwrap()["result"]["title"].as_str().unwrap().to_string() };
         let before = title(&engine().call("project.state", "{}"));
-        run_unlocked("project.set", r#"{"title":"Changed in background"}"#);
+        run("project.set", r#"{"title":"Changed in background"}"#);
         assert_eq!(title(&engine().call("project.state", "{}")), "Changed in background");
-        let out: serde_json::Value = serde_json::from_str(&run_unlocked("edit.undo", "{}")).unwrap();
+        let out: serde_json::Value = serde_json::from_str(&run("edit.undo", "{}")).unwrap();
         assert_eq!(out["ok"], serde_json::json!(true), "{out}");
         assert_eq!(title(&engine().call("project.state", "{}")), before);
     }
