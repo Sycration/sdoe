@@ -619,6 +619,48 @@ fn set_component(p: &Project, pt: &mut [Option<Coded>], fi: usize, z: f64) {
     }
 }
 
+/// Sets factors `a` and `b` of `pt` to `ca` and `cb`. Mixture components
+/// keep the blend on the simplex: with one mixture axis the other components
+/// are rescaled proportionally (as in [`set_component`]); with two, the
+/// remaining components share 1 - za - zb in their current proportions.
+/// Returns false when the pair is not a feasible blend (za + zb > 1, or two
+/// components that must sum to 1 and do not).
+fn set_pair(p: &Project, pt: &mut [Option<Coded>], a: usize, ca: Coded, b: usize, cb: Coded) -> bool {
+    match (p.factors[a].is_mixture(), p.factors[b].is_mixture()) {
+        (true, true) => {
+            let (za, zb) = (ca.num(), cb.num());
+            if za + zb > 1.0 + 1e-9 {
+                return false;
+            }
+            let mix: Vec<usize> = (0..p.factors.len()).filter(|&k| p.factors[k].is_mixture() && k != a && k != b).collect();
+            if mix.is_empty() && (za + zb - 1.0).abs() > 1e-9 {
+                return false;
+            }
+            let rest: f64 = mix.iter().map(|&k| pt[k].map(|c| c.num()).unwrap_or(0.0)).sum();
+            for &k in &mix {
+                let v = pt[k].map(|c| c.num()).unwrap_or(0.0);
+                let nv = if rest > 1e-12 { v / rest * (1.0 - za - zb) } else { (1.0 - za - zb) / mix.len() as f64 };
+                pt[k] = Some(Coded::Num(nv));
+            }
+            pt[a] = Some(ca);
+            pt[b] = Some(cb);
+        }
+        (true, false) => {
+            set_component(p, pt, a, ca.num());
+            pt[b] = Some(cb);
+        }
+        (false, true) => {
+            pt[a] = Some(ca);
+            set_component(p, pt, b, cb.num());
+        }
+        (false, false) => {
+            pt[a] = Some(ca);
+            pt[b] = Some(cb);
+        }
+    }
+    true
+}
+
 fn actual_x(p: &Project, fi: usize, c: Coded) -> f64 {
     match p.decode(fi, c) {
         crate::project::Value::Num(x) if !p.factors[fi].is_categorical() => {
@@ -722,8 +764,9 @@ pub fn interaction(p: &Project, fit: &Fit, rid: u64, a: usize, b: usize, current
         let mut ys = Vec::new();
         for c in factor_sweep(p, a, 25) {
             let mut pt = current.to_vec();
-            pt[a] = Some(c);
-            pt[b] = Some(tb);
+            if !set_pair(p, &mut pt, a, c, b, tb) {
+                continue;
+            }
             if let Some(pr) = fit.predict_point(&pt, 0.05) {
                 xs.push(actual_x(p, a, c));
                 ys.push(pr.y);
@@ -752,30 +795,12 @@ fn grid_values(p: &Project, fit: &Fit, a: usize, b: usize, current: &[Option<Cod
     let sb = factor_sweep(p, b, n);
     let xs: Vec<f64> = sa.iter().map(|&c| actual_x(p, a, c)).collect();
     let ys: Vec<f64> = sb.iter().map(|&c| actual_x(p, b, c)).collect();
-    let both_mix = p.factors[a].is_mixture() && p.factors[b].is_mixture();
     let mut grid = vec![vec![f64::NAN; sa.len()]; sb.len()];
     for (j, &cb) in sb.iter().enumerate() {
         for (i, &ca) in sa.iter().enumerate() {
             let mut pt = current.to_vec();
-            if both_mix {
-                let (za, zb) = (ca.num(), cb.num());
-                if za + zb > 1.0 + 1e-9 {
-                    continue;
-                }
-                let mix: Vec<usize> = (0..p.factors.len()).filter(|&k| p.factors[k].is_mixture() && k != a && k != b).collect();
-                let rest: f64 = mix.iter().map(|&k| current[k].map(|c| c.num()).unwrap_or(0.0)).sum();
-                for &k in &mix {
-                    let v = current[k].map(|c| c.num()).unwrap_or(0.0);
-                    pt[k] = Some(Coded::Num(if rest > 1e-12 { v / rest * (1.0 - za - zb) } else { (1.0 - za - zb) / mix.len().max(1) as f64 }));
-                }
-                if mix.is_empty() && (za + zb - 1.0).abs() > 1e-9 {
-                    continue;
-                }
-                pt[a] = Some(ca);
-                pt[b] = Some(cb);
-            } else {
-                pt[a] = Some(ca);
-                pt[b] = Some(cb);
+            if !set_pair(p, &mut pt, a, ca, b, cb) {
+                continue;
             }
             if let Some(pr) = fit.predict_point(&pt, 0.05) {
                 grid[j][i] = pr.y;
