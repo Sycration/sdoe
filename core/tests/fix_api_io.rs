@@ -214,3 +214,36 @@ fn csv_export_writes_short_exact_numbers() {
     let again = export_rows(&mut e2);
     assert_eq!(rows.last(), again.last());
 }
+
+#[test]
+fn parse_num_does_not_read_thousands_separators_as_decimals() {
+    use sdoe::format::parse_num;
+    assert_eq!(parse_num("1,5"), Some(1.5));
+    assert_eq!(parse_num("-2,25"), Some(-2.25));
+    assert_eq!(parse_num("0,123"), Some(0.123));
+    assert_eq!(parse_num("12,3456"), Some(12.3456));
+    assert_eq!(parse_num("1.234"), Some(1.234));
+    assert_eq!(parse_num("1,234"), None);
+    assert_eq!(parse_num("-2,345"), None);
+    assert_eq!(parse_num("123,456"), None);
+    assert_eq!(parse_num("1,234.5"), None);
+}
+
+#[test]
+fn import_reads_comma_numbers_by_delimiter() {
+    // tab-delimited: 1,234 is not a number (no silent 1.234); 1,5 is 1.5
+    let mut e = sdoe::Engine::new();
+    let pre = call(&mut e, "import.preview", json!({"text": "a\tb\n1,234\t1,5\n2,345\t2,5\n"}));
+    assert_eq!(pre["columns"][0]["numeric"], json!(false));
+    assert_eq!(pre["columns"][1]["numeric"], json!(true));
+    assert_eq!(pre["columns"][1]["max"], json!(2.5));
+    // semicolon-delimited: the comma is always a decimal comma
+    let pre = call(&mut e, "import.preview", json!({"text": "a;b\n1,234;1,5\n2,345;2,5\n"}));
+    assert_eq!(pre["columns"][0]["numeric"], json!(true));
+    assert_eq!(pre["columns"][0]["min"], json!(1.234));
+    assert_eq!(pre["columns"][0]["max"], json!(2.345));
+    call(&mut e, "import.apply", json!({"text": "a;y\n1,234;1,5\n2,345;2,5\n", "mapping": ["new_factor", "new_response"]}));
+    let csv = call(&mut e, "export.csv", json!({}))["text"].as_str().unwrap().to_string();
+    assert!(csv.contains(",1.234,1.5,"), "{csv}");
+    assert!(csv.contains(",2.345,2.5,"), "{csv}");
+}

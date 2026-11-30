@@ -113,7 +113,7 @@ One row per factor. The columns are:
 | Levels | Values of discrete and categorical factors. | Comma-separated list. Read-only for other types. |
 | Condition | Rule that makes the factor apply in some runs only. | See [Conditional factors](#conditional-factors). |
 
-A new factor is Continuous on -1 to 1 with the role Controlled. Numbers accept a decimal point or a single decimal comma (`1,5`).
+A new factor is Continuous on -1 to 1 with the role Controlled. Numbers accept a decimal point or a single decimal comma (`1,5`). Text such as `1,234` (one to three digits, a comma, three digits) is rejected, because it could be a thousands separator: write `1.234` or `1234`.
 
 For a continuous factor, a Low at or above the current High moves High by the same amount, and a High at or below the current Low moves Low by the same amount. A range can therefore be entered in either order: to change -1 to 1 into 30 to 70, enter 30 in Low (High becomes 32), then 70 in High. For a mixture component, Low must stay below High and High above Low.
 
@@ -319,7 +319,7 @@ Requirements for the text:
 - double quotes around fields that contain the delimiter or line breaks; `""` inside quotes stands for one quote;
 - empty lines are skipped, and a leading byte-order mark is ignored.
 
-The decimal separator is a point. A single decimal comma is also read (`1,5`) when the text has no point, so with a comma delimiter, write such numbers in quotes or use a semicolon as the delimiter.
+The decimal separator is a point. A single decimal comma is also read (`1,5`) when the text has no point, so with a comma delimiter, write such numbers in quotes or use a semicolon as the delimiter. With a semicolon delimiter every comma inside a number is a decimal comma (`1,234` is 1.234); with any other delimiter `1,234` is not read as a number, because it could be a thousands separator.
 
 ### The dialog
 

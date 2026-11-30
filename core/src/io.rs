@@ -324,9 +324,23 @@ pub fn import_targets(p: &Project) -> Vec<(String, String)> {
     t
 }
 
-pub fn import_preview(p: &Project, text: &str) -> Result<ImportPreview, String> {
+/// Delimiter and rows of import text. With the delimiter `;` a comma inside a
+/// number is a decimal comma, so such cells are rewritten with a point.
+fn import_rows(text: &str) -> (char, Vec<Vec<String>>) {
     let delim = detect_delimiter(text);
-    let rows = parse_delimited(text, delim);
+    let mut rows = parse_delimited(text, delim);
+    if delim == ';' {
+        for r in rows.iter_mut().skip(1) {
+            for c in r.iter_mut() {
+                *c = format::decimal_commas_to_points(c);
+            }
+        }
+    }
+    (delim, rows)
+}
+
+pub fn import_preview(p: &Project, text: &str) -> Result<ImportPreview, String> {
+    let (delim, rows) = import_rows(text);
     if rows.len() < 2 {
         return Err("the text needs a header line and at least one data line".into());
     }
@@ -400,8 +414,7 @@ pub struct ImportReport {
 
 /// Imports rows as runs according to the column mapping (one target per column).
 pub fn import_apply(p: &mut Project, text: &str, mapping: &[String], replace: bool) -> Result<ImportReport, String> {
-    let delim = detect_delimiter(text);
-    let rows = parse_delimited(text, delim);
+    let (_, rows) = import_rows(text);
     if rows.len() < 2 {
         return Err("no data rows".into());
     }
