@@ -1,11 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 import Sdoe
+import "PlotMath.js" as PM
 
 // Draws an engine plot description (axes, series, heat maps, 3D polygons).
 Item {
     id: root
     property var plot: null
+    Accessible.role: Accessible.Graphic
+    Accessible.name: plot && plot.title ? plot.title : qsTr("Plot")
     property bool compact: false
     property real azimuth: 35
     property real elevation: 30
@@ -85,8 +88,8 @@ Item {
         if (hasScale) mr += 54
         const pl = ml, pt = mt, pw = Math.max(10, w - ml - mr), ph = Math.max(10, h - mt - mb)
         const x0 = p.x.min, x1 = p.x.max, y0 = p.y.min, y1 = p.y.max
-        const sx = x => pl + (x - x0) / (x1 - x0) * pw
-        const sy = y => pt + ph - (y - y0) / (y1 - y0) * ph
+        const sx = x => PM.scale(x, x0, x1, pl, pl + pw)
+        const sy = y => PM.scale(y, y0, y1, pt + ph, pt)
         root._geom = { pl: pl, pt: pt, pw: pw, ph: ph, x0: x0, x1: x1, y0: y0, y1: y1 }
 
         if (p.title) {
@@ -119,6 +122,7 @@ Item {
             if (isMatrix) {
                 for (let j = 0; j < hm.ny; j++) for (let i = 0; i < hm.nx; i++) {
                     const v = hm.values[j * hm.nx + i]
+                    if (!PM.ok(v)) continue
                     ctx.fillStyle = Theme.heat((v - hm.vmin) / span).toString()
                     const xa = sx(i - 0.5), xb = sx(i + 0.5), ya = sy(j - 0.5), yb = sy(j + 0.5)
                     ctx.fillRect(Math.min(xa, xb), Math.min(ya, yb), Math.abs(xb - xa) + 0.5, Math.abs(yb - ya) + 0.5)
@@ -127,7 +131,7 @@ Item {
                 const dx = (hm.x1 - hm.x0) / Math.max(1, hm.nx - 1), dy = (hm.y1 - hm.y0) / Math.max(1, hm.ny - 1)
                 for (let j = 0; j < hm.ny; j++) for (let i = 0; i < hm.nx; i++) {
                     const v = hm.values[j * hm.nx + i]
-                    if (v === null || !isFinite(v)) continue
+                    if (!PM.ok(v)) continue
                     ctx.fillStyle = Theme.heat((v - hm.vmin) / span).toString()
                     const cx = hm.x0 + i * dx, cy = hm.y0 + j * dy
                     const xa = sx(cx - dx / 2), xb = sx(cx + dx / 2), ya = sy(cy + dy / 2), yb = sy(cy - dy / 2)
@@ -259,17 +263,14 @@ Item {
         case "line":
         case "linepoints": {
             ctx.beginPath()
-            let started = false
-            for (let i = 0; i < n; i++) {
-                if (s.y[i] === null || !isFinite(s.y[i])) { started = false; continue }
-                const X = sx(s.x[i]), Y = sy(s.y[i])
-                if (!started) { ctx.moveTo(X, Y); started = true } else ctx.lineTo(X, Y)
+            for (const run of PM.runs(s.x, s.y)) {
+                run.forEach((q, i) => { if (i === 0) ctx.moveTo(sx(q[0]), sy(q[1])); else ctx.lineTo(sx(q[0]), sy(q[1])) })
             }
             ctx.stroke()
             if (s.kind === "linepoints") {
                 ctx.setLineDash([])
                 for (let i = 0; i < n; i++) {
-                    if (!isFinite(s.y[i])) continue
+                    if (!PM.allOk(s.x[i], s.y[i])) continue
                     ctx.beginPath(); ctx.arc(sx(s.x[i]), sy(s.y[i]), 3.5, 0, 2 * Math.PI); ctx.fill()
                 }
             }
@@ -278,7 +279,7 @@ Item {
         case "points": {
             ctx.setLineDash([])
             for (let i = 0; i < n; i++) {
-                if (s.x[i] === null || s.y[i] === null || !isFinite(s.x[i]) || !isFinite(s.y[i])) continue
+                if (!PM.allOk(s.x[i], s.y[i])) continue
                 const X = sx(s.x[i]), Y = sy(s.y[i])
                 ctx.beginPath()
                 ctx.arc(X, Y, root.compact ? 3 : 3.8, 0, 2 * Math.PI)
@@ -289,18 +290,27 @@ Item {
             break
         }
         case "band": {
+            // Each run of points with a complete bound forms one polygon.
             ctx.globalAlpha = 0.18
-            ctx.beginPath()
-            for (let i = 0; i < n; i++) { const X = sx(s.x[i]), Y = sy(s.y[i]); if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y) }
-            for (let i = n - 1; i >= 0; i--) ctx.lineTo(sx(s.x[i]), sy(s.y2[i]))
-            ctx.closePath()
-            ctx.fill()
+            let start = 0
+            for (let i = 0; i <= n; i++) {
+                if (i < n && PM.allOk(s.x[i], s.y[i], s.y2[i])) continue
+                if (i - start >= 2) {
+                    ctx.beginPath()
+                    for (let k = start; k < i; k++) { const X = sx(s.x[k]), Y = sy(s.y[k]); if (k === start) ctx.moveTo(X, Y); else ctx.lineTo(X, Y) }
+                    for (let k = i - 1; k >= start; k--) ctx.lineTo(sx(s.x[k]), sy(s.y2[k]))
+                    ctx.closePath()
+                    ctx.fill()
+                }
+                start = i + 1
+            }
             ctx.globalAlpha = 1
             break
         }
         case "errorbars": {
             ctx.setLineDash([])
             for (let i = 0; i < n; i++) {
+                if (!PM.allOk(s.x[i], s.y[i], s.y2[i])) continue
                 const X = sx(s.x[i])
                 ctx.beginPath()
                 ctx.moveTo(X, sy(s.y[i])); ctx.lineTo(X, sy(s.y2[i]))
@@ -312,10 +322,11 @@ Item {
         }
         case "bars": {
             let step = pw / Math.max(1, n)
-            if (n > 1) step = Math.min(step, Math.abs(sx(s.x[1]) - sx(s.x[0])))
+            if (n > 1 && PM.allOk(s.x[0], s.x[1])) step = Math.min(step, Math.abs(sx(s.x[1]) - sx(s.x[0])))
             const bw = Math.max(2, Math.min(28, step * 0.7))
             const base = sy(Math.max(root.plot.y.min, Math.min(0, root.plot.y.max)))
             for (let i = 0; i < n; i++) {
+                if (!PM.allOk(s.x[i], s.y[i])) continue
                 const X = sx(s.x[i]), Y = sy(s.y[i])
                 ctx.fillRect(X - bw / 2, Math.min(Y, base), bw, Math.abs(base - Y))
             }
@@ -325,6 +336,7 @@ Item {
             const bh = Math.max(3, Math.min(22, ph / Math.max(1, n) * 0.7))
             const base = sx(0)
             for (let i = 0; i < n; i++) {
+                if (!PM.allOk(s.x[i], s.y[i])) continue
                 ctx.fillStyle = (s.values && s.values[i] < 0) ? Theme.seriesColor(1).toString() : col
                 const X = sx(s.x[i]), Y = sy(s.y[i])
                 ctx.fillRect(Math.min(base, X), Y - bh / 2, Math.abs(X - base), bh)
@@ -334,21 +346,21 @@ Item {
         case "hline": {
             ctx.lineWidth = 1.2
             ctx.beginPath()
-            for (const y of s.y) { const Y = Math.round(sy(y)) + 0.5; ctx.moveTo(pl, Y); ctx.lineTo(pl + pw, Y) }
+            for (const y of s.y) { if (!PM.ok(y)) continue; const Y = Math.round(sy(y)) + 0.5; ctx.moveTo(pl, Y); ctx.lineTo(pl + pw, Y) }
             ctx.stroke()
             break
         }
         case "vline": {
             ctx.lineWidth = 1.2
             ctx.beginPath()
-            for (const x of s.x) { if (x === null || !isFinite(x)) continue; const X = Math.round(sx(x)) + 0.5; ctx.moveTo(X, pt); ctx.lineTo(X, pt + ph) }
+            for (const x of s.x) { if (!PM.ok(x)) continue; const X = Math.round(sx(x)) + 0.5; ctx.moveTo(X, pt); ctx.lineTo(X, pt + ph) }
             ctx.stroke()
             break
         }
         case "segments": {
             ctx.lineWidth = root.plot.kind === "3d" ? 1 : 1.1
             ctx.beginPath()
-            for (let i = 0; i + 1 < n; i += 2) { ctx.moveTo(sx(s.x[i]), sy(s.y[i])); ctx.lineTo(sx(s.x[i + 1]), sy(s.y[i + 1])) }
+            for (let i = 0; i + 1 < n; i += 2) { if (!PM.allOk(s.x[i], s.y[i], s.x[i + 1], s.y[i + 1])) continue; ctx.moveTo(sx(s.x[i]), sy(s.y[i])); ctx.lineTo(sx(s.x[i + 1]), sy(s.y[i + 1])) }
             ctx.stroke()
             break
         }
@@ -358,6 +370,7 @@ Item {
             ctx.textAlign = "left"
             ctx.textBaseline = "bottom"
             for (let i = 0; i < n; i++) {
+                if (!PM.allOk(s.x[i], s.y[i])) continue
                 const X = sx(s.x[i]) + 4, Y = sy(s.y[i]) - 2
                 const t = s.labels[i]
                 if (root.plot.heatmap && root.plot.kind !== "matrix") {
@@ -379,6 +392,9 @@ Item {
             ctx.lineWidth = 0.4
             ctx.strokeStyle = Theme.dark ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.35)"
             for (let k = 0; k < s.values.length; k++) {
+                let good = PM.ok(s.values[k])
+                for (let j = 0; j < 4 && good; j++) good = PM.allOk(s.x[4 * k + j], s.y[4 * k + j])
+                if (!good) continue
                 ctx.fillStyle = Theme.heat((s.values[k] - lo) / span).toString()
                 ctx.beginPath()
                 for (let j = 0; j < 4; j++) {

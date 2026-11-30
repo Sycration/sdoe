@@ -1,4 +1,4 @@
-use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+use cxx_qt_build::{CxxQtBuilder, QResource, QResources, QmlFile, QmlModule};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -138,6 +138,7 @@ fn main() {
         "qml/FitMenu.qml",
         "qml/FitComboBox.qml",
         "qml/HelpWindow.qml",
+        "qml/ValueField.qml",
     ];
     for f in qml {
         println!("cargo:rerun-if-changed={f}");
@@ -149,7 +150,13 @@ fn main() {
         .iter()
         .map(|f| QmlFile::from(f).singleton(f.ends_with("Theme.qml") || f.ends_with("Api.qml")))
         .collect();
-    let mut builder = CxxQtBuilder::new_qml_module(QmlModule::new("Sdoe").qml_files(files));
+    // JavaScript libraries of the QML files (`.pragma library`), next to them.
+    let js = ["qml/PlotMath.js", "qml/SheetLogic.js", "qml/Input.js"];
+    for f in js {
+        println!("cargo:rerun-if-changed={f}");
+    }
+    let js_resources = QResources::new().resource(QResource::new().prefix("/qt/qml/Sdoe").files(js));
+    let mut builder = CxxQtBuilder::new_qml_module(QmlModule::new("Sdoe").qml_files(files)).qrc_resources(js_resources);
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("emscripten") {
         println!("cargo:rerun-if-env-changed=QMAKE");
         builder = builder.cpp_file(webassembly(&qml));
