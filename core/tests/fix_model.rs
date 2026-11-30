@@ -365,3 +365,110 @@ fn one_is_the_identity_in_a_formula_product() {
     assert!(err.contains("not a term"), "{err}");
 }
 
+/// A constant response gave an intercept t of inf.
+#[test]
+fn constant_response_has_blank_t_p_and_press() {
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &linear_data(&[5.0; 6])));
+    set_model(&mut e, "A", None);
+    let fit = call(&mut e, "analysis.fit", json!({"response": "100"}));
+    let c = &fit["coefficients"];
+    for r in rows(c) {
+        assert_eq!(r[col(c, "t")], "", "t of {}: {r:?}", r[0]);
+        assert_eq!(r[col(c, "p")], "", "p of {}: {r:?}", r[0]);
+    }
+    assert_eq!(stat(&fit, "PRESS"), "");
+}
+
+/// A saturated fit printed rounding noise (3e-30) as the residual SS at df 0.
+#[test]
+fn saturated_fit_prints_zero_residual_ss() {
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &[(vec![-1.0], 0.1), (vec![1.0], 0.3)]));
+    set_model(&mut e, "A", None);
+    let fit = call(&mut e, "analysis.fit", json!({"response": "100"}));
+    let a = &fit["anova"];
+    let r = row_of(a, "Residual");
+    assert_eq!(r[col(a, "df")], "0");
+    assert_eq!(r[col(a, "Sum of squares")], "0");
+}
+
+/// With exact replicates and a real lack of fit, F was blank while p read "< 0.0001".
+#[test]
+fn lack_of_fit_with_zero_pure_error_shows_f_and_p_together() {
+    let data = [(-1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, 1.0), (1.0, 0.0), (1.0, 0.0)].map(|(a, y)| (vec![a], y));
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &data));
+    set_model(&mut e, "A", None);
+    let fit = call(&mut e, "analysis.fit", json!({"response": "100"}));
+    let a = &fit["anova"];
+    let r = row_of(a, "Lack of fit");
+    assert_eq!(r[col(a, "F")], "inf");
+    assert_eq!(r[col(a, "p")], "< 0.0001");
+}
+
+/// PRESS and predicted R² were blank with no explanation when a run has leverage 1.
+#[test]
+fn blank_press_comes_with_a_note() {
+    let data = [(-1.0, 1.0), (-1.0, 1.2), (0.0, 0.2), (1.0, 2.0), (1.0, 2.3)].map(|(a, y)| (vec![a], y));
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &data));
+    set_model(&mut e, "A + A^2", None);
+    let fit = call(&mut e, "analysis.fit", json!({"response": "100"}));
+    assert_eq!(stat(&fit, "PRESS"), "");
+    let w: Vec<String> = fit["warnings"].as_array().unwrap().iter().map(|w| w.as_str().unwrap().to_string()).collect();
+    assert!(w.iter().any(|w| w.contains("PRESS") && w.contains("leverage 1")), "{w:?}");
+}
+
+/// Lenth's PSE took the block effect into account.
+#[test]
+fn lenth_pse_excludes_block_columns() {
+    let p: Project = serde_json::from_value(block_project()).unwrap();
+    let mut e = engine_with_project(&block_project());
+    set_model(&mut e, "A + B + C + A*B", None);
+    let _ = p;
+    let fit = sdoe::results::fit_for(&e.project, RID).unwrap();
+    let sc = sdoe::model::effects::screen(&fit, 0.05);
+    let get = |l: &str| sc.effects.iter().find(|e| e.label == l).unwrap().effect.abs();
+    let abs = [get("A"), get("B"), get("A*B")];
+    assert!((abs[0] - 1.0).abs() < 1e-9 && (abs[1] - 1.2).abs() < 1e-9 && (abs[2] - 1.4).abs() < 1e-9, "{abs:?}");
+    let mut v = abs.to_vec();
+    v.sort_by(|a, b| a.total_cmp(b));
+    let s0 = 1.5 * v[1];
+    let trimmed: Vec<f64> = v.iter().cloned().filter(|a| *a < 2.5 * s0).collect();
+    let mut t = trimmed.clone();
+    t.sort_by(|a, b| a.total_cmp(b));
+    let expected = 1.5 * t[t.len() / 2];
+    assert!((sc.pse - expected).abs() < 1e-9, "pse {} expected {expected}", sc.pse);
+}
+
+/// Groups without a finite S/N ratio entered the table and the level means.
+#[test]
+fn robustness_leaves_out_groups_with_non_finite_sn() {
+    let data = [(-1.0, 4.0), (-1.0, 5.0), (0.0, 0.0), (0.0, 2.0), (1.0, 6.0), (1.0, 7.0), (1.0, 8.0)].map(|(a, y)| (vec![a], y));
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &data));
+    let out = call(&mut e, "analysis.robustness", json!({"response": "100", "sn": "larger"}));
+    assert_eq!(out["excluded"], json!(1));
+    assert_eq!(rows(&out["table"]).len(), 2);
+    assert!(out["note"].as_str().unwrap().contains("1 setting group"));
+    for r in rows(&out["table"]) {
+        assert!(r.last().unwrap().parse::<f64>().unwrap().is_finite(), "{r:?}");
+    }
+}
+
+/// Box-Cox used the rows that the current transform keeps, so a negative run vanished under sqrt.
+#[test]
+fn box_cox_uses_all_usable_runs_regardless_of_the_transform() {
+    let data = linear_data(&[1.0, 2.0, 4.0, 3.0, 6.0, -1.0]);
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &data));
+    set_model(&mut e, "A", Some("sqrt"));
+    let fit = sdoe::results::fit_for(&e.project, RID).unwrap();
+    assert_eq!(fit.input.skipped_transform, 1);
+    let err = sdoe::model::effects::box_cox(&fit, 0.05).unwrap_err();
+    assert!(err.contains("positive"), "{err}");
+    // With positive responses the profile does not depend on the transform in use.
+    let data = linear_data(&[1.0, 2.0, 4.0, 3.0, 6.0, 5.0]);
+    let mut e = engine_with_project(&build(vec![cont(1, -1.0, 1.0)], &data));
+    set_model(&mut e, "A", None);
+    let a = sdoe::model::effects::box_cox(&sdoe::results::fit_for(&e.project, RID).unwrap(), 0.05).unwrap();
+    set_model(&mut e, "A", Some("ln"));
+    let b = sdoe::model::effects::box_cox(&sdoe::results::fit_for(&e.project, RID).unwrap(), 0.05).unwrap();
+    assert_eq!(a.ln_sse, b.ln_sse);
+}
+

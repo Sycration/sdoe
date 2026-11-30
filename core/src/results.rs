@@ -72,10 +72,12 @@ pub fn anova_table(fit: &Fit) -> Table {
     let row = |r: &crate::model::fit::AnovaRow| {
         vec![
             r.source.clone(),
-            num(r.ss, 6),
+            // With no degrees of freedom the sum of squares is rounding noise.
+            if r.df == 0.0 { "0".into() } else { num(r.ss, 6) },
             num(r.df, 4),
             num(r.ms, 6),
-            if r.f.is_finite() { format::fixed(r.f, 3) } else { String::new() },
+            // F is infinite when the denominator mean square is exactly 0.
+            if r.f.is_nan() { String::new() } else { format::fixed(r.f, 3) },
             pval(r.p),
         ]
     };
@@ -209,6 +211,23 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
     }
     if fit.df_resid <= 0.0 {
         w.push("No residual degrees of freedom: p-values need replicates or fewer terms (see the half-normal plot).".into());
+    }
+    if fit.df_resid > 0.0 && fit.press.is_nan() {
+        let full: Vec<String> = fit
+            .leverage
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| **h >= 1.0 - 1e-10)
+            .map(|(i, _)| p.runs[inp.rows[i]].run_order.to_string())
+            .collect();
+        if !full.is_empty() {
+            w.push(format!(
+                "PRESS and predicted R² are not available: run {} has leverage 1, so the model alone determines its fitted value (for example a single run at a point that a term needs) and it cannot be predicted by leaving it out.",
+                full.join(", ")
+            ));
+        } else {
+            w.push("PRESS and predicted R² are not available: the fit is exact (the residuals are rounding noise).".into());
+        }
     }
     if fit.adj_r2.is_finite() && fit.pred_r2.is_finite() && fit.adj_r2 - fit.pred_r2 > 0.2 {
         w.push("Predicted R² is much lower than adjusted R²: consider removing insignificant terms or a transform.".into());
@@ -969,7 +988,11 @@ pub fn robustness(p: &Project, rid: u64, sn: &str) -> Result<Json, String> {
             }
         }
     };
-    let usable: Vec<&(Vec<String>, Vec<f64>)> = groups.iter().filter(|g| g.1.len() >= if sn == "nominal" { 2 } else { 1 }).collect();
+    let enough: Vec<&(Vec<String>, Vec<f64>)> = groups.iter().filter(|g| g.1.len() >= if sn == "nominal" { 2 } else { 1 }).collect();
+    // Groups without a finite S/N (a zero response under "larger", zero
+    // variance under "nominal", infinite values) are left out and counted.
+    let usable: Vec<&(Vec<String>, Vec<f64>)> = enough.iter().cloned().filter(|g| sn_of(&g.1).is_finite()).collect();
+    let excluded = enough.len() - usable.len();
     if usable.len() < 2 {
         return Err("signal-to-noise analysis needs repeated observations at the same controlled settings (crossed noise conditions or replicates)".into());
     }
@@ -1041,10 +1064,17 @@ pub fn robustness(p: &Project, rid: u64, sn: &str) -> Result<Json, String> {
     for pl in plots.iter_mut().step_by(2) {
         pl.y = ax.clone();
     }
+    let note = if excluded > 0 {
+        format!("{excluded} setting group{} left out: the S/N ratio is not finite (a zero response for larger-is-better, or no variance for nominal-is-best).", if excluded == 1 { "" } else { "s" })
+    } else {
+        String::new()
+    };
     Ok(json!({
         "table": table,
         "plots": plots,
         "best": best,
+        "excluded": excluded,
+        "note": note,
     }))
 }
 

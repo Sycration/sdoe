@@ -57,8 +57,21 @@ pub fn screen(fit: &Fit, alpha: f64) -> EffectScreen {
         }
         effects.push(Effect { label: col.label.clone(), column: ci, effect: column_span(layout, &col.parts) * fit.coef[ci], t: fit.t[ci] });
     }
-    let m = effects.len();
-    let abs: Vec<f64> = effects.iter().map(|e| e.effect.abs()).collect();
+    // Lenth's PSE uses the main effects and interactions of the designed
+    // factors with two settings (continuous factors count as two-level); the
+    // squares, block and environmental columns and categorical dummy columns of
+    // factors with more than two levels are left out. When no column
+    // qualifies, every effect column takes part.
+    let in_lenth = |e: &Effect| {
+        layout.columns[e.column].parts.iter().all(|part| match *part {
+            ColPart::Num { factor, power } => power == 1 && fit.input.lenth_factor.get(factor).copied().unwrap_or(false),
+            ColPart::Cat { factor, .. } => fit.input.lenth_factor.get(factor).copied().unwrap_or(false),
+        })
+    };
+    let selected: Vec<usize> = (0..effects.len()).filter(|&i| in_lenth(&effects[i])).collect();
+    let selected = if selected.is_empty() { (0..effects.len()).collect() } else { selected };
+    let m = selected.len();
+    let abs: Vec<f64> = selected.iter().map(|&i| effects[i].effect.abs()).collect();
     let s0 = 1.5 * stats::median(&abs);
     let trimmed: Vec<f64> = abs.iter().cloned().filter(|a| *a < 2.5 * s0).collect();
     let pse = if trimmed.is_empty() { s0 } else { 1.5 * stats::median(&trimmed) };
@@ -120,13 +133,22 @@ pub fn transform_labels() -> Vec<String> {
 
 /// Box-Cox profile for the model structure of `fit` (on the raw response).
 pub fn box_cox(fit: &Fit, alpha: f64) -> Result<BoxCox, String> {
-    let y = &fit.input.y_raw;
+    // Raw responses of every usable run, including the runs that the current
+    // transform cannot handle (for example y <= 0 under ln).
+    let inp = &fit.input;
+    let mut y = inp.y_raw.clone();
+    y.extend(&inp.transform_dropped_y);
+    let mut xm = inp.x.clone();
+    for i in 0..inp.transform_dropped_x.rows {
+        xm.push_row(&inp.transform_dropped_x.row(i));
+    }
+    let y = &y;
     if y.iter().any(|v| *v <= 0.0) {
         return Err("Box-Cox requires all response values to be positive".into());
     }
     let n = y.len() as f64;
     let g = (y.iter().map(|v| v.ln()).sum::<f64>() / n).exp();
-    let d = LsqDecomp::new(&fit.input.x, ALIAS_TOL);
+    let d = LsqDecomp::new(&xm, ALIAS_TOL);
     let df = n - d.rank() as f64;
     if df <= 0.0 {
         return Err("Box-Cox requires residual degrees of freedom".into());
