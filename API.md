@@ -99,7 +99,12 @@ a JSON object produce an error.
 
 - **Ids.** Factors and responses are referred to by id, given as a string
   (`"6"`) in parameters and results. `factors.list` and `responses.list` list
-  them.
+  them. A response id that does not exist is an error (`unknown response`).
+- **Indices.** Row, column and other index parameters are non-negative
+  integers (a JSON number or a decimal string). A negative, fractional or
+  non-finite number, or one above 2^53 - 1, is an error. The same holds for
+  every entry of `rows` arrays; `import.apply` needs a text entry for each
+  `mapping` element.
 - **Values.** Factor values are text in actual units: numbers (`"12.5"`,
   `"1e-3"`) or categorical level names (case-insensitive).
 - **Points.** Point parameters (`values`, `env`) are objects
@@ -152,7 +157,7 @@ Each sheet ends with an empty placeholder row; typing into it adds an entry.
 | Method | Parameters | Result |
 |---|---|---|
 | `sheet.get` | `sheet` | Sheet (see below). |
-| `sheet.set` | `sheet`, `row`, `col`, `text` | Sets one cell from text. |
+| `sheet.set` | `sheet`, `row`, `col`, `text` | Sets one cell from text. `row` is a zero-based index of an entry or the empty placeholder row after the last entry (which adds an entry); a larger `row` is an error. |
 | `sheet.paste` | `sheet`, `row`, `col`, `text` | Pastes delimited text from the given cell onward, adding rows as needed. Returns `{errors: [..]}` for cells that could not be set. The delimiter is a tab if the text contains one, otherwise `;`, otherwise `,` for multi-line text. |
 | `sheet.clear` | `sheet`, `top`, `left`, `bottom`, `right` | Clears the cells of the rectangle in one change. The empty row, read-only cells and cells that need a value keep their contents. |
 | `sheet.copy` | `sheet`, `top`, `left`, `bottom`, `right`, `header` (default false) | `{text}`: tab-separated cell texts; `header` adds the column titles. |

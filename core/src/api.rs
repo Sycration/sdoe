@@ -42,12 +42,41 @@ fn arg_str<'a>(a: &'a Map<String, Json>, k: &str) -> Result<&'a str, String> {
     a.get(k).and_then(|v| v.as_str()).ok_or_else(|| format!("missing '{k}'"))
 }
 
+/// Largest integer that a JSON number holds exactly.
+const MAX_EXACT_INT: f64 = 9007199254740991.0;
+
+/// Reads a non-negative integer given as a JSON number or a decimal string.
+fn json_u64(v: &Json) -> Option<u64> {
+    match v {
+        Json::Number(n) => n.as_u64().or_else(|| n.as_f64().filter(|f| *f >= 0.0 && f.fract() == 0.0 && *f <= MAX_EXACT_INT).map(|f| f as u64)),
+        Json::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
 fn arg_u64(a: &Map<String, Json>, k: &str) -> Result<u64, String> {
     match a.get(k) {
-        Some(Json::Number(n)) => n.as_u64().or_else(|| n.as_f64().map(|f| f as u64)).ok_or_else(|| format!("bad '{k}'")),
-        Some(Json::String(s)) => s.parse().map_err(|_| format!("bad '{k}'")),
+        Some(v @ (Json::Number(_) | Json::String(_))) => json_u64(v).ok_or_else(|| format!("'{k}' must be a non-negative integer")),
         _ => Err(format!("missing '{k}'")),
     }
+}
+
+/// Reads an optional array of row indices; an absent key gives an empty list.
+fn arg_rows(a: &Map<String, Json>, k: &str) -> Result<Vec<usize>, String> {
+    match a.get(k) {
+        None | Some(Json::Null) => Ok(Vec::new()),
+        Some(Json::Array(v)) => v
+            .iter()
+            .map(|x| json_u64(x).filter(|_| !x.is_string()).map(|u| u as usize).ok_or_else(|| format!("'{k}' must hold non-negative integers, not {x}")))
+            .collect(),
+        Some(_) => Err(format!("'{k}' must be an array of row indices")),
+    }
+}
+
+/// Reads the id of an existing response.
+fn arg_response(p: &Project, a: &Map<String, Json>, k: &str) -> Result<u64, String> {
+    let id = arg_u64(a, k)?;
+    p.response_index(id).map(|_| id).ok_or_else(|| format!("unknown response {id}"))
 }
 
 fn arg_usize(a: &Map<String, Json>, k: &str) -> Result<usize, String> {
@@ -250,7 +279,7 @@ impl Engine {
             }
             "sheet.delete_rows" => {
                 let s = arg_str(a, "sheet")?.to_string();
-                let rows: Vec<usize> = a.get("rows").and_then(|v| v.as_array()).map(|v| v.iter().filter_map(|x| x.as_u64().map(|u| u as usize)).collect()).unwrap_or_default();
+                let rows = arg_rows(a, "rows")?;
                 self.mutate(|p| sheet::delete_rows(p, &s, &rows).map(|_| json!(null)))
             }
             "sheet.insert_row" => {
@@ -278,7 +307,7 @@ impl Engine {
             }
             "runs.set_status" => {
                 let st = RunStatus::from_label(arg_str(a, "status")?).ok_or("bad status")?;
-                let rows: Vec<usize> = a.get("rows").and_then(|v| v.as_array()).map(|v| v.iter().filter_map(|x| x.as_u64().map(|u| u as usize)).collect()).unwrap_or_default();
+                let rows = arg_rows(a, "rows")?;
                 self.mutate(|p| {
                     for r in rows {
                         if let Some(run) = p.runs.get_mut(r) {
@@ -355,7 +384,7 @@ impl Engine {
 
             // Models ------------------------------------------------------
             "model.get" => {
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let (terms, tr) = model_for(&self.project, rid);
                 let mut transforms = crate::model::effects::transform_labels();
                 if !transforms.contains(&tr.label()) {
@@ -372,7 +401,7 @@ impl Engine {
                 }))
             }
             "model.set" => {
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let formula = a.get("formula").and_then(|v| v.as_str()).map(String::from);
                 let tr = a.get("transform").and_then(|v| v.as_str()).map(String::from);
                 let hier = opt_bool(a, "hierarchy", false);
@@ -396,7 +425,7 @@ impl Engine {
                 })
             }
             "model.preset" => {
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let preset = Preset::parse(arg_str(a, "preset")?).ok_or("unknown preset")?;
                 let env = opt_bool(a, "env_interactions", false);
                 self.mutate(|p| {
@@ -407,7 +436,7 @@ impl Engine {
                 })
             }
             "model.remove_term" => {
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let label = arg_str(a, "term")?.to_string();
                 self.mutate(|p| {
                     let (mut terms, tr) = model_for(p, rid);
@@ -425,7 +454,7 @@ impl Engine {
                 })
             }
             "model.select" => {
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let method = opt_str(a, "method", "aicc").to_string();
                 let alpha = opt_f64(a, "alpha", 0.10);
                 let pool_name = opt_str(a, "pool", "current").to_string();
@@ -471,7 +500,7 @@ impl Engine {
                 })
             }
             "model.auto" => {
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let env = opt_bool(a, "env_interactions", true);
                 self.mutate(|p| {
                     let cands = select::auto_model(p, rid, env)?;
@@ -490,10 +519,10 @@ impl Engine {
             }
 
             // Analysis ----------------------------------------------------
-            "analysis.fit" => results::fit_summary(&self.project, arg_u64(a, "response")?),
+            "analysis.fit" => results::fit_summary(&self.project, arg_response(&self.project, a, "response")?),
             "analysis.equation" => {
                 let p = &self.project;
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let f = results::fit_for(p, rid)?;
                 let ri = p.response_index(rid).ok_or("unknown response")?;
                 let actual = opt_str(a, "units", "actual") == "actual";
@@ -531,14 +560,14 @@ impl Engine {
             }
             "analysis.predict" => {
                 let p = &self.project;
-                let rid = arg_u64(a, "response")?;
+                let rid = arg_response(&self.project, a, "response")?;
                 let f = results::fit_for(p, rid)?;
                 let pt = point_from_json(p, a.get("values"))?;
                 let pr = f.predict_point(&pt, 0.05).ok_or("missing factor values")?;
                 Ok(json!({ "y": num(pr.y, 6), "ci": [num(pr.ci.0, 5), num(pr.ci.1, 5)], "pi": [num(pr.pi.0, 5), num(pr.pi.1, 5)] }))
             }
             "analysis.plot" => self.analysis_plot(a),
-            "analysis.robustness" => results::robustness(&self.project, arg_u64(a, "response")?, opt_str(a, "sn", "nominal")),
+            "analysis.robustness" => results::robustness(&self.project, arg_response(&self.project, a, "response")?, opt_str(a, "sn", "nominal")),
 
             // Evaluation ---------------------------------------------------
             "evaluate.run" => self.evaluate(a),
@@ -560,7 +589,14 @@ impl Engine {
             "import.preview" => Ok(serde_json::to_value(io::import_preview(&self.project, arg_str(a, "text")?)?).unwrap()),
             "import.apply" => {
                 let text = arg_str(a, "text")?.to_string();
-                let mapping: Vec<String> = a.get("mapping").and_then(|v| v.as_array()).map(|v| v.iter().map(|x| x.as_str().unwrap_or("ignore").to_string()).collect()).unwrap_or_default();
+                let mapping: Vec<String> = match a.get("mapping") {
+                    None | Some(Json::Null) => Vec::new(),
+                    Some(Json::Array(v)) => v
+                        .iter()
+                        .map(|x| x.as_str().map(String::from).ok_or_else(|| format!("'mapping' must hold target keys as text, not {x}")))
+                        .collect::<Result<_, _>>()?,
+                    Some(_) => return Err("'mapping' must be an array of target keys".into()),
+                };
                 let replace = opt_str(a, "mode", "append") == "replace";
                 self.mutate(|p| io::import_apply(p, &text, &mapping, replace).map(|r| serde_json::to_value(r).unwrap()))
             }
@@ -663,7 +699,7 @@ impl Engine {
 
     fn analysis_plot(&self, a: &Map<String, Json>) -> R {
         let p = &self.project;
-        let rid = arg_u64(a, "response")?;
+        let rid = arg_response(&self.project, a, "response")?;
         let kind = arg_str(a, "kind")?;
         if kind == "data" {
             let fid = arg_u64(a, "x")?;

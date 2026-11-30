@@ -66,3 +66,63 @@ fn even_power_rejects_negative_y_and_odd_power_keeps_sign() {
     let back = Transform::Power(-1.0).inverse(-0.5);
     assert!((back + 2.0).abs() < 1e-12, "{back}");
 }
+
+#[test]
+fn index_arguments_must_be_non_negative_integers() {
+    let mut e = reactor();
+    for row in [json!(-1), json!(1.5), json!(1e30), json!("x"), json!(null)] {
+        call_err(&mut e, "sheet.set", json!({"sheet": "runs", "row": row, "col": 4, "text": "1"}));
+    }
+    let before = call(&mut e, "project.state", json!({}))["revision"].clone();
+    call(&mut e, "sheet.set", json!({"sheet": "runs", "row": 0.0, "col": 4, "text": "1"}));
+    call(&mut e, "sheet.set", json!({"sheet": "runs", "row": "1", "col": 4, "text": "1"}));
+    assert_ne!(call(&mut e, "project.state", json!({}))["revision"], before);
+}
+
+#[test]
+fn unknown_response_ids_are_errors() {
+    let mut e = reactor();
+    for (m, extra) in [
+        ("model.get", json!({})),
+        ("model.set", json!({"formula": "A"})),
+        ("model.preset", json!({"preset": "linear"})),
+        ("model.auto", json!({})),
+        ("analysis.fit", json!({})),
+        ("analysis.plot", json!({"kind": "pareto"})),
+        ("analysis.plot", json!({"kind": "data", "x": "1"})),
+        ("analysis.robustness", json!({})),
+    ] {
+        for bad in [json!("99999"), json!(-5)] {
+            let mut p = extra.clone();
+            p["response"] = bad;
+            let err = call_err(&mut e, m, p);
+            assert!(!err.is_empty(), "{m}");
+        }
+    }
+    assert!(call_err(&mut e, "model.get", json!({"response": "99999"})).contains("unknown response"));
+}
+
+#[test]
+fn row_lists_and_import_mapping_need_integers_and_text() {
+    let mut e = reactor();
+    let n = call(&mut e, "project.state", json!({}))["runs"].as_u64().unwrap();
+    for rows in [json!([1.5]), json!([-1]), json!(["a"]), json!([null]), json!(3)] {
+        call_err(&mut e, "sheet.delete_rows", json!({"sheet": "runs", "rows": rows.clone()}));
+        call_err(&mut e, "runs.set_status", json!({"status": "Done", "rows": rows}));
+    }
+    assert_eq!(call(&mut e, "project.state", json!({}))["runs"].as_u64().unwrap(), n);
+    call_err(&mut e, "import.apply", json!({"text": "a,b\n1,2\n", "mapping": [1, 2, 3]}));
+    call_err(&mut e, "import.apply", json!({"text": "a,b\n1,2\n", "mapping": "new_factor"}));
+    call(&mut e, "import.apply", json!({"text": "a,b\n1,2\n", "mapping": ["new_factor", "ignore"]}));
+}
+
+#[test]
+fn sheet_set_past_the_placeholder_row_is_an_error() {
+    let mut e = reactor();
+    let n = call(&mut e, "project.state", json!({}))["runs"].as_u64().unwrap();
+    call_err(&mut e, "sheet.set", json!({"sheet": "runs", "row": n + 5, "col": 4, "text": "1"}));
+    assert_eq!(call(&mut e, "project.state", json!({}))["runs"].as_u64().unwrap(), n);
+    // the placeholder row right after the last entry adds an entry
+    call(&mut e, "sheet.set", json!({"sheet": "runs", "row": n, "col": 4, "text": "1"}));
+    assert_eq!(call(&mut e, "project.state", json!({}))["runs"].as_u64().unwrap(), n + 1);
+}
