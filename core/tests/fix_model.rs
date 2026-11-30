@@ -472,3 +472,47 @@ fn box_cox_uses_all_usable_runs_regardless_of_the_transform() {
     assert_eq!(a.ln_sse, b.ln_sse);
 }
 
+/// Runs outside the factor range gave D-efficiency 1555 % with no warning.
+#[test]
+fn evaluate_warns_about_runs_outside_the_factor_range() {
+    use sdoe::design::evaluate::evaluate;
+    use sdoe::model::terms::parse_formula;
+    let p = eval_project(vec![cont(1, 0.0, 10.0), cont(2, 0.0, 10.0)]);
+    let terms = parse_formula(&p, "A + B").unwrap();
+    let pts = coded(&p, &[&[0.0, 0.0], &[100.0, 0.0], &[0.0, 100.0], &[50.0, 50.0], &[1.0, 1.0]]);
+    let ev = evaluate(&p, &pts, &terms, 2.0, 0.05).unwrap();
+    assert!(ev.warnings.iter().any(|w| w.contains("outside the factor ranges")), "{:?}", ev.warnings);
+    let inside = coded(&p, &[&[0.0, 0.0], &[10.0, 0.0], &[0.0, 10.0], &[10.0, 10.0], &[5.0, 5.0]]);
+    let ev = evaluate(&p, &inside, &terms, 2.0, 0.05).unwrap();
+    assert!(!ev.warnings.iter().any(|w| w.contains("outside")), "{:?}", ev.warnings);
+}
+
+/// Runs that break the mixture bounds or total are reported.
+#[test]
+fn evaluate_warns_about_mixture_bound_violations() {
+    use sdoe::design::evaluate::evaluate;
+    use sdoe::model::terms::parse_formula;
+    let mut p = eval_project(vec![mix(1, 0.0, 1.0), mix(2, 0.0, 1.0), mix(3, 0.0, 1.0)]);
+    p.mixture_total = 1.0;
+    let terms = parse_formula(&p, "A + B + C").unwrap();
+    let pts = coded(&p, &[&[1.0, 0.0, 0.0], &[0.0, 1.0, 0.0], &[0.0, 0.0, 1.0], &[0.5, 0.5, 0.5], &[0.3, 0.3, 0.4]]);
+    let ev = evaluate(&p, &pts, &terms, 2.0, 0.05).unwrap();
+    assert!(ev.warnings.iter().any(|w| w.contains("mixture bounds or total")), "{:?}", ev.warnings);
+}
+
+/// For a rank-deficient design A and the standard errors describe only the kept sub-model.
+#[test]
+fn evaluate_leaves_a_blank_for_a_rank_deficient_design() {
+    use sdoe::design::evaluate::evaluate;
+    use sdoe::model::terms::parse_formula;
+    let p = eval_project(vec![cont(1, -1.0, 1.0)]);
+    let terms = parse_formula(&p, "A + A^2").unwrap();
+    let pts = coded(&p, &[&[-1.0], &[1.0]]);
+    let ev = evaluate(&p, &pts, &terms, 2.0, 0.05).unwrap();
+    assert!(ev.rank < ev.p);
+    assert!(ev.a_value.is_nan(), "A = {}", ev.a_value);
+    assert!(ev.warnings.iter().any(|w| w.contains("A is blank")), "{:?}", ev.warnings);
+    let full = coded(&p, &[&[-1.0], &[0.0], &[1.0], &[1.0]]);
+    assert!(evaluate(&p, &full, &terms, 2.0, 0.05).unwrap().a_value.is_finite());
+}
+
