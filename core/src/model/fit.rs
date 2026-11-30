@@ -26,6 +26,15 @@ pub struct FitInput {
     /// the model contains every factor.
     pub points: Vec<Vec<i64>>,
     pub transform: Transform,
+    /// Rows that the transform removed (design rows and raw responses); the
+    /// Box-Cox profile adds them back, so it does not depend on the current
+    /// transform.
+    pub transform_dropped_x: Mat,
+    /// Per factor index: true for a designed (not block, not environmental)
+    /// factor with two settings, or a continuous one. Lenth's PSE uses only
+    /// the effects of such factors.
+    pub lenth_factor: Vec<bool>,
+    pub transform_dropped_y: Vec<f64>,
     pub skipped_missing_factor: usize,
     pub skipped_missing_response: usize,
     pub skipped_transform: usize,
@@ -39,6 +48,8 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
     let mut y_raw = Vec::new();
     let mut rows = Vec::new();
     let mut points = Vec::new();
+    let mut dropped_x = Mat::zeros(0, layout.ncols());
+    let mut dropped_y = Vec::new();
     let conds = crate::condition::coded_conditions(p);
     let (mut smf, mut smr, mut st, mut ex) = (0, 0, 0, 0);
     for (ri, run) in p.runs.iter().enumerate() {
@@ -62,6 +73,8 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         let yt = transform.apply(yv);
         if !yt.is_finite() {
             st += 1;
+            dropped_x.push_row(&row);
+            dropped_y.push(yv);
             continue;
         }
         x.push_row(&row);
@@ -74,6 +87,21 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         x.cols = layout.ncols();
     }
     FitInput {
+        lenth_factor: p
+            .factors
+            .iter()
+            .map(|f| {
+                f.role.is_designed()
+                    && match &f.kind {
+                        crate::project::FactorKind::Continuous { .. } => true,
+                        crate::project::FactorKind::Discrete { levels } => levels.len() == 2,
+                        crate::project::FactorKind::Categorical { levels } => levels.len() == 2,
+                        crate::project::FactorKind::Mixture { .. } => false,
+                    }
+            })
+            .collect(),
+        transform_dropped_x: dropped_x,
+        transform_dropped_y: dropped_y,
         response_id,
         layout,
         x,
@@ -217,8 +245,15 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
     let mut se = vec![f64::NAN; pcols];
     let mut t = vec![f64::NAN; pcols];
     let mut p = vec![f64::NAN; pcols];
+    // A residual SS at the rounding-noise level of the response (as in
+    // `sse_floor`) is a perfect fit: the standard errors are 0 and t and p
+    // have no meaning.
+    let perfect = df_resid > 0.0 && sse <= 1e-24 * y.iter().map(|v| v * v).sum::<f64>();
     for (k, &c) in decomp.kept.iter().enumerate() {
         se[c] = (mse * xtx_inv[(k, k)]).sqrt();
+        if perfect || !mse.is_finite() || mse <= 0.0 {
+            continue;
+        }
         t[c] = coef[c] / se[c];
         p[c] = stats::t_two_sided_p(t[c], df_resid);
     }
@@ -374,7 +409,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
     } else {
         f64::NAN
     };
-    let mut press = 0.0;
+    let mut press = if perfect { f64::NAN } else { 0.0 };
     for i in 0..n {
         let d = 1.0 - leverage[i];
         if d < 1e-10 {

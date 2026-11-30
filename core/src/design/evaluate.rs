@@ -48,6 +48,7 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
     if n == 0 {
         return Err("no runs with values for all model factors".into());
     }
+    warnings.extend(range_warnings(p, points));
     let x = Mat::from_rows(&rows);
     let d = LsqDecomp::new(&x, ALIAS_TOL);
     let aliased: Vec<String> = d.dropped.iter().map(|&c| layout.columns[c].label.clone()).collect();
@@ -61,7 +62,13 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
     let logdet: f64 = (0..r).map(|i| d.r[(i, i)].abs().ln()).sum::<f64>() * 2.0;
     let d_eff = if r == pc { 100.0 * (logdet / pc as f64).exp() / n as f64 } else { 0.0 };
     warnings.extend(super::mixture_d_eff_note(p, terms));
-    let a_value = ginv.trace();
+    // The trace and the standard errors of a rank-deficient design cover only
+    // the estimable sub-model, which is not comparable to the full model, so A
+    // is left blank; the standard errors are labelled by the kept columns.
+    let a_value = if r == pc { ginv.trace() } else { f64::NAN };
+    if r < pc {
+        warnings.push("A is blank and the standard errors are those of the estimable terms only (the aliased terms are left out).".into());
+    }
     let kept_labels: Vec<String> = d.kept.iter().map(|&c| layout.columns[c].label.clone()).collect();
     let se_unit: Vec<f64> = (0..r).map(|i| ginv[(i, i)].sqrt()).collect();
     let df_resid = n as f64 - r as f64;
@@ -72,12 +79,13 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
         .kept
         .iter()
         .enumerate()
-        .map(|(i, &c)| {
+        .map(|(i, _)| {
             if df_resid <= 0.0 {
                 return f64::NAN;
             }
-            let numeric = layout.columns[c].parts.iter().all(|p| matches!(p, ColPart::Num { .. }));
-            let beta = if numeric { snr / 2.0 } else { snr / 2.0 };
+            // Every column, including each effect-coded categorical column,
+            // takes the coefficient snr / 2 (docs/designs.md, "Power").
+            let beta = snr / 2.0;
             let lambda = beta * beta / ginv[(i, i)];
             let fcrit = stats::f_quantile(1.0 - alpha, 1.0, df_resid);
             stats::noncentral_f_sf(fcrit, 1.0, df_resid, lambda)
@@ -226,6 +234,68 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
         warnings,
         df_resid,
     })
+}
+
+/// Warnings for runs outside the factor ranges or the mixture bounds. The
+/// efficiencies assume the coded ranges of the factors, so values outside
+/// them (for example D-efficiency above 100 %) are not meaningful.
+fn range_warnings(p: &Project, points: &[Vec<Option<Coded>>]) -> Vec<String> {
+    const EPS: f64 = 1e-9;
+    let mc = p.mixture_coding();
+    let mut outside: Vec<usize> = Vec::new();
+    let mut mix_bad: Vec<usize> = Vec::new();
+    for (i, pt) in points.iter().enumerate() {
+        let mut mix_sum = 0.0;
+        let mut mix_n = 0;
+        let mut mix_out = false;
+        let mut out = false;
+        for (f, fac) in p.factors.iter().enumerate() {
+            let Some(Some(Coded::Num(x))) = pt.get(f) else { continue };
+            match fac.kind {
+                crate::project::FactorKind::Mixture { low, high } => {
+                    let top = (high - low) / mc.span();
+                    mix_sum += x;
+                    mix_n += 1;
+                    if *x < -EPS || *x > top + EPS {
+                        mix_out = true;
+                    }
+                }
+                _ => {
+                    if x.abs() > 1.0 + EPS {
+                        out = true;
+                    }
+                }
+            }
+        }
+        if out {
+            outside.push(i + 1);
+        }
+        let mix_count = p.factors.iter().filter(|f| f.is_mixture()).count();
+        if mix_out || (mix_n == mix_count && mix_n > 0 && (mix_sum - 1.0).abs() > 1e-6) {
+            mix_bad.push(i + 1);
+        }
+    }
+    let list = |v: &[usize]| {
+        let mut s: Vec<String> = v.iter().take(8).map(|i| i.to_string()).collect();
+        if v.len() > 8 {
+            s.push("...".into());
+        }
+        s.join(", ")
+    };
+    let mut w = Vec::new();
+    if !outside.is_empty() {
+        w.push(format!(
+            "Runs outside the factor ranges (row {}): the efficiencies assume the coded range -1 to 1 and are not reliable.",
+            list(&outside)
+        ));
+    }
+    if !mix_bad.is_empty() {
+        w.push(format!(
+            "Runs that violate the mixture bounds or total (row {}): the efficiencies are not reliable.",
+            list(&mix_bad)
+        ));
+    }
+    w
 }
 
 /// Maximum scaled prediction variance n x'(X'X)^-1 x over the region: the
