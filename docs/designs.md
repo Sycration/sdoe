@@ -76,7 +76,7 @@ A centre point has all numeric factors at the middle of their range. Centre poin
 - test for curvature in two-level designs,
 - add information on the quadratic terms in response surface designs.
 
-Categorical factors cannot have a centre. Where a design has centre points and categorical factors, the centre points cycle through the levels of the categorical factors (full factorial, fractional factorial, Plackett-Burman, definitive screening). A discrete factor with no level at the centre of its range is a problem: the program then adds no centre points.
+Categorical factors cannot have a centre. Where a design has centre points and categorical factors, the centre points cycle through the levels of the categorical factors (full factorial, fractional factorial, Plackett-Burman; definitive screening designs take no categorical factors). A discrete factor with no level at the centre of its range is a problem: the program then adds no centre points.
 
 ### Replicates
 
@@ -97,7 +97,7 @@ The optimal and Latin hypercube designs use random numbers. Their **Seed** optio
 | Full factorial | yes | yes, own levels | yes, any number of levels | no |
 | Fractional factorial | yes | yes, lowest and highest level | exactly 2 levels | no |
 | Plackett-Burman | yes | yes, lowest and highest level | exactly 2 levels | no |
-| Definitive screening | yes | yes, nearest level to each design value | exactly 2 levels | no |
+| Definitive screening | yes | yes, at least 3 levels with one at the centre of the range | not available | no |
 | Central composite | yes | yes, nearest level | yes, crossed with the design | no |
 | Box-Behnken | yes | yes, at least 3 levels | yes, crossed with the design | no |
 | Optimal (custom) | yes | yes | yes | yes |
@@ -266,18 +266,17 @@ A three-level design (each factor at -1, 0 and +1) built from a conference matri
 - Main effects are not aliased with any two-factor interaction or quadratic effect.
 - Quadratic effects are estimable, but not independent of each other or of interactions.
 
-**Availability.** At least 3 factors, no mixture components. Categorical factors must have exactly 2 levels. The program takes the conference matrix of order m, the smallest even number not less than k for which one exists (for odd k, m = k + 1, and one column is not used).
+**Availability.** At least 3 factors, no mixture components. Categorical factors are not allowed, because a two-level factor cannot keep its main effect orthogonal to the others. A discrete factor needs at least 3 levels, one of them at the centre of its range. The program takes the conference matrix of order m, the smallest even number not less than k for which one exists (for odd k, m = k + 1, and one column is not used).
 
 | Option | Meaning | Default |
 |---|---|---|
 | **Extra center points** | Centre runs added to the one that is always present, 0 to 10. | 0 |
 
-**Run count.** 2m + 1 + extra centre points, where m is the order of the conference matrix: 9 runs for 4 factors, 11 for 3 factors (m = 4), 13 for 5 or 6 factors (m = 6). Orders for which no matrix exists are skipped, so some k have more columns than factors.
+**Run count.** 2m + 1 + extra centre points, where m is the order of the conference matrix: 9 runs for 3 or 4 factors (m = 4), 13 for 5 or 6 factors (m = 6), 17 for 7 or 8 factors (m = 8), 25 for 9 to 12 factors (m = 12). Orders for which no matrix exists are skipped, so some k have more columns than factors.
 
 **Special cases.**
 
-- Categorical factors take alternating levels in the runs where continuous factors are at their centre.
-- Discrete factors use the level nearest to each design value.
+- Discrete factors take their lowest level, their centre level and their highest level.
 
 **Model supported.** Main effects. Use stepwise selection on the Analysis page to find active quadratic and interaction terms.
 

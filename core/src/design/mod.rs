@@ -353,11 +353,8 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         reason: r,
     });
 
-    let dsd_ok = k >= 3 && mix.is_empty() && dn.iter().all(|&i| match &p.factors[i].kind {
-        FactorKind::Categorical { levels } => levels.len() == 2,
-        _ => true,
-    });
-    let (a, r) = avail(dsd_ok, "Requires at least 3 continuous or two-level categorical factors.");
+    let dsd_ok = k >= 3 && mix.is_empty() && dn.iter().all(|&i| !matches!(p.factors[i].kind, FactorKind::Categorical { .. }));
+    let (a, r) = avail(dsd_ok, "Requires at least 3 continuous or discrete factors and no categorical factors.");
     out.push(MethodSpec {
         id: "dsd",
         name: "Definitive screening",
