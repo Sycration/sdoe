@@ -121,6 +121,10 @@ pub fn nice_axis(lo: f64, hi: f64, n: usize, expand: bool) -> Axis {
     if hi < lo {
         std::mem::swap(&mut lo, &mut hi);
     }
+    // Bounds whose span overflows are clamped so that the span stays finite.
+    const LIM: f64 = 1e307;
+    lo = lo.clamp(-LIM, LIM);
+    hi = hi.clamp(-LIM, LIM);
     if (hi - lo).abs() < 1e-12 * lo.abs().max(1.0) {
         let d = if lo == 0.0 { 1.0 } else { lo.abs() * 0.1 };
         lo -= d;
@@ -132,11 +136,15 @@ pub fn nice_axis(lo: f64, hi: f64, n: usize, expand: bool) -> Axis {
     let mut ticks = Vec::new();
     let mut v = (min / step).ceil() * step;
     let decimals = (-(step.log10().floor()) as i32).max(0) as usize;
-    while v <= max + step * 1e-9 {
+    while v <= max + step * 1e-9 && v.is_finite() && ticks.len() < 1000 {
         let vv = if v.abs() < step * 1e-9 { 0.0 } else { v };
         let label = if vv.abs() >= 1e6 || (vv != 0.0 && vv.abs() < 1e-4) { format::num(vv, 3) } else { format!("{:.*}", decimals, vv) };
         ticks.push(Tick { v: vv, label });
-        v += step;
+        let next = v + step;
+        if next <= v {
+            break;
+        }
+        v = next;
     }
     Axis { min, max, ticks, hidden: false }
 }
@@ -192,12 +200,13 @@ pub fn contours(xs: &[f64], ys: &[f64], grid: &[Vec<f64>], levels: &[f64]) -> (V
                 } else if pts.len() == 4 {
                     let center = (v[0] + v[1] + v[2] + v[3]) / 4.0;
                     let (p0, p1, p2, p3) = (pts[0], pts[1], pts[2], pts[3]);
+                    // Centre on the side of corner 0: corners 1 and 3 are cut off.
                     if (center < lev) == (v[0] < lev) {
-                        s.x.extend([p0.0, p3.0, p1.0, p2.0]);
-                        s.y.extend([p0.1, p3.1, p1.1, p2.1]);
-                    } else {
                         s.x.extend([p0.0, p1.0, p2.0, p3.0]);
                         s.y.extend([p0.1, p1.1, p2.1, p3.1]);
+                    } else {
+                        s.x.extend([p0.0, p3.0, p1.0, p2.0]);
+                        s.y.extend([p0.1, p3.1, p1.1, p2.1]);
                     }
                 }
             }
@@ -225,6 +234,13 @@ pub fn contours(xs: &[f64], ys: &[f64], grid: &[Vec<f64>], levels: &[f64]) -> (V
     (out, labels)
 }
 
+/// Range of the finite values, or (0, 1) when there are none.
+pub fn finite_range(values: &[f64]) -> (f64, f64) {
+    let lo = values.iter().cloned().filter(|v| v.is_finite()).fold(f64::INFINITY, f64::min);
+    let hi = values.iter().cloned().filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+    if lo <= hi { (lo, hi) } else { (0.0, 1.0) }
+}
+
 /// Projects a surface grid into 2D polygons drawn back to front.
 pub fn surface_3d(
     xs: &[f64],
@@ -235,8 +251,7 @@ pub fn surface_3d(
     labels: (&str, &str, &str),
 ) -> Plot {
     let zf: Vec<f64> = grid.iter().flatten().cloned().filter(|v| v.is_finite()).collect();
-    let zmin = zf.iter().cloned().fold(f64::INFINITY, f64::min);
-    let zmax = zf.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let (zmin, zmax) = finite_range(&zf);
     let zspan = if (zmax - zmin).abs() < 1e-300 { 1.0 } else { zmax - zmin };
     let (x0, x1) = (xs[0], xs[xs.len() - 1]);
     let (y0, y1) = (ys[0], ys[ys.len() - 1]);
