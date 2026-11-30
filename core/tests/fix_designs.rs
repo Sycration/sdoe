@@ -111,12 +111,15 @@ fn taguchi_levels_option_is_parsed_strictly() {
 /// A discrete factor with a repeated level counts its distinct levels, so levels [1, 1, 2] fit the 4-run array and the two levels are balanced.
 #[test]
 fn taguchi_counts_distinct_discrete_levels() {
+    // Project files with duplicate levels are rejected on load, so the
+    // project is built directly to check the generator on its own.
     let fs = vec![cont(1, 0.0, 1.0), cont(2, 0.0, 1.0), disc(3, &[1.0, 1.0, 2.0])];
-    let r = preview(fs, "taguchi", json!({})).unwrap();
-    let t = rows(&r);
-    assert_eq!(t.len(), 4, "{t:?}");
-    let ones = t.iter().filter(|x| x[4].parse::<f64>().unwrap() == 1.0).count();
-    assert_eq!(ones, 2, "{t:?}");
+    let p: sdoe::project::Project = serde_json::from_value(project(fs)).unwrap();
+    let g = sdoe::design::generate(&p, "taguchi", &serde_json::Map::new()).unwrap();
+    assert_eq!(g.runs.len(), 4);
+    let values: Vec<f64> = g.runs.iter().map(|r| match p.decode(2, r.coded[2].unwrap()) { sdoe::project::Value::Num(x) => x, other => panic!("{other:?}") }).collect();
+    assert_eq!(values.iter().filter(|&&v| v == 1.0).count(), 2, "{values:?}");
+    assert_eq!(values.iter().filter(|&&v| v == 2.0).count(), 2, "{values:?}");
 }
 
 /// The defining relation is listed with the words that have the fewest factors first, whatever the length of the factor symbols.
