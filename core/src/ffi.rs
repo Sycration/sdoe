@@ -62,7 +62,57 @@ pub unsafe extern "C" fn sdoe_call(engine: *mut SdoeEngine, method: *const c_cha
     }
 }
 
-/// Frees a string returned by `sdoe_call` or `sdoe_version`.
+fn lock(eng: &SdoeEngine) -> std::sync::MutexGuard<'_, Engine> {
+    match eng.inner.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// Copies an engine without its undo and redo history, so that a long
+/// command can run on the copy while the original stays available to other
+/// threads. Returns a new handle (free it with `sdoe_engine_free`, or pass
+/// it to `sdoe_engine_adopt`), or NULL for a NULL `engine`.
+///
+/// # Safety
+/// `engine` must be a live handle or NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sdoe_engine_snapshot(engine: *mut SdoeEngine) -> *mut SdoeEngine {
+    if engine.is_null() {
+        return std::ptr::null_mut();
+    }
+    let eng = unsafe { &*engine };
+    match catch_unwind(AssertUnwindSafe(|| lock(eng).snapshot())) {
+        Ok(snap) => Box::into_raw(Box::new(SdoeEngine { inner: Mutex::new(snap) })),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Takes the changes made on `snapshot` (from `sdoe_engine_snapshot` of
+/// `engine`) back into `engine`, and frees `snapshot`. Returns
+/// {"ok":true} or {"ok":false,"error":"..."}; the error case (the project
+/// of `engine` also changed in the meantime) leaves `engine` unchanged.
+///
+/// # Safety
+/// `engine` must be a live handle; `snapshot` must come from
+/// `sdoe_engine_snapshot` and must not be used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sdoe_engine_adopt(engine: *mut SdoeEngine, snapshot: *mut SdoeEngine) -> *mut c_char {
+    if engine.is_null() || snapshot.is_null() {
+        return to_c(r#"{"ok":false,"error":"null argument"}"#.into());
+    }
+    let snap = unsafe { Box::from_raw(snapshot) }.inner.into_inner().unwrap_or_else(|p| p.into_inner());
+    let eng = unsafe { &*engine };
+    let result = catch_unwind(AssertUnwindSafe(|| lock(eng).adopt(snap)));
+    match result {
+        Ok(Ok(())) => to_c(r#"{"ok":true}"#.into()),
+        Ok(Err(e)) => to_c(serde_json::json!({"ok": false, "error": e}).to_string()),
+        Err(_) => to_c(r#"{"ok":false,"error":"internal error"}"#.into()),
+    }
+}
+
+/// Frees a string returned by `sdoe_call`, `sdoe_engine_adopt` or
+/// `sdoe_version`.
 ///
 /// # Safety
 /// `s` must come from this library and must not be used afterwards.

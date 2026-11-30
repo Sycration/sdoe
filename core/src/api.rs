@@ -30,6 +30,14 @@ pub struct Engine {
     revision: u64,
     epoch: u64,
     preview: Option<Generated>,
+    /// Counts changes of `preview`, so that [`Engine::adopt`] can tell
+    /// whether a snapshot replaced it.
+    preview_serial: u64,
+    /// Counts changes of `saved`.
+    saved_serial: u64,
+    /// For a snapshot: (revision, epoch, preview_serial, saved_serial) of
+    /// the engine it was taken from.
+    base: Option<(u64, u64, u64, u64)>,
 }
 
 impl Default for Engine {
@@ -103,7 +111,87 @@ fn opt_f64(a: &Map<String, Json>, k: &str, d: f64) -> f64 {
 
 impl Engine {
     pub fn new() -> Engine {
-        Engine { project: Project::default(), undo: Vec::new(), redo: Vec::new(), dirty: false, saved: Project::default(), revision: 0, epoch: 0, preview: None }
+        Engine {
+            project: Project::default(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            dirty: false,
+            saved: Project::default(),
+            revision: 0,
+            epoch: 0,
+            preview: None,
+            preview_serial: 0,
+            saved_serial: 0,
+            base: None,
+        }
+    }
+
+    /// Copy of the engine without the undo and redo history, for running a
+    /// command without holding a lock on this engine. Commands run on the
+    /// copy as on the engine itself, except `edit.undo` and `edit.redo`
+    /// (the copy has no history). [`Engine::adopt`] takes the result back.
+    pub fn snapshot(&self) -> Engine {
+        Engine {
+            project: self.project.clone(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            dirty: self.dirty,
+            saved: self.saved.clone(),
+            revision: self.revision,
+            epoch: self.epoch,
+            preview: self.preview.clone(),
+            preview_serial: self.preview_serial,
+            saved_serial: self.saved_serial,
+            base: Some((self.revision, self.epoch, self.preview_serial, self.saved_serial)),
+        }
+    }
+
+    /// Takes over the changes that commands made on `snap`, a snapshot of
+    /// this engine: the project with its undo entries, the design preview
+    /// and the saved state. Returns an error, and changes nothing, when the
+    /// snapshot changed the project while this engine's project also
+    /// changed since the snapshot was taken.
+    pub fn adopt(&mut self, snap: Engine) -> Result<(), String> {
+        let Some((rev0, epoch0, preview0, saved0)) = snap.base else {
+            return Err("the engine passed to adopt is not a snapshot".into());
+        };
+        let project_changed = snap.revision != rev0 || snap.epoch != epoch0;
+        if project_changed && (self.revision != rev0 || self.epoch != epoch0) {
+            return Err("the project changed while the command ran; run it again".into());
+        }
+        if project_changed {
+            if snap.epoch != epoch0 {
+                // A different project was loaded: its history replaces ours.
+                self.undo = snap.undo;
+            } else {
+                self.undo.extend(snap.undo);
+                let excess = self.undo.len().saturating_sub(UNDO_LIMIT);
+                self.undo.drain(..excess);
+            }
+            self.redo = snap.redo;
+            self.project = snap.project;
+            self.revision = snap.revision;
+            self.epoch = snap.epoch;
+            if snap.saved_serial != saved0 && self.saved_serial == saved0 {
+                self.saved = snap.saved;
+                self.saved_serial += 1;
+            }
+            self.dirty = self.project != self.saved;
+        } else if snap.saved_serial != saved0 {
+            self.saved = snap.saved;
+            self.saved_serial += 1;
+            self.dirty = self.project != self.saved;
+        }
+        if snap.preview_serial != preview0 {
+            self.preview = snap.preview;
+            self.preview_serial += 1;
+        }
+        Ok(())
+    }
+
+    fn set_preview(&mut self, g: Option<Generated>) {
+        self.preview = g;
+        self.preview_serial += 1;
     }
 
     fn changed(&mut self) {
@@ -114,6 +202,7 @@ impl Engine {
     /// Marks the current project as the saved state.
     fn mark_clean(&mut self) {
         self.saved = self.project.clone();
+        self.saved_serial += 1;
         self.dirty = false;
     }
 
@@ -137,7 +226,7 @@ impl Engine {
                         self.undo.remove(0);
                     }
                     self.redo.clear();
-                    self.preview = None;
+                    self.set_preview(None);
                     self.changed();
                 }
                 Ok(v)
@@ -184,7 +273,7 @@ impl Engine {
                 self.project = Project::default();
                 self.undo.clear();
                 self.redo.clear();
-                self.preview = None;
+                self.set_preview(None);
                 self.epoch += 1;
                 self.changed();
                 self.mark_clean();
@@ -195,7 +284,7 @@ impl Engine {
                 self.project = p;
                 self.undo.clear();
                 self.redo.clear();
-                self.preview = None;
+                self.set_preview(None);
                 self.epoch += 1;
                 self.changed();
                 self.mark_clean();
@@ -236,7 +325,7 @@ impl Engine {
                 self.project = p;
                 self.undo.clear();
                 self.redo.clear();
-                self.preview = None;
+                self.set_preview(None);
                 self.epoch += 1;
                 self.changed();
                 self.mark_clean();
@@ -245,14 +334,14 @@ impl Engine {
             "edit.undo" => {
                 let prev = self.undo.pop().ok_or("nothing to undo")?;
                 self.redo.push(std::mem::replace(&mut self.project, prev));
-                self.preview = None;
+                self.set_preview(None);
                 self.changed();
                 Ok(json!(null))
             }
             "edit.redo" => {
                 let next = self.redo.pop().ok_or("nothing to redo")?;
                 self.undo.push(std::mem::replace(&mut self.project, next));
-                self.preview = None;
+                self.set_preview(None);
                 self.changed();
                 Ok(json!(null))
             }
@@ -356,7 +445,7 @@ impl Engine {
                     "model": model,
                     "augment": g.keeps_existing,
                 });
-                self.preview = Some(g);
+                self.set_preview(Some(g));
                 Ok(out)
             }
             "design.apply" => {

@@ -45,7 +45,20 @@ void sdoe_engine_free(SdoeEngine *engine);
  * Returns a newly allocated UTF-8 JSON string. */
 char *sdoe_call(SdoeEngine *engine, const char *method, const char *params_json);
 
-/* Releases a string returned by sdoe_call or sdoe_version. */
+/* Copies an engine without its undo/redo history, so that a long command
+ * can run on the copy while the original stays available to other threads.
+ * Commands run on the copy as on the original, except edit.undo and
+ * edit.redo. Returns a new handle (free it with sdoe_engine_free, or pass it
+ * to sdoe_engine_adopt), or NULL for a NULL engine. */
+SdoeEngine *sdoe_engine_snapshot(SdoeEngine *engine);
+
+/* Takes the changes made on snapshot (from sdoe_engine_snapshot(engine))
+ * back into engine and frees snapshot. Returns {"ok":true} or
+ * {"ok":false,"error":"..."}; on error (the project of engine also changed
+ * in the meantime) engine is unchanged. Release with sdoe_string_free. */
+char *sdoe_engine_adopt(SdoeEngine *engine, SdoeEngine *snapshot);
+
+/* Releases a string returned by sdoe_call, sdoe_engine_adopt or sdoe_version. */
 void sdoe_string_free(char *s);
 
 /* Library version, e.g. "0.1.0". Release with sdoe_string_free. */

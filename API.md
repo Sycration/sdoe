@@ -43,7 +43,9 @@ cc demo.c -Iinclude -Ltarget/release -lsdoe
 | `SdoeEngine *sdoe_engine_new(void)` | Creates an engine with an empty project. |
 | `void sdoe_engine_free(SdoeEngine *)` | Destroys an engine. `NULL` is ignored. |
 | `char *sdoe_call(SdoeEngine *, const char *method, const char *params_json)` | Runs a command. `params_json` may be `NULL` or `""` for no parameters. Returns a newly allocated UTF-8 JSON string. |
-| `void sdoe_string_free(char *)` | Releases a string returned by `sdoe_call` or `sdoe_version`. |
+| `SdoeEngine *sdoe_engine_snapshot(SdoeEngine *)` | Copies an engine without its undo/redo history, so that a long command can run on the copy while the original stays available to other threads. Commands run on the copy as on the original, except `edit.undo` and `edit.redo`. Free the copy with `sdoe_engine_free` or pass it to `sdoe_engine_adopt`. |
+| `char *sdoe_engine_adopt(SdoeEngine *engine, SdoeEngine *snapshot)` | Takes the changes made on `snapshot` (project and its undo entries, design preview, saved state) back into `engine` and frees `snapshot`. Returns `{"ok":true}`, or `{"ok":false,"error":...}` with `engine` unchanged when both changed the project. |
+| `void sdoe_string_free(char *)` | Releases a string returned by `sdoe_call`, `sdoe_engine_adopt` or `sdoe_version`. |
 | `char *sdoe_version(void)` | Library version, e.g. `"0.1.0"`. |
 
 Calls on one engine are serialised internally.
