@@ -816,8 +816,7 @@ pub fn contour(p: &Project, fit: &Fit, rid: u64, a: usize, b: usize, current: &[
     }
     let (xs, ys, grid) = grid_values(p, fit, a, b, current, 61);
     let flat: Vec<f64> = grid.iter().flatten().cloned().filter(|v| v.is_finite()).collect();
-    let vmin = flat.iter().cloned().fold(f64::INFINITY, f64::min);
-    let vmax = flat.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let (vmin, vmax) = crate::plot::finite_range(&flat);
     let levels = contour_levels(vmin, vmax, 9);
     let (mut series, labels) = contours(&xs, &ys, &grid, &levels);
     series.push(labels);

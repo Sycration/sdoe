@@ -78,6 +78,37 @@ impl DesirSpec {
     }
 }
 
+/// Checks the effective limits of a goal (after observed-range defaults).
+pub fn check_spec(s: &DesirSpec) -> Result<(), String> {
+    if s.goal == Goal::None {
+        return Ok(());
+    }
+    let tol = 1e-9 * s.lower.abs().max(s.upper.abs()).max(1.0);
+    let n = |v: f64| crate::format::num(v, 6);
+    if !(s.lower <= s.upper) {
+        return Err(format!(
+            "the lower limit {} is above the upper limit {} (unset limits default to the observed range); change the limits on the Responses page",
+            n(s.lower),
+            n(s.upper)
+        ));
+    }
+    if s.goal == Goal::Target && !(s.target >= s.lower - tol && s.target <= s.upper + tol) {
+        return Err(format!(
+            "the target {} lies outside the limits {} to {} (unset limits default to the observed range); change them on the Responses page",
+            n(s.target),
+            n(s.lower),
+            n(s.upper)
+        ));
+    }
+    Ok(())
+}
+
+/// Search score of a point. Any d > 0 ranks above every d = 0 point: the
+/// d = 0 branch stays below 0.5 and the d > 0 branch is at least 1.
+pub fn rank(d: f64, soft: f64) -> f64 {
+    if d > 0.0 { 1.0 + d } else { (1e-4 * (soft - 1.0).min(0.0).max(-1e3) + 1e-6 * soft).min(0.5) }
+}
+
 pub struct RespModel {
     pub index: usize,
     pub fit: Fit,
@@ -147,6 +178,9 @@ pub struct Evaluation {
 
 impl<'a> Problem<'a> {
     pub fn new(p: &'a Project, settings: &OptimizeSettings, models: Vec<RespModel>) -> Result<Problem<'a>, String> {
+        for m in &models {
+            check_spec(&m.spec).map_err(|e| format!("response {}: {e}", p.responses[m.index].name))?;
+        }
         let mut base = crate::analysis::center_point(p);
         let mut cont = Vec::new();
         let mut discrete = Vec::new();
@@ -172,6 +206,16 @@ impl<'a> Problem<'a> {
         let mut unused = Vec::new();
         for (fi, f) in p.factors.iter().enumerate() {
             let fixed = settings.fixed.get(&f.id).and_then(|v| p.code(fi, v));
+            if let (FactorKind::Discrete { levels }, Some(v), Role::Controlled) = (&f.kind, settings.fixed.get(&f.id), &f.role) {
+                let x = match v {
+                    Value::Num(x) => Some(*x),
+                    Value::Text(t) => t.trim().parse::<f64>().ok(),
+                };
+                if !x.is_some_and(|x| levels.iter().any(|l| (l - x).abs() <= 1e-9 * l.abs().max(1.0))) {
+                    let names: Vec<String> = levels.iter().map(|l| crate::format::num(*l, 6)).collect();
+                    return Err(format!("the fixed value of {} is not one of its levels ({})", f.name, names.join(", ")));
+                }
+            }
             match f.role {
                 Role::Controlled => {
                     if let Some(c) = fixed {
@@ -282,6 +326,9 @@ impl<'a> Problem<'a> {
             }
         }
         if !models.iter().any(|m| m.spec.goal != Goal::None) {
+            if models.is_empty() {
+                return Err("no response has a fitted model; fit a model for at least one response (Analysis page)".into());
+            }
             return Err("set a goal for at least one response (Responses page)".into());
         }
         let mix_sum = 1.0 - fixed_mix;
@@ -395,7 +442,7 @@ impl<'a> Problem<'a> {
 
     fn score(&self, pt: &[Option<Coded>]) -> f64 {
         let e = self.evaluate(pt);
-        if e.d > 0.0 { e.d } else { 1e-4 * (e.soft - 1.0).min(0.0).max(-1e3) + 1e-6 * e.soft }
+        rank(e.d, e.soft)
     }
 
     /// Upper bound of mixture component `f` in pseudo-component units.
@@ -606,7 +653,7 @@ impl<'a> Problem<'a> {
             }
             let mut scored: Vec<(f64, Vec<f64>)> = starts.into_iter().map(|x| (self.score(&self.point_from(&x, combo)), x)).collect();
             scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-            for (_, x0) in scored.into_iter().take(if dim == 0 { 1 } else { 4 }) {
+            for (_, x0) in scored.into_iter().take(if dim == 0 { 1 } else { 8 }) {
                 let x = if dim == 0 {
                     x0
                 } else {
@@ -783,4 +830,18 @@ pub fn control_law(p: &Project, settings: &OptimizeSettings, env_fi: usize, step
         fits.push((d, coef, r2));
     }
     Ok(ControlLaw { env_values, settings: sols, desirability: ds, fits })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rank;
+
+    #[test]
+    fn positive_d_ranks_above_zero_d() {
+        for soft in [-5.0, 0.0, 0.7, 1.0, 1e6] {
+            assert!(rank(1e-12, 0.0) > rank(0.0, soft), "soft = {soft}");
+            assert!(rank(1e-300, 0.0) > rank(0.0, soft), "soft = {soft}");
+        }
+        assert!(rank(0.5, 0.0) > rank(0.1, 0.0));
+    }
 }

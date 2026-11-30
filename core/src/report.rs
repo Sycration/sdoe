@@ -51,17 +51,23 @@ pub fn svg(p: &Plot, w: f64, h: f64) -> String {
     s.push_str(&format!("<text x=\"{}\" y=\"16\" text-anchor=\"middle\" font-size=\"13\">{}</text>", w / 2.0, esc(&p.title)));
     if let Some(hm) = &p.heatmap {
         let span = (hm.vmax - hm.vmin).max(1e-300);
-        let cw = pw / hm.nx as f64;
-        let ch = ph / hm.ny as f64;
+        // Cells are centred on the grid nodes and clipped to the plot area.
+        let (dx, dy) = (
+            if hm.nx > 1 { (hm.x1 - hm.x0) / (hm.nx - 1) as f64 } else { x1 - x0 },
+            if hm.ny > 1 { (hm.y1 - hm.y0) / (hm.ny - 1) as f64 } else { y1 - y0 },
+        );
+        let (cw, ch) = ((dx / (x1 - x0)).abs() * pw, (dy / (y1 - y0)).abs() * ph);
         for j in 0..hm.ny {
             for i in 0..hm.nx {
                 let v = hm.values[j * hm.nx + i];
                 if !v.is_finite() {
                     continue;
                 }
-                let px = ml + i as f64 * cw;
-                let py = if p.kind == "matrix" { mt + j as f64 * ch } else { mt + ph - (j + 1) as f64 * ch };
-                s.push_str(&format!("<rect x=\"{px:.1}\" y=\"{py:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"{}\"/>", cw + 0.5, ch + 0.5, heat((v - hm.vmin) / span)));
+                let cx = if hm.nx > 1 { sx(hm.x0 + i as f64 * dx) } else { ml + pw / 2.0 };
+                let cy = if hm.ny > 1 { sy(hm.y0 + j as f64 * dy) } else { mt + ph / 2.0 };
+                let (l, r) = ((cx - cw / 2.0).max(ml), (cx + cw / 2.0).min(ml + pw));
+                let (t, bt) = ((cy - ch / 2.0).max(mt), (cy + ch / 2.0).min(mt + ph));
+                s.push_str(&format!("<rect x=\"{l:.1}\" y=\"{t:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"{}\"/>", r - l + 0.5, bt - t + 0.5, heat((v - hm.vmin) / span)));
             }
         }
     }
