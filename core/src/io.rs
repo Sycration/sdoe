@@ -202,12 +202,37 @@ pub fn parse_delimited(text: &str, delim: char) -> Vec<Vec<String>> {
     rows
 }
 
+/// True for text that a spreadsheet reads as a plain number: an optional
+/// minus sign, then digits (a leading `+` is a formula trigger, not a number).
+fn is_plain_number(s: &str) -> bool {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    body.starts_with(|c: char| c.is_ascii_digit() || c == '.') && s.parse::<f64>().is_ok_and(f64::is_finite)
+}
+
+/// Writes one CSV field. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+/// carriage return gets a leading `'`, so that a spreadsheet does not run it
+/// as a formula; numbers are left as they are.
 fn quote(s: &str, delim: char) -> String {
+    let mut s = std::borrow::Cow::Borrowed(s);
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) && !is_plain_number(&s) {
+        s = format!("'{s}").into();
+    }
     if s.contains(delim) || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
-        s.to_string()
+        s.into_owned()
     }
+}
+
+/// Shortest text that parses back to `x`; an exponent form for magnitudes
+/// below 1e-7 or from 1e16 up, and `0` for both zeros.
+fn exact_num(x: f64) -> String {
+    if x == 0.0 {
+        return "0".into();
+    }
+    let sci = format!("{x:e}");
+    let exp: i32 = sci.split_once('e').and_then(|(_, e)| e.parse().ok()).unwrap_or(0);
+    if !(-7..16).contains(&exp) { sci } else { format!("{x}") }
 }
 
 /// Run table as CSV text.
@@ -233,7 +258,7 @@ pub fn export_runs_csv(p: &Project) -> Result<String, String> {
             } else {
                 p.responses.get(k - p.factors.len()).and_then(|r| run.responses.get(&r.id).copied())
             };
-            v.filter(|x| x.is_finite()).map(|x| format!("{x}")).unwrap_or_else(|| c.text.clone())
+            v.filter(|x| x.is_finite()).map(exact_num).unwrap_or_else(|| c.text.clone())
         };
         out.push_str(&row.iter().enumerate().map(|(k, c)| quote(&exact(k, c), ',')).collect::<Vec<_>>().join(","));
         out.push('\n');

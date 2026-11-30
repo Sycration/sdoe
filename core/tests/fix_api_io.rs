@@ -149,3 +149,68 @@ fn randomize_keeps_blocks_in_level_order() {
     sorted.sort();
     assert_eq!(blocks, sorted, "block 10 must follow block 9");
 }
+
+/// Rows of the CSV export, split at commas (the test data has no quoted commas).
+fn export_rows(e: &mut sdoe::Engine) -> Vec<Vec<String>> {
+    let text = call(e, "export.csv", json!({}))["text"].as_str().unwrap().to_string();
+    text.lines().map(|l| l.split(',').map(String::from).collect()).collect()
+}
+
+#[test]
+fn csv_export_neutralises_formulas_but_keeps_numbers() {
+    let mut e = sdoe::Engine::new();
+    let text = "f,=resp\n@SUM(1),1\n+1,-2.5\n-cmd,3\n=1+1,-0.5\n\tx,4\nplain,5\n";
+    call(&mut e, "import.apply", json!({"text": text, "mapping": ["new_factor", "new_response"]}));
+    let rows = export_rows(&mut e);
+    assert_eq!(rows[0][rows[0].len() - 2], "'=resp", "{rows:?}");
+    let f: Vec<&str> = rows[1..].iter().map(|r| r[r.len() - 3].as_str()).collect();
+    assert_eq!(f[0], "'@SUM(1)");
+    assert_eq!(f[1], "'+1");
+    assert_eq!(f[2], "'-cmd");
+    assert_eq!(f[3], "'=1+1");
+    assert_eq!(f[5], "plain");
+    let y: Vec<&str> = rows[1..].iter().map(|r| r[r.len() - 2].as_str()).collect();
+    assert_eq!(y, ["1", "-2.5", "3", "-0.5", "4", "5"]);
+    // a note that starts with a tab or a carriage return
+    let mut p = project(vec![cont(1, 0.0, 1.0)]);
+    p["runs"] = json!([
+        {"id": 1, "std_order": 1, "run_order": 1, "note": "\tcmd"},
+        {"id": 2, "std_order": 2, "run_order": 2, "note": "\rcmd"},
+        {"id": 3, "std_order": 3, "run_order": 3, "note": "@x"},
+        {"id": 4, "std_order": 4, "run_order": 4, "note": "-5"}
+    ]);
+    let mut e = engine_with_project(&p);
+    let csv = call(&mut e, "export.csv", json!({}))["text"].as_str().unwrap().to_string();
+    assert!(csv.contains(",'\tcmd\n"), "{csv:?}");
+    assert!(csv.contains(",\"'\rcmd\"\n"), "{csv:?}");
+    assert!(csv.contains(",'@x\n"), "{csv:?}");
+    assert!(csv.contains(",-5\n"), "{csv:?}");
+}
+
+#[test]
+fn csv_export_writes_short_exact_numbers() {
+    let mut e = sdoe::Engine::new();
+    let vals = [1e-300, 1e300, -0.0, 1e-7, 1.5e-8, 123456.789, 0.1, 1e15, 1e16, -2.5e-20, 5e-324, 0.30000000000000004];
+    let text: String = std::iter::once("y".to_string()).chain(vals.iter().map(|v| format!("{v:e}"))).collect::<Vec<_>>().join("\n");
+    call(&mut e, "import.apply", json!({"text": text, "mapping": ["new_response"]}));
+    let rows = export_rows(&mut e);
+    for (row, want) in rows[1..].iter().zip(vals) {
+        let cell = &row[row.len() - 2];
+        assert!(cell.len() < 30, "{cell}");
+        let back: f64 = cell.parse().unwrap();
+        assert_eq!(back, want, "{cell}");
+        assert!(!cell.starts_with("-0") || want != 0.0, "{cell}");
+    }
+    assert_eq!(rows[1][rows[1].len() - 2], "1e-300");
+    assert_eq!(rows[3][rows[3].len() - 2], "0");
+    assert_eq!(rows[6][rows[6].len() - 2], "123456.789");
+    // the exported text reads back to the same values
+    let csv = call(&mut e, "export.csv", json!({}))["text"].as_str().unwrap().to_string();
+    let mut e2 = sdoe::Engine::new();
+    let n = call(&mut e2, "import.preview", json!({"text": csv}))["columns"].as_array().unwrap().len();
+    let mut mapping = vec!["ignore"; n];
+    mapping[n - 2] = "new_response";
+    call(&mut e2, "import.apply", json!({"text": csv, "mapping": mapping}));
+    let again = export_rows(&mut e2);
+    assert_eq!(rows.last(), again.last());
+}

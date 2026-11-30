@@ -615,7 +615,7 @@ Settings:
 |---|---|---|
 | `import.preview` | `text`: CSV or other delimited text | `{delimiter, rows, columns, targets}`. `columns[]`: `{name, numeric, distinct, min, max, suggestion, sample}`. `targets`: `[[key, label]]`. |
 | `import.apply` | `text`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. |
-| `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. |
+| `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. Text fields (header cells included) that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so that a spreadsheet does not read them as formulas; numbers, including negative ones, are written as they are. Numbers use the shortest text that reads back to the same value, with an exponent (`1e-300`) below 1e-7 and from 1e16 up; `-0` is written as `0`. |
 | `export.report` | — | `{html}`: HTML report with the factors, the design notes, run counts and, for each response, the model, statistics, ANOVA, coefficients and actual-unit equations. |
 | `export.r` | — | `{text}`: R script (base R only), see below. |
 
