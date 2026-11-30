@@ -7,12 +7,30 @@ use crate::sheet;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+/// Largest id of a factor, response or run: ids above 2^53 cannot pass
+/// through a JSON number, and the counter must not reach `u64::MAX`.
+const MAX_ID: u64 = 1 << 53;
+
 pub fn save_project(p: &Project) -> Result<String, String> {
     serde_json::to_string_pretty(p).map_err(|e| e.to_string())
 }
 
 pub fn load_project(text: &str) -> Result<Project, String> {
-    let p: Project = serde_json::from_str(text).map_err(|e| format!("not a valid project file: {e}"))?;
+    let raw: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not a valid project file: {e}"))?;
+    // a power transform written as `"lambda": null` (older files saved a
+    // non-finite lambda that way) gets a message that names the response
+    if let Some(models) = raw.get("models").and_then(|m| m.as_object()) {
+        for (rid, spec) in models {
+            let tr = &spec["transform"];
+            if tr["type"] == "power" && !tr["lambda"].is_number() {
+                return Err(format!("not a valid project file: the power transform of the model of response {rid} has no finite lambda"));
+            }
+        }
+    }
+    let p: Project = serde_json::from_value(raw).map_err(|e| format!("not a valid project file: {e}"))?;
+    if p.format == 0 {
+        return Err("not a valid project file: the format version is 0".into());
+    }
     if p.format > FORMAT_VERSION {
         return Err("the project was saved by a newer version".into());
     }
@@ -30,11 +48,31 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
     if p.mixture_total <= 0.0 {
         return Err("the mixture total must be positive".into());
     }
+    if p.next_id > MAX_ID {
+        return Err(format!("next_id is larger than {MAX_ID}"));
+    }
     let mut seen = BTreeSet::new();
+    let mut symbols = BTreeSet::new();
+    let mut names = BTreeSet::new();
     for f in &p.factors {
         let n = &f.name;
+        if f.id > MAX_ID {
+            return Err(format!("factor '{n}' has an id larger than {MAX_ID}"));
+        }
         if !seen.insert(f.id) {
             return Err(format!("factor '{n}' has an id that is used by another factor"));
+        }
+        if f.symbol.trim().is_empty() {
+            return Err(format!("factor '{n}' has an empty symbol"));
+        }
+        if !symbols.insert(f.symbol.trim().to_lowercase()) {
+            return Err(format!("the symbol '{}' is used by more than one factor", f.symbol));
+        }
+        if n.trim().is_empty() {
+            return Err(format!("the factor with the symbol '{}' has an empty name", f.symbol));
+        }
+        if !names.insert(n.trim().to_lowercase()) {
+            return Err(format!("the name '{n}' is used by more than one factor"));
         }
         match &f.kind {
             FactorKind::Continuous { low, high } | FactorKind::Mixture { low, high } => {
@@ -51,16 +89,27 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
                 if levels.iter().any(|v| !v.is_finite()) {
                     return Err(format!("a level of factor '{n}' is not a finite number"));
                 }
+                let mut distinct = BTreeSet::new();
+                if !levels.iter().all(|v| distinct.insert((*v + 0.0).to_bits())) {
+                    return Err(format!("factor '{n}' has a level that appears twice"));
+                }
             }
             FactorKind::Categorical { levels } => {
                 if levels.len() < 2 {
                     return Err(format!("factor '{n}' needs at least two levels"));
+                }
+                let mut distinct = BTreeSet::new();
+                if !levels.iter().all(|l| distinct.insert(l.trim().to_lowercase())) {
+                    return Err(format!("factor '{n}' has a level that appears twice"));
                 }
             }
         }
     }
     let mut rids = BTreeSet::new();
     for r in &p.responses {
+        if r.id > MAX_ID {
+            return Err(format!("response '{}' has an id larger than {MAX_ID}", r.name));
+        }
         if !rids.insert(r.id) {
             return Err(format!("response '{}' has an id that is used by another response", r.name));
         }
@@ -81,17 +130,61 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
             }
         }
     }
+    let mut run_ids = BTreeSet::new();
     for run in &p.runs {
-        for v in run.settings.values() {
-            if let Value::Num(x) = v {
-                finite(*x, "a run setting")?;
+        if run.id > MAX_ID {
+            return Err(format!("a run has an id larger than {MAX_ID}"));
+        }
+        if !run_ids.insert(run.id) {
+            return Err(format!("run {} has an id that is used by another run", run.id));
+        }
+        for (fid, v) in &run.settings {
+            let Some(f) = p.factors.iter().find(|f| f.id == *fid) else {
+                return Err(format!("run {} has a value for the factor {fid}, which does not exist", run.id));
+            };
+            match (&f.kind, v) {
+                (FactorKind::Categorical { .. }, Value::Num(_)) => {
+                    return Err(format!("run {} has a number for the categorical factor '{}'", run.id, f.name));
+                }
+                (FactorKind::Categorical { .. }, Value::Text(t)) => {
+                    if f.level_index(t).is_none() {
+                        return Err(format!("run {} has '{t}' for factor '{}', which is not one of its levels", run.id, f.name));
+                    }
+                }
+                (_, Value::Text(t)) => {
+                    return Err(format!("run {} has the text '{t}' for the numeric factor '{}'", run.id, f.name));
+                }
+                (_, Value::Num(x)) => finite(*x, "a run setting")?,
+            }
+        }
+        for rid in run.responses.keys() {
+            if !rids.contains(rid) {
+                return Err(format!("run {} has a value for the response {rid}, which does not exist", run.id));
             }
         }
         if run.responses.values().any(|v| !v.is_finite()) {
             return Err("a run response is not a finite number".into());
         }
     }
+    if let Some(d) = &p.design {
+        for t in &d.model {
+            if t.0.iter().any(|(fid, _)| !seen.contains(fid)) {
+                return Err("a term of the design model refers to a factor that does not exist".into());
+            }
+        }
+    }
+    if let Some(fid) = p.optimize.fixed.keys().chain(p.optimize.env.keys()).find(|fid| !seen.contains(fid)) {
+        return Err(format!("the optimisation settings refer to the factor {fid}, which does not exist"));
+    }
     p.models.retain(|id, _| rids.contains(id));
+    for (rid, spec) in &p.models {
+        if !spec.transform.is_valid() {
+            return Err(format!(
+                "the power transform of the model of response {rid} needs a finite lambda between -{m} and {m}",
+                m = MAX_POWER_LAMBDA
+            ));
+        }
+    }
     for spec in p.models.values() {
         for t in &spec.terms {
             for &(fid, pw) in &t.0 {
@@ -113,7 +206,7 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
         .max();
     if let Some(top) = top {
         if p.next_id <= top {
-            p.next_id = top + 1;
+            p.next_id = top.checked_add(1).ok_or("an id is too large")?;
         }
     }
     Ok(())
@@ -183,12 +276,37 @@ pub fn parse_delimited(text: &str, delim: char) -> Vec<Vec<String>> {
     rows
 }
 
+/// True for text that a spreadsheet reads as a plain number: an optional
+/// minus sign, then digits (a leading `+` is a formula trigger, not a number).
+fn is_plain_number(s: &str) -> bool {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    body.starts_with(|c: char| c.is_ascii_digit() || c == '.') && s.parse::<f64>().is_ok_and(f64::is_finite)
+}
+
+/// Writes one CSV field. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+/// carriage return gets a leading `'`, so that a spreadsheet does not run it
+/// as a formula; numbers are left as they are.
 fn quote(s: &str, delim: char) -> String {
+    let mut s = std::borrow::Cow::Borrowed(s);
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) && !is_plain_number(&s) {
+        s = format!("'{s}").into();
+    }
     if s.contains(delim) || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
-        s.to_string()
+        s.into_owned()
     }
+}
+
+/// Shortest text that parses back to `x`; an exponent form for magnitudes
+/// below 1e-7 or from 1e16 up, and `0` for both zeros.
+fn exact_num(x: f64) -> String {
+    if x == 0.0 {
+        return "0".into();
+    }
+    let sci = format!("{x:e}");
+    let exp: i32 = sci.split_once('e').and_then(|(_, e)| e.parse().ok()).unwrap_or(0);
+    if !(-7..16).contains(&exp) { sci } else { format!("{x}") }
 }
 
 /// Run table as CSV text.
@@ -214,7 +332,7 @@ pub fn export_runs_csv(p: &Project) -> Result<String, String> {
             } else {
                 p.responses.get(k - p.factors.len()).and_then(|r| run.responses.get(&r.id).copied())
             };
-            v.filter(|x| x.is_finite()).map(|x| format!("{x}")).unwrap_or_else(|| c.text.clone())
+            v.filter(|x| x.is_finite()).map(exact_num).unwrap_or_else(|| c.text.clone())
         };
         out.push_str(&row.iter().enumerate().map(|(k, c)| quote(&exact(k, c), ',')).collect::<Vec<_>>().join(","));
         out.push('\n');
@@ -280,9 +398,23 @@ pub fn import_targets(p: &Project) -> Vec<(String, String)> {
     t
 }
 
-pub fn import_preview(p: &Project, text: &str) -> Result<ImportPreview, String> {
+/// Delimiter and rows of import text. With the delimiter `;` a comma inside a
+/// number is a decimal comma, so such cells are rewritten with a point.
+fn import_rows(text: &str) -> (char, Vec<Vec<String>>) {
     let delim = detect_delimiter(text);
-    let rows = parse_delimited(text, delim);
+    let mut rows = parse_delimited(text, delim);
+    if delim == ';' {
+        for r in rows.iter_mut().skip(1) {
+            for c in r.iter_mut() {
+                *c = format::decimal_commas_to_points(c);
+            }
+        }
+    }
+    (delim, rows)
+}
+
+pub fn import_preview(p: &Project, text: &str) -> Result<ImportPreview, String> {
+    let (delim, rows) = import_rows(text);
     if rows.len() < 2 {
         return Err("the text needs a header line and at least one data line".into());
     }
@@ -356,8 +488,7 @@ pub struct ImportReport {
 
 /// Imports rows as runs according to the column mapping (one target per column).
 pub fn import_apply(p: &mut Project, text: &str, mapping: &[String], replace: bool) -> Result<ImportReport, String> {
-    let delim = detect_delimiter(text);
-    let rows = parse_delimited(text, delim);
+    let (_, rows) = import_rows(text);
     if rows.len() < 2 {
         return Err("no data rows".into());
     }

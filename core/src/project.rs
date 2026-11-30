@@ -293,6 +293,13 @@ pub enum Transform {
     Power(f64),
 }
 
+/// Largest magnitude of the lambda of a power transform.
+pub const MAX_POWER_LAMBDA: f64 = 10.0;
+
+fn is_odd_integer(l: f64) -> bool {
+    l.is_finite() && l.fract() == 0.0 && l.abs() % 2.0 == 1.0
+}
+
 impl Transform {
     pub fn label(self) -> String {
         match self {
@@ -315,9 +322,24 @@ impl Transform {
             "inverse" | "1/y" => Transform::Inverse,
             _ => {
                 let rest = t.strip_prefix("power").unwrap_or(&t).trim();
-                Transform::Power(rest.parse().ok()?)
+                let l: f64 = rest.parse().ok()?;
+                // the Box-Cox search covers -3 to 3; larger magnitudes only
+                // overflow the fit
+                if !l.is_finite() || l.abs() > MAX_POWER_LAMBDA {
+                    return None;
+                }
+                Transform::Power(l)
             }
         })
+    }
+
+    /// True when the transform can be stored: a power needs a finite lambda
+    /// with a magnitude of at most `MAX_POWER_LAMBDA`.
+    pub fn is_valid(self) -> bool {
+        match self {
+            Transform::Power(l) => l.is_finite() && l.abs() <= MAX_POWER_LAMBDA,
+            _ => true,
+        }
     }
 
     pub fn apply(self, y: f64) -> f64 {
@@ -330,7 +352,8 @@ impl Transform {
             Transform::Power(l) => {
                 if l == 0.0 {
                     if y > 0.0 { y.ln() } else { f64::NAN }
-                } else if y > 0.0 || (l.fract() == 0.0 && y != 0.0) {
+                } else if y > 0.0 || (y < 0.0 && is_odd_integer(l)) {
+                    // a negative y keeps its sign only for an odd integer power
                     y.powf(l)
                 } else if y == 0.0 && l > 0.0 {
                     0.0
@@ -353,7 +376,7 @@ impl Transform {
                     z.exp()
                 } else if z > 0.0 {
                     z.powf(1.0 / l)
-                } else if l.fract() == 0.0 && (l as i64) % 2 != 0 {
+                } else if is_odd_integer(l) {
                     -(-z).powf(1.0 / l)
                 } else {
                     0.0
@@ -370,7 +393,7 @@ impl Transform {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         let pole = match self {
             Transform::Inverse => Some(true),
-            Transform::Power(l) if l < 0.0 => Some(l.fract() == 0.0 && (l as i64) % 2 != 0),
+            Transform::Power(l) if l < 0.0 => Some(is_odd_integer(l)),
             _ => None,
         };
         match pole {
@@ -476,7 +499,7 @@ impl Default for Project {
 impl Project {
     pub fn new_id(&mut self) -> u64 {
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = self.next_id.saturating_add(1);
         id
     }
 

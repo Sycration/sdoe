@@ -99,7 +99,12 @@ a JSON object produce an error.
 
 - **Ids.** Factors and responses are referred to by id, given as a string
   (`"6"`) in parameters and results. `factors.list` and `responses.list` list
-  them.
+  them. A response id that does not exist is an error (`unknown response`).
+- **Indices.** Row, column and other index parameters are non-negative
+  integers (a JSON number or a decimal string). A negative, fractional or
+  non-finite number, or one above 2^53 - 1, is an error. The same holds for
+  every entry of `rows` arrays; `import.apply` needs a text entry for each
+  `mapping` element.
 - **Values.** Factor values are text in actual units: numbers (`"12.5"`,
   `"1e-3"`) or categorical level names (case-insensitive).
 - **Points.** Point parameters (`values`, `env`) are objects
@@ -123,7 +128,7 @@ a JSON object produce an error.
 | `project.new` | — | Empty project; clears undo/redo and the design preview. |
 | `project.open` | `text`: project file text | Loads the project; clears undo/redo and the design preview. |
 | `project.save` | — | `{text}`: project file text (see [Project file format](#project-file-format)). |
-| `project.mark_saved` | — | Clears the unsaved-changes flag. |
+| `project.mark_saved` | — | Records the current project as the saved state and clears the unsaved-changes flag. |
 | `project.state` | — | See below. |
 | `project.set` | `title`, `notes`, `mixture_total` (number > 0); all optional | Sets the given fields. A `mixture_total` that is not a number is an error. |
 | `project.example` | `name`: `reactor` (default) or `blend` | Loads an example project. |
@@ -135,7 +140,7 @@ a JSON object produce an error.
 | Key | Meaning |
 |---|---|
 | `title`, `notes` | Project text. |
-| `dirty` | Unsaved changes. |
+| `dirty` | The project differs from the state last loaded (`new`, `open`, `example`) or marked saved. Undo or redo back to that state clears it. |
 | `can_undo`, `can_redo` | History state. |
 | `revision` | Change counter. |
 | `epoch` | Increases when a different project is loaded (`new`, `open`, `example`). |
@@ -152,7 +157,7 @@ Each sheet ends with an empty placeholder row; typing into it adds an entry.
 | Method | Parameters | Result |
 |---|---|---|
 | `sheet.get` | `sheet` | Sheet (see below). |
-| `sheet.set` | `sheet`, `row`, `col`, `text` | Sets one cell from text. |
+| `sheet.set` | `sheet`, `row`, `col`, `text` | Sets one cell from text. `row` is a zero-based index of an entry or the empty placeholder row after the last entry (which adds an entry); a larger `row` is an error. |
 | `sheet.paste` | `sheet`, `row`, `col`, `text` | Pastes delimited text from the given cell onward, adding rows as needed. Returns `{errors: [..]}` for cells that could not be set. The delimiter is a tab if the text contains one, otherwise `;`, otherwise `,` for multi-line text. |
 | `sheet.clear` | `sheet`, `top`, `left`, `bottom`, `right` | Clears the cells of the rectangle in one change. The empty row, read-only cells and cells that need a value keep their contents. |
 | `sheet.copy` | `sheet`, `top`, `left`, `bottom`, `right`, `header` (default false) | `{text}`: tab-separated cell texts; `header` adds the column titles. |
@@ -610,7 +615,7 @@ Settings:
 |---|---|---|
 | `import.preview` | `text`: CSV or other delimited text | `{delimiter, rows, columns, targets}`. `columns[]`: `{name, numeric, distinct, min, max, suggestion, sample}`. `targets`: `[[key, label]]`. |
 | `import.apply` | `text`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. |
-| `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. |
+| `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. Text fields (header cells included) that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so that a spreadsheet does not read them as formulas; numbers, including negative ones, are written as they are. Numbers use the shortest text that reads back to the same value, with an exponent (`1e-300`) below 1e-7 and from 1e16 up; `-0` is written as `0`. |
 | `export.report` | — | `{html}`: HTML report with the factors, the design notes, run counts and, for each response, the model, statistics, ANOVA, coefficients and actual-unit equations. |
 | `export.r` | — | `{text}`: R script (base R only), see below. |
 

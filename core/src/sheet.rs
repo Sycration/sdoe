@@ -254,6 +254,16 @@ fn runs_sheet(p: &Project) -> Sheet {
 
 /// Sets one cell from user text.
 pub fn set(p: &mut Project, name: &str, row: usize, c: usize, text: &str) -> Result<(), String> {
+    // the row after the last entry is the placeholder row; rows beyond it do not exist
+    let entries = match name {
+        "factors" => p.factors.len(),
+        "responses" => p.responses.len(),
+        "runs" => p.runs.len(),
+        _ => return Err(format!("unknown sheet '{name}'")),
+    };
+    if row > entries {
+        return Err(format!("row {row} does not exist; the sheet has {entries} entries and the empty row {entries}"));
+    }
     match name {
         "factors" => set_factor(p, row, c, text),
         "responses" => set_response(p, row, c, text),
