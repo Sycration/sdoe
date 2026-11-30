@@ -562,8 +562,17 @@ fn check_factors(p: &Project) -> Result<(), String> {
                     return Err(format!("{} is discrete with fewer than 2 distinct levels; it needs at least 2", f.name));
                 }
             }
+            FactorKind::Continuous { low, high } | FactorKind::Mixture { low, high } if !low.is_finite() || !high.is_finite() => {
+                return Err(format!("{} needs finite bounds, not {low} and {high}", f.name));
+            }
             FactorKind::Continuous { low, high } | FactorKind::Mixture { low, high } if low >= high => {
                 return Err(format!("{} has a low bound ({low}) that is not below its high bound ({high})", f.name));
+            }
+            FactorKind::Mixture { low, high } if *low < 0.0 || *high > p.mixture_total + 1e-12 => {
+                return Err(format!(
+                    "{} has bounds ({low} to {high}) outside the range 0 to the mixture total ({}) that a mixture component can take",
+                    f.name, p.mixture_total
+                ));
             }
             _ => {}
         }
