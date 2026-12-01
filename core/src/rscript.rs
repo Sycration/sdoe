@@ -623,10 +623,143 @@ analyse_glm <- function(fit, at, null, theta = NULL) {
 }
 "#;
 
+const ANALYSE_MIXED: &str = r#"# analyse_mixed() prints the statistics, the F tests and the coefficients of
+# a linear mixed model fitted by nlme::lme() with REML, as sdoe reports them.
+# - `random` names the grouping columns of the random intercepts, outermost
+#   first (nlme nests them in that order).
+# - The variances of nlme are polished by BFGS on the REML criterion.
+# - Degrees of freedom are Satterthwaite's, from the REML criterion of the
+#   variances (residual and one per random factor) by numeric differences,
+#   with lmerTest's method for terms with several df. A variance below 1e-6
+#   times the residual variance counts as 0.
+# - The REML criterion leaves out log det(X'X), as lme4 does (nlme's logLik
+#   includes it); AICc and BIC use the likelihood at the REML variance ratios.
+# - The prediction interval is for a new run in a new group of every random
+#   factor.
+analyse_mixed <- function(fit, random, at, inverse = identity) {
+  d <- nlme::getData(fit)
+  X <- model.matrix(formula(fit), d)
+  y <- model.response(model.frame(formula(fit), d))
+  n <- nrow(X)
+  p <- ncol(X)
+  Z <- lapply(random, function(v) outer(as.character(d[[v]]), as.character(d[[v]]), "==") * 1)
+  # Variances from the fitted structure (VarCorr() rounds them to text).
+  s2 <- fit$sigma^2
+  re <- fit$modelStruct$reStruct
+  theta <- c(s2, sapply(random, function(g) s2 * as.numeric(nlme::pdMatrix(re[[g]]))))
+  theta[-1][theta[-1] < 1e-6 * s2] <- 0
+  parts <- function(th) {
+    V <- diag(th[1], n)
+    for (k in seq_along(Z)) V <- V + th[k + 1] * Z[[k]]
+    L <- t(chol(V))
+    Xs <- forwardsolve(L, X)
+    ys <- forwardsolve(L, y)
+    G <- crossprod(Xs)
+    b <- solve(G, crossprod(Xs, ys))
+    r <- ys - Xs %*% b
+    list(dev = (n - p) * log(2 * pi) + 2 * sum(log(diag(L))) + as.numeric(determinant(G)$modulus) + sum(r^2),
+         C = solve(G), logdet = 2 * sum(log(diag(L))), rss = sum(r^2))
+  }
+  active <- c(1, which(theta[-1] > 0) + 1)
+  # nlme stops at a small relative change of its criterion; where the
+  # criterion is flat in a variance, BFGS on the log variances polishes the
+  # estimates before the second differences.
+  o <- optim(log(theta[active]), function(l) { t <- theta; t[active] <- exp(l); parts(t)$dev },
+             method = "BFGS", control = list(reltol = 1e-16, maxit = 1000))
+  if (o$value < parts(theta)$dev) theta[active] <- exp(o$par)
+  s2 <- theta[1]
+  theta[-1][theta[-1] < 1e-6 * s2] <- 0
+  active <- c(1, which(theta[-1] > 0) + 1)
+  # V = sum_i theta_i V_i with V_1 = I and the others Z_k, so with
+  # P = V^-1 - V^-1 X C X' V^-1, C = Cov(b) = (X' V^-1 X)^-1 and u = P y the
+  # Hessian of the -2 REML log-likelihood is
+  # -tr(P V_i P V_j) + 2 (V_i u)' P (V_j u), and dC/dtheta_i = B' V_i B with
+  # B = V^-1 X C.
+  m <- length(active)
+  V <- diag(theta[1], n)
+  for (k in seq_along(Z)) V <- V + theta[k + 1] * Z[[k]]
+  Vi <- solve(V)
+  ViX <- Vi %*% X
+  C <- solve(crossprod(X, ViX))
+  B <- ViX %*% C
+  P <- Vi - B %*% t(ViX)
+  u <- P %*% y
+  Vk <- c(list(diag(n)), Z)[active]
+  PV <- lapply(Vk, function(M) P %*% M)
+  w <- lapply(Vk, function(M) M %*% u)
+  H <- matrix(0, m, m)
+  for (a in seq_len(m)) for (b in seq_len(m)) H[a, b] <- -sum(PV[[a]] * t(PV[[b]])) + 2 * sum(w[[a]] * (P %*% w[[b]]))
+  A <- 2 * solve(H)
+  dC <- lapply(Vk, function(M) crossprod(B, M %*% B))
+  satt <- function(l, new = FALSE) {
+    v <- sum(l * (C %*% l)) + if (new) sum(theta) else 0
+    g <- sapply(dC, function(D) sum(l * (D %*% l))) + if (new) 1 else 0
+    2 * v^2 / sum(g * (A %*% g))
+  }
+  b <- nlme::fixef(fit)
+  ftest <- function(cols) {
+    M <- C[cols, cols, drop = FALSE]
+    ev <- eigen(M, symmetric = TRUE)
+    keep <- ev$values > 1e-12 * max(abs(ev$values))
+    q <- sum(keep)
+    nu <- numeric(0)
+    fs <- 0
+    for (k in which(keep)) {
+      l <- numeric(p)
+      l[cols] <- ev$vectors[, k]
+      fs <- fs + sum(ev$vectors[, k] * b[cols])^2 / ev$values[k]
+      nu <- c(nu, satt(l))
+    }
+    fs <- fs / q
+    ddf <- if (q == 1) nu else { E <- sum(nu[nu > 2] / (nu[nu > 2] - 2)); if (E > q) 2 * E / (E - q) else NaN }
+    c(df = q, den_df = ddf, F = fs, p = pf(fs, q, ddf, lower.tail = FALSE))
+  }
+  assign <- attr(X, "assign")
+  labels <- attr(terms(formula(fit)), "term.labels")
+  rows <- list(Model = ftest(which(assign > 0)))
+  for (t in seq_along(labels)) rows[[labels[t]]] <- ftest(which(assign == t))
+  anova <- as.data.frame(do.call(rbind, rows))
+
+  pt <- parts(theta)
+  k <- p + 1 + sum(theta[-1] > 0)
+  ml <- n * log(2 * pi * pt$rss * s2 / n) + n + pt$logdet - n * log(s2)
+  stats <- c(runs = n)
+  for (j in seq_along(random)) stats[paste0("var_", random[j])] <- theta[j + 1]
+  stats <- c(stats, residual_var = s2, sd = sqrt(s2), mean = mean(y), reml = pt$dev,
+             aicc = if (n - k - 1 > 0) ml + 2 * k + 2 * k * (k + 1) / (n - k - 1) else NaN,
+             bic = ml + k * log(n))
+
+  se <- sqrt(diag(C))
+  df <- sapply(seq_len(p), function(j) { l <- numeric(p); l[j] <- 1; satt(l) })
+  tq <- qt(0.975, df)
+  coefficients <- cbind(estimate = b, se = se, df = df, t = b / se, p = 2 * pt(-abs(b / se), df),
+                        lwr = b - tq * se, upr = b + tq * se)
+
+  x0 <- drop(model.matrix(delete.response(terms(formula(fit))), at))
+  yh <- sum(x0 * b)
+  sf <- sqrt(sum(x0 * (C %*% x0)))
+  sp <- sqrt(sf^2 + sum(theta))
+  q1 <- qt(0.975, satt(x0))
+  q2 <- qt(0.975, satt(x0, new = TRUE))
+  prediction <- c(y = inverse(yh), ci = range(inverse(yh + c(-1, 1) * q1 * sf)),
+                  pi = range(inverse(yh + c(-1, 1) * q2 * sp)))
+
+  cat("\nStatistics\n")
+  print(signif(stats, 6))
+  cat("\nF tests (Satterthwaite denominator df)\n")
+  print(signif(as.matrix(anova), 6), na.print = "")
+  cat("\nCoefficients (coded units) with 95% confidence intervals\n")
+  print(signif(coefficients, 6), na.print = "")
+  cat("\nPrediction at the centre point with 95% confidence and prediction intervals\n")
+  print(signif(prediction, 6))
+  invisible(list(stats = stats, anova = anova, coefficients = coefficients, prediction = prediction))
+}
+"#;
+
 const CHECK: &str = r#"# check() compares the R results with sdoe's and lists the values that differ
-# by more than 1e-6 (relative to the value, or to 1e-6 times the largest
-# value of the same kind for values near 0).
-check <- function(name, res, ref) {
+# by more than `tol` (`ptol` for p-values and interval ends) relative to the value, or to 1e-6
+# times the largest value of the same kind for values near 0.
+check <- function(name, res, ref, tol = 1e-6, ptol = tol) {
   pairs <- list()
   for (key in c("stats", "prediction")) pairs[[key]] <- list(ref[[key]], res[[key]][names(ref[[key]])])
   for (tab in c("anova", "coefficients")) {
@@ -641,8 +774,9 @@ check <- function(name, res, ref) {
     want <- pairs[[key]][[1]]
     have <- unname(pairs[[key]][[2]])
     tiny <- 1e-6 * max(0, abs(want[is.finite(want)]))
+    rel <- if (grepl(" (p|lwr|upr)$", key)) ptol else tol
     same <- ifelse(is.na(want) | is.na(have), is.na(want) & is.na(have),
-                   want == have | abs(have - want) <= 1e-6 * pmax(abs(want), tiny))
+                   want == have | abs(have - want) <= rel * pmax(abs(want), tiny))
     total <- total + length(want)
     if (!all(same)) {
       bad <- rbind(bad, data.frame(value = key, term = names(want)[!same], sdoe = want[!same],
@@ -814,7 +948,7 @@ fn reference(out: &mut String, p: &Project, fit: &Fit, var: &str, col_names: &[S
         rows.push(("Lack of fit".into(), lof));
         rows.push(("Pure error".into(), pe));
     }
-    let total = AnovaRow { source: String::new(), ss: fit.sst, df: fit.n as f64 - 1.0, ms: f64::NAN, f: f64::NAN, p: f64::NAN, term: None };
+    let total = AnovaRow { den_df: f64::NAN, source: String::new(), ss: fit.sst, df: fit.n as f64 - 1.0, ms: f64::NAN, f: f64::NAN, p: f64::NAN, term: None };
     rows.push(("Total (corrected)".into(), &total));
     out.push_str("  anova = list(\n");
     let col = |f: &dyn Fn(&AnovaRow) -> f64| rows.iter().map(|(k, r)| (k.clone(), f(r))).collect::<Vec<_>>();
@@ -1207,6 +1341,117 @@ fn reference_glm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str)
     out.push_str(")\n");
 }
 
+/// Grouping column in `coded` of a random factor.
+fn group_column(n: &Names, f: usize) -> String {
+    format!("grp_{}", n.factors[f])
+}
+
+#[allow(clippy::too_many_arguments)]
+fn mixed_response(out: &mut String, p: &Project, n: &Names, fit: &Fit, i: usize, m: &Model, finite: Option<&str>, inverse: &str, tr_name: &str) {
+    let var = &n.responses[i];
+    let r = &p.responses[i];
+    let _ = writeln!(out, "# Model in sdoe: {}", comment(&format_formula(p, &fit.layout().terms)));
+    if !tr_name.is_empty() {
+        let _ = writeln!(out, "# Transform: {tr_name}");
+    }
+    let gf = &fit.input.group_factors;
+    let names: Vec<String> = gf.iter().map(|&f| p.factors[f].name.clone()).collect();
+    let _ = writeln!(out, "# Random intercepts: {} (REML)", comment(&names.join(", ")));
+    if !m.left_out.is_empty() {
+        let _ = writeln!(out, "# Left out (aliased with these runs): {}", m.left_out.join(", "));
+    }
+    // Blocks first: nlme nests each grouping in the ones before it, and whole
+    // plots lie within blocks. (sdoe's random effects are crossed; with
+    // whole plots that each lie in one block the two models are the same.)
+    let mut gf = gf.clone();
+    gf.sort_by_key(|&f| (p.factors[f].role != crate::project::Role::Block, f));
+    let cols: Vec<String> = gf.iter().map(|&f| group_column(n, f)).collect();
+    for (&f, c) in gf.iter().zip(&cols) {
+        let _ = writeln!(out, "coded${c} <- factor(runs${})", n.factors[f]);
+    }
+    let mut cond = vec!["keep".to_string(), format!("!is.na(coded${var})")];
+    cond.extend(cols.iter().map(|c| format!("!is.na(coded${c})")));
+    if let Some(e) = finite {
+        cond.push(format!("is.finite(suppressWarnings({e}))"));
+    }
+    let _ = writeln!(out, "use <- {}", cond.join(" & "));
+    let random = if cols.len() == 1 {
+        format!("~ 1 | {}", cols[0])
+    } else {
+        format!("list({})", cols.iter().map(|c| format!("{c} = ~ 1")).collect::<Vec<_>>().join(", "))
+    };
+    let _ = writeln!(
+        out,
+        "fit_{var} <- nlme::lme(
+  {},
+  random = {random}, data = coded[use, ], method = \"REML\",
+  control = nlme::lmeControl(msTol = 1e-14, tolerance = 1e-14, niterEM = 500, msMaxIter = 1000)
+)",
+        m.formula.replace('\n', "\n  ")
+    );
+    let _ = writeln!(out, "cat(\"\\n==\", {}, \"==\\n\")", string(&with_units(&r.name, &r.units)));
+    let mut args = vec![format!("fit_{var}"), format!("random = {}", strings(&cols)), "at = code(centre)".to_string()];
+    if inverse != "identity" {
+        args.push(format!("inverse = {inverse}"));
+    }
+    out.push_str(&wrap(&format!("res_{var} <- analyse_mixed("), &args, ", ", 2, ")\n"));
+}
+
+/// Engine reference values of a mixed model, in the layout of
+/// `analyse_mixed()`.
+fn reference_mixed(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str, col_names: &[String], term_labels: &[Option<String>]) {
+    let mx = fit.mixed.as_ref().expect("mixed fit");
+    let s2 = mx.fit.sigma2;
+    let mut stats = vec![("runs".to_string(), fit.n as f64)];
+    for (k, &f) in fit.input.group_factors.iter().enumerate() {
+        stats.push((format!("var_{}", group_column(n, f)), mx.fit.gammas[k] * s2));
+    }
+    stats.extend([
+        ("residual_var".to_string(), s2),
+        ("sd".into(), s2.sqrt()),
+        ("mean".into(), fit.mean_y),
+        ("reml".into(), mx.fit.reml),
+        ("aicc".into(), fit.aicc),
+        ("bic".into(), fit.bic),
+    ]);
+    let _ = writeln!(out, "sdoe${var} <- list(");
+    vector(out, "  stats = ", &stats, ",\n");
+    let mut rows: Vec<(String, &AnovaRow)> = vec![("Model".into(), &fit.model_row)];
+    for r in &fit.anova {
+        if let Some(l) = r.term.and_then(|ti| term_labels[ti].clone()) {
+            rows.push((l, r));
+        }
+    }
+    out.push_str("  anova = list(\n");
+    let col = |f: &dyn Fn(&AnovaRow) -> f64| rows.iter().map(|(k, r)| (k.clone(), f(r))).collect::<Vec<_>>();
+    vector(out, "    df = ", &col(&|r| r.df), ",\n");
+    vector(out, "    den_df = ", &col(&|r| r.den_df), ",\n");
+    vector(out, "    F = ", &col(&|r| r.f), ",\n");
+    vector(out, "    p = ", &col(&|r| r.p), "\n");
+    out.push_str("  ),\n");
+    let coef = |f: &dyn Fn(usize) -> f64| col_names.iter().enumerate().filter(|(i, _)| !fit.aliased[*i]).map(|(i, k)| (k.clone(), f(i))).collect::<Vec<_>>();
+    let tq = |i: usize| if mx.coef_df[i] > 0.0 { stats::t_quantile(0.975, mx.coef_df[i]) } else { f64::NAN };
+    out.push_str("  coefficients = list(\n");
+    vector(out, "    estimate = ", &coef(&|i| fit.coef[i]), ",\n");
+    vector(out, "    se = ", &coef(&|i| fit.se[i]), ",\n");
+    vector(out, "    df = ", &coef(&|i| mx.coef_df[i]), ",\n");
+    vector(out, "    t = ", &coef(&|i| fit.t[i]), ",\n");
+    vector(out, "    p = ", &coef(&|i| fit.p[i]), ",\n");
+    vector(out, "    lwr = ", &coef(&|i| fit.coef[i] - tq(i) * fit.se[i]), ",\n");
+    vector(out, "    upr = ", &coef(&|i| fit.coef[i] + tq(i) * fit.se[i]), "\n");
+    out.push_str("  )");
+    match fit.predict_point(&center_point(p), 0.05) {
+        Some(pr) => {
+            out.push_str(",\n");
+            let items = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1), ("pi1", pr.pi.0), ("pi2", pr.pi.1)];
+            let items: Vec<(String, f64)> = items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            vector(out, "  prediction = ", &items, "\n");
+        }
+        None => out.push('\n'),
+    }
+    out.push_str(")\n");
+}
+
 fn kind_text(k: &FactorKind) -> String {
     match k {
         FactorKind::Continuous { low, high } => format!("continuous, {} to {}", num(*low), num(*high)),
@@ -1275,6 +1520,10 @@ pub fn script(p: &Project) -> String {
         out.push('\n');
         out.push_str(ANALYSE_GLM);
     }
+    if fits.iter().any(|f| f.as_ref().is_ok_and(|f| f.mixed.is_some())) {
+        out.push('\n');
+        out.push_str(ANALYSE_MIXED);
+    }
 
     let mut fitted: Vec<(usize, Fit, Vec<String>, Vec<Option<String>>)> = Vec::new();
     for (i, r) in p.responses.iter().enumerate() {
@@ -1296,6 +1545,11 @@ pub fn script(p: &Project) -> String {
         let tr = fit.input.transform;
         let (lhs, finite, inverse, tr_name) = transform_parts(tr, var);
         let (m, col_names, term_labels) = model(p, &n, &fit, &lhs);
+        if fit.mixed.is_some() {
+            mixed_response(&mut out, p, &n, &fit, i, &m, finite.as_deref(), &inverse, &tr_name);
+            fitted.push((i, fit, col_names, term_labels));
+            continue;
+        }
         let _ = writeln!(out, "# Model in sdoe: {}", comment(&format_formula(p, &fit.layout().terms)));
         if !tr_name.is_empty() {
             let _ = writeln!(out, "# Transform: {tr_name}");
@@ -1331,6 +1585,8 @@ pub fn script(p: &Project) -> String {
         for (i, fit, col_names, term_labels) in &fitted {
             if fit.glm.is_some() {
                 reference_glm(&mut out, p, &n, fit, &n.responses[*i]);
+            } else if fit.mixed.is_some() {
+                reference_mixed(&mut out, p, &n, fit, &n.responses[*i], col_names, term_labels);
             } else {
                 reference(&mut out, p, fit, &n.responses[*i], col_names, term_labels);
             }
@@ -1341,6 +1597,11 @@ pub fn script(p: &Project) -> String {
             let var = &n.responses[*i];
             if fit.glm.as_ref().is_some_and(|g| g.family.firth) {
                 let _ = writeln!(out, "if (exists(\"res_{var}\")) check({}, res_{var}, sdoe${var})", string(&p.responses[*i].name));
+            } else if fit.mixed.is_some() {
+                // The two programs find the REML variances with different
+                // optimisers; p-values far in the tail magnify the small
+                // differences of the Satterthwaite df.
+                let _ = writeln!(out, "check({}, res_{var}, sdoe${var}, ptol = 1e-5)", string(&p.responses[*i].name));
             } else {
                 let _ = writeln!(out, "check({}, res_{var}, sdoe${var})", string(&p.responses[*i].name));
             }

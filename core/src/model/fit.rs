@@ -43,6 +43,17 @@ pub struct FitInput {
     /// Runs whose response the distribution cannot take (negative counts,
     /// proportions outside 0 to 1, missing trials).
     pub skipped_family: usize,
+    /// Random intercepts: per random factor (whole-plot factors, and block
+    /// factors when blocks are random), the group of each row; the factor
+    /// indices; and the label of each group.
+    pub groups: Vec<Vec<usize>>,
+    pub group_factors: Vec<usize>,
+    pub group_labels: Vec<Vec<String>>,
+    /// Random factors left out because they do not group the runs (one
+    /// group, or one run per group).
+    pub dropped_random: Vec<String>,
+    /// Factor names by index.
+    pub factor_names: Vec<String>,
     pub skipped_missing_factor: usize,
     pub skipped_missing_response: usize,
     pub skipped_transform: usize,
@@ -50,6 +61,21 @@ pub struct FitInput {
 }
 
 pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transform) -> FitInput {
+    // Random factors: whole-plot factors, and blocks when they are random
+    // (then out of the fixed model). Only factors with a value in some run
+    // count.
+    let random_blocks = p.models.get(&response_id).is_some_and(|m| m.random_blocks);
+    let random: Vec<usize> = (0..p.factors.len())
+        .filter(|&f| {
+            let r = p.factors[f].role;
+            r == crate::project::Role::WholePlot || (random_blocks && r == crate::project::Role::Block)
+        })
+        .filter(|&f| p.runs.iter().any(|r| r.status != RunStatus::Excluded && r.settings.contains_key(&p.factors[f].id)))
+        .collect();
+    let terms: Vec<Term> = terms.iter().filter(|t| !t.factors().any(|f| random.contains(&f))).cloned().collect();
+    let terms = &terms[..];
+    let mut keys: Vec<Vec<i64>> = vec![Vec::new(); random.len()];
+    let mut labels: Vec<Vec<(i64, String)>> = vec![Vec::new(); random.len()];
     let layout = ModelLayout::new(p, terms);
     let mut x = Mat::zeros(0, layout.ncols());
     let mut y = Vec::new();
@@ -80,6 +106,19 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         }
         let point = p.coded_run(run);
         let Some(row) = layout.row(&point) else {
+            smf += 1;
+            continue;
+        };
+        // Group keys of the random factors; a run without one is left out.
+        let rkeys: Option<Vec<i64>> = random
+            .iter()
+            .map(|&f| match point[f] {
+                Some(Coded::Level(l)) => Some(l as i64),
+                Some(Coded::Num(v)) => Some((v * 1e7).round() as i64),
+                None => None,
+            })
+            .collect();
+        let Some(rkeys) = rkeys else {
             smf += 1;
             continue;
         };
@@ -118,13 +157,51 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         y.push(yt);
         y_raw.push(yv);
         weights.push(wv);
+        for (k, &f) in random.iter().enumerate() {
+            keys[k].push(rkeys[k]);
+            if !labels[k].iter().any(|(key, _)| *key == rkeys[k]) {
+                let text = match run.settings.get(&p.factors[f].id) {
+                    Some(crate::project::Value::Text(t)) => t.clone(),
+                    Some(crate::project::Value::Num(v)) => crate::format::num(*v, 8),
+                    None => String::new(),
+                };
+                labels[k].push((rkeys[k], text));
+            }
+        }
         rows.push(ri);
         points.push(point_key(&point, &crate::condition::activity(&conds, &point)));
     }
     if x.rows == 0 {
         x.cols = layout.ncols();
     }
+    let mut groups = Vec::new();
+    let mut group_factors = Vec::new();
+    let mut group_labels = Vec::new();
+    let mut dropped_random = Vec::new();
+    for (k, &f) in random.iter().enumerate() {
+        let g = super::mixed::group_indices(&keys[k]);
+        let ng = g.iter().copied().max().map(|m| m + 1).unwrap_or(0);
+        if ng < 2 || ng >= g.len() {
+            dropped_random.push(p.factors[f].name.clone());
+            continue;
+        }
+        // Labels in group order (first appearance).
+        let mut order: Vec<i64> = Vec::new();
+        for key in &keys[k] {
+            if !order.contains(key) {
+                order.push(*key);
+            }
+        }
+        group_labels.push(order.iter().map(|key| labels[k].iter().find(|(kk, _)| kk == key).map(|(_, t)| t.clone()).unwrap_or_default()).collect());
+        groups.push(g);
+        group_factors.push(f);
+    }
     FitInput {
+        factor_names: p.factors.iter().map(|f| f.name.clone()).collect(),
+        groups,
+        group_factors,
+        group_labels,
+        dropped_random,
         lenth_factor: p
             .factors
             .iter()
@@ -185,6 +262,9 @@ pub struct AnovaRow {
     pub p: f64,
     /// Term index for term rows.
     pub term: Option<usize>,
+    /// Denominator df of the F test of a mixed model (Satterthwaite); NaN
+    /// otherwise.
+    pub den_df: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -227,6 +307,21 @@ pub struct Fit {
     /// residuals, `sse` the deviance, `sst` the null deviance, `mse` the
     /// dispersion and `xtx_inv` (X'WX)^-1.
     pub glm: Option<GlmInfo>,
+    /// Mixed model results; None without random effects. With random
+    /// effects, `fitted` and `resid` are conditional on the predicted random
+    /// effects, `mse` is the residual variance and `xtx_inv` (X'Vt^-1 X)^-1.
+    pub mixed: Option<MixedInfo>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MixedInfo {
+    pub fit: super::mixed::MixedFit,
+    /// Name and number of groups of each random factor.
+    pub factors: Vec<(String, usize)>,
+    /// Labels of the groups of each random factor.
+    pub labels: Vec<Vec<String>>,
+    /// Satterthwaite df of each coefficient (per layout column).
+    pub coef_df: Vec<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -282,6 +377,12 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
     }
     if pcols == 0 {
         return Err("the model has no terms".into());
+    }
+    if !input.groups.is_empty() {
+        if !input.family.is_normal() {
+            return Err("random effects (whole plots, random blocks) need the normal distribution".into());
+        }
+        return fit_mixed(input);
     }
     if !input.family.is_normal() {
         return fit_glm(input);
@@ -354,7 +455,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
     let ss_model = (sst - sse).max(0.0);
     let ms_model = if model_df > 0.0 { ss_model / model_df } else { f64::NAN };
     let f_model = ms_model / mse;
-    let model_row = AnovaRow {
+    let model_row = AnovaRow { den_df: f64::NAN,
         source: "Model".into(),
         ss: ss_model,
         df: model_df,
@@ -391,7 +492,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
             let ss = (sse_r - sse).max(0.0);
             let ms = ss / df;
             let f = ms / mse;
-            anova.push(AnovaRow {
+            anova.push(AnovaRow { den_df: f64::NAN,
                 source: "Linear mixture".into(),
                 ss,
                 df,
@@ -414,7 +515,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         let ss = if df > 0.0 { (sse_r - sse).max(0.0) } else { 0.0 };
         let ms = if df > 0.0 { ss / df } else { f64::NAN };
         let f = ms / mse;
-        anova.push(AnovaRow {
+        anova.push(AnovaRow { den_df: f64::NAN,
             source: crate::model::terms::term_label_from_layout(layout, ti),
             ss,
             df,
@@ -424,7 +525,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
             term: Some(ti),
         });
     }
-    let resid_row = AnovaRow {
+    let resid_row = AnovaRow { den_df: f64::NAN,
         source: "Residual".into(),
         ss: sse,
         df: df_resid,
@@ -455,7 +556,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         let ms_pe = ss_pe / df_pe;
         let f = ms_lof / ms_pe;
         Some((
-            AnovaRow {
+            AnovaRow { den_df: f64::NAN,
                 source: "Lack of fit".into(),
                 ss: ss_lof,
                 df: df_lof,
@@ -464,7 +565,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
                 p: stats::f_sf(f, df_lof, df_pe),
                 term: None,
             },
-            AnovaRow { source: "Pure error".into(), ss: ss_pe, df: df_pe, ms: ms_pe, f: f64::NAN, p: f64::NAN, term: None },
+            AnovaRow { den_df: f64::NAN, source: "Pure error".into(), ss: ss_pe, df: df_pe, ms: ms_pe, f: f64::NAN, p: f64::NAN, term: None },
         ))
     } else {
         None
@@ -530,6 +631,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         decomp,
         input,
         glm: None,
+        mixed: None,
     })
 }
 
@@ -607,7 +709,7 @@ fn fit_glm(input: FitInput) -> Result<Fit, String> {
         } else {
             (dd, stats::chisq_sf(dd, df))
         };
-        AnovaRow { source, ss: dd, df, ms: if df > 0.0 { dd / df } else { f64::NAN }, f: stat, p: pv, term }
+        AnovaRow { den_df: f64::NAN, source, ss: dd, df, ms: if df > 0.0 { dd / df } else { f64::NAN }, f: stat, p: pv, term }
     };
     // Null model: the intercept only.
     let ones = Mat::from_rows(&vec![vec![1.0]; n]);
@@ -625,7 +727,7 @@ fn fit_glm(input: FitInput) -> Result<Fit, String> {
         let df = rank as f64 - rank_r as f64;
         anova.push(test(crate::model::terms::term_label_from_layout(layout, ti), dev_r, df, Some(ti)));
     }
-    let resid_row = AnovaRow { source: "Residual".into(), ss: g.deviance, df: df_resid, ms: phi, f: f64::NAN, p: f64::NAN, term: None };
+    let resid_row = AnovaRow { den_df: f64::NAN, source: "Residual".into(), ss: g.deviance, df: df_resid, ms: phi, f: f64::NAN, p: f64::NAN, term: None };
     let pearson_chi2: f64 = g.pearson.iter().map(|r| r * r).sum();
     let r2 = if null_dev > 0.0 { 1.0 - g.deviance / null_dev } else { f64::NAN };
     let adj_r2 = if null_dev > 0.0 && df_resid > 0.0 { 1.0 - (g.deviance / df_resid) / (null_dev / (n as f64 - 1.0)) } else { f64::NAN };
@@ -667,6 +769,7 @@ fn fit_glm(input: FitInput) -> Result<Fit, String> {
         model_row,
         resid_row,
         lack_of_fit: None,
+        mixed: None,
         glm: Some(GlmInfo {
             family: fam,
             mu: g.mu.clone(),
@@ -683,6 +786,134 @@ fn fit_glm(input: FitInput) -> Result<Fit, String> {
         decomp,
         input,
     })
+}
+
+/// Variance inflation factors of the estimable predictor columns of `x`,
+/// centred when the model has an intercept.
+fn vif_of(x: &Mat, kept: &[usize], layout: &ModelLayout) -> Vec<f64> {
+    let pcols = layout.ncols();
+    let mut vif = vec![f64::NAN; pcols];
+    let pred_cols: Vec<usize> = kept.iter().cloned().filter(|&c| layout.columns[c].term.is_some()).collect();
+    if pred_cols.is_empty() || x.rows < 2 {
+        return vif;
+    }
+    let mut xc = x.select_cols(&pred_cols);
+    if layout.intercept {
+        for j in 0..xc.cols {
+            let mn = stats::mean(&xc.col(j));
+            for i in 0..xc.rows {
+                xc[(i, j)] -= mn;
+            }
+        }
+    }
+    let gm = xc.gram();
+    if let Some(gi) = inverse_spd(&gm) {
+        for (j, &c) in pred_cols.iter().enumerate() {
+            vif[c] = gi[(j, j)] * gm[(j, j)];
+        }
+    }
+    vif
+}
+
+/// Linear mixed model fit: REML variance components of the random
+/// intercepts, GLS coefficients with Satterthwaite df, and F tests of the
+/// model and of each term (partial, with Satterthwaite denominator df).
+fn fit_mixed(input: FitInput) -> Result<Fit, String> {
+    let n = input.y.len();
+    let pcols = input.layout.ncols();
+    let x = &input.x;
+    let y = &input.y;
+    let decomp = LsqDecomp::new(x, ALIAS_TOL);
+    let rank = decomp.rank();
+    let xs = x.select_cols(&decomp.kept);
+    let m = super::mixed::fit(&xs, y, &input.groups)?;
+    let mut coef = vec![f64::NAN; pcols];
+    let mut aliased = vec![true; pcols];
+    let mut se = vec![f64::NAN; pcols];
+    let mut t = vec![f64::NAN; pcols];
+    let mut p = vec![f64::NAN; pcols];
+    let mut coef_df = vec![f64::NAN; pcols];
+    let r = decomp.kept.len();
+    let unit = |k: usize| -> Vec<f64> { (0..r).map(|j| if j == k { 1.0 } else { 0.0 }).collect() };
+    for (k, &c) in decomp.kept.iter().enumerate() {
+        coef[c] = m.beta[k];
+        aliased[c] = false;
+        se[c] = (m.sigma2 * m.cov_unscaled[(k, k)]).sqrt();
+        t[c] = coef[c] / se[c];
+        coef_df[c] = m.df(&unit(k), false);
+        p[c] = stats::t_two_sided_p(t[c], coef_df[c]);
+    }
+    let vif = vif_of(x, &decomp.kept, &input.layout);
+    let layout = &input.layout;
+    let test = |source: String, positions: Vec<usize>, term: Option<usize>| -> AnovaRow {
+        let lmat: Vec<Vec<f64>> = positions.iter().map(|&k| unit(k)).collect();
+        let (f, q, ddf) = m.f_test(&lmat);
+        AnovaRow { source, ss: f64::NAN, df: q, ms: f64::NAN, f, p: if q > 0.0 { stats::f_sf(f, q, ddf) } else { f64::NAN }, term, den_df: ddf }
+    };
+    let model_cols: Vec<usize> = (0..r).filter(|&k| layout.columns[decomp.kept[k]].term.is_some()).collect();
+    let model_row = test("Model".into(), model_cols, None);
+    let anova: Vec<AnovaRow> = (0..layout.terms.len())
+        .map(|ti| {
+            let tcols = layout.term_columns(ti);
+            let pos: Vec<usize> = (0..r).filter(|&k| tcols.contains(&decomp.kept[k])).collect();
+            test(crate::model::terms::term_label_from_layout(layout, ti), pos, Some(ti))
+        })
+        .collect();
+    let df_resid = n as f64 - rank as f64;
+    let sse: f64 = m.resid.iter().map(|e| e * e).sum();
+    let resid_row = AnovaRow { source: "Residual".into(), ss: sse, df: df_resid, ms: m.sigma2, f: f64::NAN, p: f64::NAN, term: None, den_df: f64::NAN };
+    let mean_y = stats::mean(y);
+    let sst: f64 = y.iter().map(|v| (v - mean_y).powi(2)).sum();
+    let factors: Vec<(String, usize)> =
+        input.group_factors.iter().zip(&input.groups).map(|(&f, g)| (input.layout_factor_name(f), g.iter().copied().max().map(|v| v + 1).unwrap_or(0))).collect();
+    let labels = input.group_labels.clone();
+    // AICc and BIC from the likelihood at the REML variance ratios: the
+    // coefficients, sigma^2 and each variance component off the boundary.
+    let k = rank as f64 + 1.0 + m.gammas.iter().filter(|&&g| g > 0.0).count() as f64;
+    let nf = n as f64;
+    let aicc = if nf - k - 1.0 > 0.0 { m.ml + 2.0 * k + 2.0 * k * (k + 1.0) / (nf - k - 1.0) } else { f64::NAN };
+    let bic = m.ml + k * nf.ln();
+    Ok(Fit {
+        n,
+        rank,
+        coef,
+        aliased,
+        se,
+        t,
+        p,
+        vif,
+        xtx_inv: m.cov_unscaled.clone(),
+        fitted: m.fitted.clone(),
+        resid: m.resid.clone(),
+        leverage: vec![0.0; n],
+        sse,
+        sst,
+        df_resid,
+        mse: m.sigma2,
+        r2: f64::NAN,
+        adj_r2: f64::NAN,
+        pred_r2: f64::NAN,
+        press: f64::NAN,
+        mean_y,
+        cv: 100.0 * m.sigma2.sqrt() / mean_y.abs(),
+        adeq_precision: f64::NAN,
+        aicc,
+        bic,
+        anova,
+        model_row,
+        resid_row,
+        lack_of_fit: None,
+        glm: None,
+        mixed: Some(MixedInfo { fit: m, factors, labels, coef_df }),
+        decomp,
+        input,
+    })
+}
+
+impl FitInput {
+    fn layout_factor_name(&self, f: usize) -> String {
+        self.factor_names.get(f).cloned().unwrap_or_default()
+    }
 }
 
 impl Fit {
@@ -718,6 +949,20 @@ impl Fit {
     pub fn predict_point(&self, point: &[Option<Coded>], alpha: f64) -> Option<Prediction> {
         let row = self.layout().row(point)?;
         let (yt, se) = self.predict_row(&row);
+        if let Some(mx) = &self.mixed {
+            // Satterthwaite df for the mean and for a new run in a new group
+            // (its variance adds every variance component).
+            let xk: Vec<f64> = self.decomp.kept.iter().map(|&c| row[c]).collect();
+            let df_ci = mx.fit.df(&xk, false);
+            let df_pi = mx.fit.df(&xk, true);
+            let q = |df: f64| if df > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, df) } else { f64::NAN };
+            let tr = self.input.transform;
+            let back = |a: f64, b: f64| tr.inverse_interval(a, b);
+            let ci = back(yt - q(df_ci) * se, yt + q(df_ci) * se);
+            let spi = (se * se + mx.fit.sigma2 * (1.0 + mx.fit.gammas.iter().sum::<f64>())).sqrt();
+            let pi = back(yt - q(df_pi) * spi, yt + q(df_pi) * spi);
+            return Some(Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi });
+        }
         if let Some(g) = &self.glm {
             // Interval on the link scale, mapped to the response scale; a
             // GLM has no prediction interval for a single new run.
@@ -753,6 +998,12 @@ impl Fit {
     /// residuals (`rstudent.glm`), divided by the root of the dispersion
     /// when it is estimated.
     pub fn ext_studentized(&self) -> Vec<f64> {
+        if self.mixed.is_some() {
+            // Conditional (subplot) residuals over the residual standard
+            // deviation.
+            let s = self.mse.sqrt();
+            return self.resid.iter().map(|e| e / s).collect();
+        }
         if let Some(g) = &self.glm {
             let s = if g.estimated { self.mse.sqrt() } else { 1.0 };
             return self
@@ -775,6 +1026,9 @@ impl Fit {
 
     pub fn cooks_distance(&self) -> Vec<f64> {
         let p = self.rank as f64;
+        if self.mixed.is_some() {
+            return vec![f64::NAN; self.n];
+        }
         if let Some(g) = &self.glm {
             // R's cooks.distance.glm, from the Pearson residuals.
             return g.pearson.iter().zip(&self.leverage).map(|(r, h)| (r / (1.0 - h)).powi(2) * h / (self.mse * p)).collect();
@@ -788,7 +1042,7 @@ impl Fit {
 
     /// Leave-one-out predictions on the original scale.
     pub fn loo_predictions(&self) -> Vec<f64> {
-        if self.glm.is_some() {
+        if self.glm.is_some() || self.mixed.is_some() {
             return vec![f64::NAN; self.n];
         }
         let tr = self.input.transform;
@@ -830,6 +1084,7 @@ mod tests {
                 kind: FactorKind::Continuous { low: -1.0, high: 1.0 },
                 role: Role::Controlled,
                 condition: None,
+                hard_to_change: false,
             });
         }
         let rid = p.new_id();

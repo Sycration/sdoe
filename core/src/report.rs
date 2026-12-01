@@ -261,7 +261,13 @@ pre{{background:#f5f5f5;padding:8px;overflow-x:auto}}.warn{{color:#a04000}}h2{{b
             b.push_str(&format!("<p class=\"warn\">{}</p>", esc(&w)));
         }
         b.push_str(&kv(&results::stats_pairs(&f)));
-        b.push_str("<h3>Analysis of variance</h3>");
+        b.push_str(if f.glm.is_some() {
+            "<h3>Analysis of deviance</h3>"
+        } else if f.mixed.is_some() {
+            "<h3>F tests (Satterthwaite denominator df)</h3>"
+        } else {
+            "<h3>Analysis of variance</h3>"
+        });
         b.push_str(&results::anova_table(&f).to_html());
         b.push_str("<h3>Coefficients (coded units)</h3>");
         b.push_str(&results::coefficient_table(&f).to_html());

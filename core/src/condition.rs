@@ -214,8 +214,8 @@ fn parse_raw(p: &Project, text: &str) -> Result<Condition, String> {
 /// no cycle, and the operator and values suit the parent's type.
 pub fn check(p: &Project, fi: usize, c: &Condition) -> Result<(), String> {
     let f = &p.factors[fi];
-    if f.role == Role::Block {
-        return Err("block factors cannot be conditional".into());
+    if matches!(f.role, Role::Block | Role::WholePlot) {
+        return Err("block and whole-plot factors cannot be conditional".into());
     }
     if f.is_mixture() {
         return Err("mixture components cannot be conditional".into());
@@ -225,8 +225,8 @@ pub fn check(p: &Project, fi: usize, c: &Condition) -> Result<(), String> {
         return Err("a factor cannot depend on itself".into());
     }
     let parent = &p.factors[pi];
-    if parent.role == Role::Block {
-        return Err("conditions cannot refer to block factors".into());
+    if matches!(parent.role, Role::Block | Role::WholePlot) {
+        return Err("conditions cannot refer to block or whole-plot factors".into());
     }
     // Walks up the chain of parents; reaching `fi` again is a cycle.
     let mut cur = pi;

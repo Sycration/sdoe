@@ -3,9 +3,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Version of the project file format. Version 2 added `constraints`,
-/// version 3 the `family` of models; older files load with their defaults.
-pub const FORMAT_VERSION: u32 = 3;
+/// Version of the project file format. Fields added since version 1
+/// (constraints, model families, hard-to-change factors, the whole-plot
+/// role, random blocks) are optional and take their defaults when left out.
+pub const FORMAT_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -31,6 +32,10 @@ pub enum Role {
     Environmental,
     /// Blocking variable created by a design.
     Block,
+    /// Groups runs that share the settings of the hard-to-change factors
+    /// (whole plots of a split-plot design), or measurements on the same
+    /// unit; a random effect in the analysis.
+    WholePlot,
 }
 
 impl Role {
@@ -40,10 +45,11 @@ impl Role {
             Role::Noise => "Noise",
             Role::Environmental => "Environmental",
             Role::Block => "Block",
+            Role::WholePlot => "Whole plot",
         }
     }
-    pub fn all() -> [Role; 4] {
-        [Role::Controlled, Role::Noise, Role::Environmental, Role::Block]
+    pub fn all() -> [Role; 5] {
+        [Role::Controlled, Role::Noise, Role::Environmental, Role::Block, Role::WholePlot]
     }
     pub fn from_label(s: &str) -> Option<Role> {
         let s = s.trim().to_ascii_lowercase();
@@ -67,6 +73,10 @@ pub struct Factor {
     /// Applies the factor only when another factor meets this condition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::condition::Condition>,
+    /// Hard to change: constant within the whole plots of a split-plot
+    /// design.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hard_to_change: bool,
 }
 
 /// Value of a factor in coded (model) units.
@@ -422,9 +432,12 @@ pub struct ModelSpec {
     pub terms: Vec<TermSpec>,
     #[serde(default)]
     pub transform: Transform,
-    /// Distribution of the response (format version 3); normal when left out.
+    /// Distribution of the response; normal when left out.
     #[serde(default, skip_serializing_if = "Family::is_normal")]
     pub family: Family,
+    /// Block factors enter as random effects instead of fixed effects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub random_blocks: bool,
 }
 
 /// Distribution of a response.
@@ -606,7 +619,7 @@ pub struct Project {
     pub design: Option<DesignInfo>,
     #[serde(default)]
     pub optimize: OptimizeSettings,
-    /// Constraints on the region (format version 2).
+    /// Constraints on the region.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<crate::constraint::Constraint>,
     pub next_id: u64,

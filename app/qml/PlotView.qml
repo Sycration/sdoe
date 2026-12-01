@@ -8,7 +8,7 @@ Item {
     id: root
     property var plot: null
     Accessible.role: Accessible.Graphic
-    Accessible.name: plot && plot.title ? plot.title : qsTr("Plot")
+    Accessible.name: plot && plot.title ? plot.title : noteText || qsTr("Plot")
     property bool compact: false
     property real azimuth: 35
     property real elevation: 30

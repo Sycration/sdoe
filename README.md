@@ -143,9 +143,13 @@ Plackett-Burman (Hadamard orders up to 100+), definitive screening
 (conference matrices), central composite (rotatable, orthogonal, face-centred,
 spherical, inscribed, blocked), Box-Behnken, D/I/A-optimal coordinate exchange
 for any factor mix and model (including augmentation of existing runs and
-planning around known/forecast environmental values), maximin Latin
-hypercube, simplex lattice and centroid mixtures, and Taguchi inner × outer
-orthogonal arrays (L4–L32, L18, L25, L16 four-level).
+planning around known/forecast environmental values), optimal split-plot
+designs for hard-to-change factors, extreme vertices of constrained regions,
+maximin Latin hypercube, simplex lattice and centroid mixtures, Taguchi
+inner × outer orthogonal arrays (L4–L32, L18, L25, L16 four-level), and
+augmentation by fold-over, complementary fractions, axial points and
+replicates. Linear constraints and excluded combinations restrict the region.
+Design evaluation includes power, detectable effects and sample size.
 
 **Environmental factors** — measured columns are highlighted for entry; models
 include them as covariates; the analysis output includes a test of
@@ -160,6 +164,9 @@ conditions.
 presets, hierarchical models, stepwise AICc, backward elimination, automatic
 model and transform search ranked by predicted R² on the original scale,
 ANOVA with lack of fit, coefficients with VIF and confidence intervals,
+generalised linear models (binomial, Poisson, negative binomial, gamma; Firth
+and quasi-likelihood), mixed models for split plots and random blocks (REML
+with Satterthwaite degrees of freedom),
 diagnostics, Box-Cox, Lenth/half-normal screening, canonical analysis,
 profiler, contours, 3D surfaces, interaction plots, signal-to-noise analysis,
 and equations in actual or coded units as plain text, LaTeX, Excel, Python or
@@ -172,8 +179,8 @@ confirmation runs.
 **Data entry** — spreadsheet editing with typing, Enter/Tab navigation,
 clipboard exchange with spreadsheets, an always-present new row, level pickers,
 undo/redo, CSV import with column mapping (also for observational data), CSV
-export, HTML reports and R scripts that refit every model with `lm()` and
-compare the results with sdoe's.
+export, HTML reports and R scripts that refit every model (`lm()`, `glm()`,
+`nlme::lme()`) and compare the results with sdoe's.
 
 ## Development aid
 

@@ -1,0 +1,9 @@
+[
+  {"size": [1320, 860], "open": "../../examples/mfg-coating-splitplot-blank.sdoe", "tab": "setup", "shot": "factors-changes"},
+  {"design": {"method": "split_plot"}, "tab": "design", "wait": 3000, "shot": "split-plot-design"},
+  {"tab": "evaluate", "evaluate": {"source": "runs", "model": "default"}, "wait": 2500, "shot": "evaluate-split"},
+  {"open": "../../examples/mfg-coating-splitplot-data.sdoe", "tab": "analysis", "response": "Impact resistance", "analysisTab": "diagnostics", "wait": 3000, "shot": "mixed-analysis"},
+  {"analysisTab": "profiler", "wait": 2500, "shot": "mixed-profiler"},
+  {"open": "../../examples/bio-enzyme-axial-data.sdoe", "tab": "analysis", "response": "Activity", "analysisTab": "diagnostics", "call": ["model.set", {"response": "4", "random_blocks": true}], "wait": 3000, "shot": "random-blocks"},
+  {"size": [900, 600], "analysisTab": "diagnostics", "wait": 2500, "shot": "mixed-narrow"}
+]

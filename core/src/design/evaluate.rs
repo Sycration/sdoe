@@ -29,6 +29,9 @@ pub struct EvalOptions {
     /// distribution. With a GLM, `snr` and `half_width` are on the link
     /// scale.
     pub glm: Option<GlmPower>,
+    /// Ratio of the whole-plot variance to the residual variance assumed for
+    /// split-plot runs.
+    pub ratio: f64,
 }
 
 /// Response distribution assumed for power: the model information is that
@@ -74,7 +77,7 @@ impl GlmPower {
 
 impl Default for EvalOptions {
     fn default() -> Self {
-        EvalOptions { snr: 2.0, alpha: 0.05, target: 0.8, half_width: None, fds_target: 0.8, glm: None }
+        EvalOptions { snr: 2.0, alpha: 0.05, target: 0.8, half_width: None, fds_target: 0.8, glm: None, ratio: 1.0 }
     }
 }
 
@@ -112,12 +115,64 @@ pub struct Evaluation {
     pub fds: Vec<f64>,
     pub warnings: Vec<String>,
     pub df_resid: f64,
+    /// Split-plot runs: the number of whole plots and the whole-plot and
+    /// subplot error df.
+    pub split: Option<(usize, f64, f64)>,
 }
 
 /// Evaluates a set of runs (coded points) for a model.
 pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], o: &EvalOptions) -> Result<Evaluation, String> {
+    evaluate_grouped(p, points, None, terms, o)
+}
+
+/// Whole-plot and subplot error df of split-plot runs by containment:
+/// columns constant within every whole plot are whole-plot columns. Returns
+/// the number of whole plots, the df, and which kept columns are at the
+/// whole-plot level.
+pub fn split_df(x: &Mat, kept: &[usize], groups: &[usize]) -> (usize, f64, f64, Vec<bool>) {
+    let nw = groups.iter().copied().max().map(|m| m + 1).unwrap_or(0);
+    let wp: Vec<bool> = kept
+        .iter()
+        .map(|&c| {
+            let mut first: Vec<Option<f64>> = vec![None; nw];
+            (0..x.rows).all(|i| match first[groups[i]] {
+                None => {
+                    first[groups[i]] = Some(x[(i, c)]);
+                    true
+                }
+                Some(v) => (v - x[(i, c)]).abs() < 1e-9,
+            })
+        })
+        .collect();
+    let nwc = wp.iter().filter(|&&b| b).count();
+    let df_w = nw as f64 - nwc as f64;
+    let df_s = x.rows as f64 - nw as f64 - (kept.len() - nwc) as f64;
+    (nw, df_w, df_s, wp)
+}
+
+/// Evaluates runs that may be grouped in whole plots (`groups`: the whole
+/// plot of each point, or None): the information matrix is then
+/// X' (I + ratio Z Z')^-1 X, in units of the residual variance, and the
+/// power of whole-plot terms uses the whole-plot error df.
+pub fn evaluate_grouped(p: &Project, points: &[Vec<Option<Coded>>], groups: Option<&[usize]>, terms: &[Term], o: &EvalOptions) -> Result<Evaluation, String> {
     let layout = ModelLayout::new(p, terms);
-    let counted: Vec<(&Vec<Option<Coded>>, Vec<f64>)> = points.iter().filter_map(|pt| layout.row(pt).map(|r| (pt, r))).collect();
+    let mut kept_groups: Vec<usize> = Vec::new();
+    let counted: Vec<(&Vec<Option<Coded>>, Vec<f64>)> = points
+        .iter()
+        .enumerate()
+        .filter_map(|(i, pt)| {
+            let r = layout.row(pt)?;
+            if let Some(g) = groups {
+                kept_groups.push(g[i]);
+            }
+            Some((pt, r))
+        })
+        .collect();
+    let groups: Option<Vec<usize>> = groups.map(|_| crate::model::mixed::group_indices(&kept_groups.iter().map(|&g| g as i64).collect::<Vec<_>>()));
+    let groups = groups.filter(|g| {
+        let ng = g.iter().copied().max().map(|m| m + 1).unwrap_or(0);
+        ng >= 2 && ng < g.len()
+    });
     let rows: Vec<Vec<f64>> = counted.iter().map(|(_, r)| r.clone()).collect();
     let n = rows.len();
     let pc = layout.ncols();
@@ -130,13 +185,22 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], o: &
     }
     warnings.extend(range_warnings(p, points));
     let x = Mat::from_rows(&rows);
-    let d = LsqDecomp::new(&x, ALIAS_TOL);
+    // Whitened columns for split-plot runs: least squares on them gives the
+    // GLS information.
+    let xw = match &groups {
+        Some(g) => {
+            let y = vec![0.0; n];
+            crate::model::mixed::whiten(&x, &y, std::slice::from_ref(g), &[o.ratio]).ok_or("the whole-plot covariance is singular")?.0
+        }
+        None => x.clone(),
+    };
+    let d = LsqDecomp::new(&xw, ALIAS_TOL);
     let aliased: Vec<String> = d.dropped.iter().map(|&c| layout.columns[c].label.clone()).collect();
     if !aliased.is_empty() {
         warnings.push(format!("Not estimable (aliased): {}.", aliased.join(", ")));
     }
     let xk = x.select_cols(&d.kept);
-    let g = xk.gram();
+    let g = xw.select_cols(&d.kept).gram();
     let r = d.rank();
     let ginv = inverse_spd(&g).unwrap_or_else(|| d.xtx_inverse());
     let logdet: f64 = (0..r).map(|i| d.r[(i, i)].abs().ln()).sum::<f64>() * 2.0;
@@ -151,9 +215,24 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], o: &
     }
     let kept_labels: Vec<String> = d.kept.iter().map(|&c| layout.columns[c].label.clone()).collect();
     let se_unit: Vec<f64> = (0..r).map(|i| ginv[(i, i)].sqrt()).collect();
-    let df_resid = n as f64 - r as f64;
-
-    let term_power = term_powers(&layout, &d.kept, &ginv, df_resid, o);
+    let mut df_resid = n as f64 - r as f64;
+    let split = groups.as_ref().map(|g| split_df(&x, &d.kept, g));
+    let term_power = match &split {
+        Some((_, df_w, df_s, wp)) => {
+            let kept = d.kept.clone();
+            let wp = wp.clone();
+            let (df_w, df_s) = (*df_w, *df_s);
+            let df_of = move |cols: &[usize]| if cols.iter().all(|c| kept.iter().position(|k| k == c).is_some_and(|i| wp[i])) { df_w } else { df_s };
+            super::power::term_powers_by(&layout, &d.kept, &ginv, &df_of, o)
+        }
+        None => term_powers(&layout, &d.kept, &ginv, df_resid, o),
+    };
+    if let Some((_, df_w, df_s, _)) = &split {
+        df_resid = *df_s;
+        if *df_w <= 0.0 {
+            warnings.push("No whole-plot error df: the whole-plot terms cannot be tested; add whole plots.".into());
+        }
+    }
 
     // Replicated runs: equal settings of every factor, as for the lack-of-fit
     // test of the analysis.
@@ -164,7 +243,7 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], o: &
     }
     let pure_error_df = (n - groups.len()) as f64;
     let lack_of_fit_df = df_resid - pure_error_df;
-    if df_resid > 0.0 {
+    if df_resid > 0.0 && split.is_none() {
         if pure_error_df == 0.0 {
             warnings.push("No replicated runs: the error estimate comes from the residual alone, which contains any lack of fit, and lack of fit cannot be tested.".into());
         } else if lack_of_fit_df > 0.0 && pure_error_df < 4.0 {
@@ -345,6 +424,7 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], o: &
         fds,
         warnings,
         df_resid,
+        split: split.map(|(nw, a, b, _)| (nw, a, b)),
     })
 }
 

@@ -21,6 +21,9 @@ pub fn fit_for(p: &Project, rid: u64) -> Result<Fit, String> {
 }
 
 pub fn coefficient_table(fit: &Fit) -> Table {
+    if let Some(mx) = &fit.mixed {
+        return mixed_coefficient_table(fit, mx);
+    }
     // A GLM with a fixed dispersion has z statistics and normal intervals.
     let z = fit.glm.as_ref().is_some_and(|g| !g.estimated);
     let mut t = Table::new(
@@ -76,6 +79,9 @@ pub fn coefficient_table(fit: &Fit) -> Table {
 }
 
 pub fn anova_table(fit: &Fit) -> Table {
+    if fit.mixed.is_some() {
+        return mixed_anova_table(fit);
+    }
     if let Some(g) = &fit.glm {
         return deviance_table(fit, g);
     }
@@ -114,6 +120,72 @@ pub fn anova_table(fit: &Fit) -> Table {
     t
 }
 
+/// Coefficients of a mixed model with the Satterthwaite df of each one.
+fn mixed_coefficient_table(fit: &Fit, mx: &crate::model::fit::MixedInfo) -> Table {
+    let mut t = Table::new(
+        &["Term", "Coefficient", "Std. error", "df", "t", "p", "95% CI low", "95% CI high", "VIF"],
+        &[false, true, true, true, true, true, true, true, true],
+    );
+    let layout = fit.layout();
+    let mut seen_terms = std::collections::HashSet::new();
+    for (ci, col) in layout.columns.iter().enumerate() {
+        let tag = match col.term {
+            Some(ti) if seen_terms.insert(ti) => layout.term_labels[ti].clone(),
+            _ => String::new(),
+        };
+        if fit.aliased[ci] {
+            let mut row = vec![col.label.clone(), "aliased".into()];
+            row.extend((0..7).map(|_| String::new()));
+            t.push(row, &tag, "muted");
+            continue;
+        }
+        let (c, se, df, p) = (fit.coef[ci], fit.se[ci], mx.coef_df[ci], fit.p[ci]);
+        let tq = if df > 0.0 { stats::t_quantile(0.975, df) } else { f64::NAN };
+        let em = if col.term.is_none() {
+            ""
+        } else if p < 0.05 {
+            "good"
+        } else if p > 0.10 {
+            "muted"
+        } else {
+            ""
+        };
+        t.push(
+            vec![
+                col.label.clone(),
+                num(c, 6),
+                num(se, 4),
+                num(df, 4),
+                format::fixed(fit.t[ci], 3),
+                pval(p),
+                num(c - tq * se, 5),
+                num(c + tq * se, 5),
+                if col.term.is_some() { format::fixed(fit.vif[ci], 2) } else { String::new() },
+            ],
+            &tag,
+            em,
+        );
+    }
+    t
+}
+
+/// F tests of a mixed model: the model and each term (partial), with the
+/// Satterthwaite denominator df.
+fn mixed_anova_table(fit: &Fit) -> Table {
+    let mut t = Table::new(&["Source", "Num df", "Den df", "F", "p"], &[false, true, true, true, true]);
+    let row = |r: &crate::model::fit::AnovaRow| {
+        vec![r.source.clone(), num(r.df, 4), num(r.den_df, 4), if r.f.is_nan() { String::new() } else { format::fixed(r.f, 3) }, pval(r.p)]
+    };
+    t.push(row(&fit.model_row), "", "strong");
+    let layout = fit.layout();
+    for r in &fit.anova {
+        let em = if r.p < 0.05 { "good" } else if r.p > 0.10 { "muted" } else { "" };
+        let tag = r.term.map(|ti| layout.term_labels[ti].clone()).unwrap_or_default();
+        t.push(row(r), &tag, em);
+    }
+    t
+}
+
 /// Analysis of deviance of a GLM: the model against the null model, each
 /// term against the model without it (likelihood ratio chi-square, or F
 /// with an estimated dispersion), the residual and the null deviance.
@@ -145,6 +217,21 @@ fn deviance_table(fit: &Fit, g: &crate::model::fit::GlmInfo) -> Table {
 /// transformed scale; the last pair is the predicted R² on the original
 /// scale, as in the automatic model search.
 pub fn stats_pairs(fit: &Fit) -> Vec<(String, String)> {
+    if let Some(mx) = &fit.mixed {
+        let s2 = mx.fit.sigma2;
+        let mut v = vec![("Runs used".into(), fit.n.to_string())];
+        for ((name, ng), gam) in mx.factors.iter().zip(&mx.fit.gammas) {
+            v.push((format!("{name} groups"), ng.to_string()));
+            v.push((format!("{name} variance"), num(gam * s2, 5)));
+        }
+        v.push(("Residual variance".into(), num(s2, 5)));
+        v.push(("Std. deviation".into(), num(s2.sqrt(), 5)));
+        v.push(("Mean".into(), num(fit.mean_y, 5)));
+        v.push(("REML criterion".into(), format::fixed(mx.fit.reml, 3)));
+        v.push(("AICc".into(), format::fixed(fit.aicc, 2)));
+        v.push(("BIC".into(), format::fixed(fit.bic, 2)));
+        return v;
+    }
     if let Some(g) = &fit.glm {
         let mut v = vec![
             ("Runs used".into(), fit.n.to_string()),
@@ -268,6 +355,25 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
             }
         ));
     }
+    if !inp.dropped_random.is_empty() {
+        w.push(format!(
+            "{} does not group the runs (one group, or one run in each group) and is left out of the random effects.",
+            inp.dropped_random.join(", ")
+        ));
+    }
+    if let Some(mx) = &fit.mixed {
+        for ((name, ng), gam) in mx.factors.iter().zip(&mx.fit.gammas) {
+            if *gam > 0.0 && *ng < 5 {
+                w.push(format!("Only {ng} groups of {name}: its variance, and the tests of terms that depend on it, are poorly determined."));
+            }
+            if *gam == 0.0 {
+                w.push(format!("The {name} variance is estimated as 0: the runs show no variation between its groups beyond the residual variation."));
+            }
+        }
+        if mx.fit.a_cov.is_none() {
+            w.push("The Satterthwaite degrees of freedom could not be computed (the variance components are poorly determined).".into());
+        }
+    }
     if let Some(g) = &fit.glm {
         if g.separated {
             w.push("Some fitted probabilities are 0 or 1 (complete or quasi-complete separation): coefficients and standard errors grow without bound and their tests are not valid; use the Firth correction or remove terms.".into());
@@ -296,7 +402,7 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
     if fit.df_resid <= 0.0 {
         w.push("No residual degrees of freedom: p-values need replicates or fewer terms (see the half-normal plot).".into());
     }
-    if fit.glm.is_none() && fit.df_resid > 0.0 && fit.press.is_nan() {
+    if fit.glm.is_none() && fit.mixed.is_none() && fit.df_resid > 0.0 && fit.press.is_nan() {
         let full: Vec<String> = fit
             .leverage
             .iter()
@@ -505,7 +611,13 @@ pub fn plot_pred_actual(p: &Project, fit: &Fit, rid: u64) -> Plot {
 
 /// Axis label of the residual plots: R's likelihood residuals for a GLM.
 fn resid_label(fit: &Fit) -> String {
-    if fit.glm.is_some() { "Likelihood residual".into() } else { "Ext. studentized residual".into() }
+    if fit.glm.is_some() {
+        "Likelihood residual".into()
+    } else if fit.mixed.is_some() {
+        "Scaled residual".into()
+    } else {
+        "Ext. studentized residual".into()
+    }
 }
 
 pub fn plot_resid_fitted(p: &Project, fit: &Fit) -> Plot {
@@ -586,6 +698,9 @@ pub fn plot_resid_order(p: &Project, fit: &Fit) -> Plot {
 }
 
 pub fn plot_cooks(p: &Project, fit: &Fit) -> Plot {
+    if let Some(mx) = &fit.mixed {
+        return plot_resid_by_group(p, fit, mx);
+    }
     let c = fit.cooks_distance();
     let ids = run_ids(p, fit);
     let xs: Vec<f64> = ids.iter().map(|&i| i as f64).collect();
@@ -608,7 +723,70 @@ pub fn plot_cooks(p: &Project, fit: &Fit) -> Plot {
     }
 }
 
+/// Conditional residuals by group of the first random factor,
+/// in place of Cook's distance for a mixed model.
+fn plot_resid_by_group(p: &Project, fit: &Fit, mx: &crate::model::fit::MixedInfo) -> Plot {
+    let r = fit.ext_studentized();
+    let g = &fit.input.groups[0];
+    // Groups in the order of their labels (numerically when they are
+    // numbers).
+    let labels = &mx.labels[0];
+    let mut order: Vec<usize> = (0..labels.len()).collect();
+    order.sort_by(|&a, &b| match (labels[a].trim().parse::<f64>(), labels[b].trim().parse::<f64>()) {
+        (Ok(x), Ok(y)) => x.total_cmp(&y),
+        _ => labels[a].cmp(&labels[b]),
+    });
+    let mut pos = vec![0usize; labels.len()];
+    for (k, &grp) in order.iter().enumerate() {
+        pos[grp] = k;
+    }
+    let sorted: Vec<String> = order.iter().map(|&k| labels[k].clone()).collect();
+    let xs: Vec<f64> = g.iter().map(|&k| pos[k] as f64).collect();
+    let mut pts = Series::new("Runs", "points", xs.clone(), r.clone(), 0);
+    pts.ids = run_ids(p, fit);
+    let lim = r.iter().cloned().filter(|v| v.is_finite()).fold(OUTLIER_LIMIT + 0.5, |a, b| a.max(b.abs() + 0.3));
+    let name = &mx.factors[0].0;
+    Plot {
+        title: format!("Residuals by {}", name.to_lowercase()),
+        x_label: name.clone(),
+        y_label: "Scaled residual".into(),
+        x: crate::plot::category_axis(&sorted),
+        y: nice_axis(-lim, lim, 7, true),
+        series: vec![Series::new("", "hline", vec![], vec![0.0], -1), pts],
+        kind: "xy",
+        ..Default::default()
+    }
+}
+
+/// Normal plot of the predicted random effects (whole-plot effects) of
+/// the first random factor, in place of the Box-Cox plot for a mixed model.
+fn plot_random_effects(mx: &crate::model::fit::MixedInfo) -> Plot {
+    let u = &mx.fit.blups[0];
+    let mut idx: Vec<usize> = (0..u.len()).collect();
+    idx.sort_by(|&a, &b| u[a].total_cmp(&u[b]));
+    let q = effects::normal_quantiles(idx.len());
+    let xs: Vec<f64> = idx.iter().map(|&i| u[i]).collect();
+    let mut pts = Series::new("Groups", "points", xs.clone(), q.clone(), 0);
+    pts.labels = idx.iter().map(|&i| mx.labels[0].get(i).cloned().unwrap_or_default()).collect();
+    let ax = data_axis(&xs, 6);
+    let sd = (mx.fit.gammas[0] * mx.fit.sigma2).sqrt();
+    let line = Series::new("", "line", vec![ax.min, ax.max], vec![ax.min / sd.max(1e-300), ax.max / sd.max(1e-300)], -2);
+    Plot {
+        title: format!("{} effects (normal plot)", mx.factors[0].0),
+        x_label: "Predicted effect".into(),
+        y_label: "Normal quantile".into(),
+        x: ax,
+        y: data_axis(&q, 6),
+        series: if sd > 0.0 { vec![line, pts] } else { vec![pts] },
+        kind: "xy",
+        ..Default::default()
+    }
+}
+
 pub fn plot_boxcox(fit: &Fit) -> Result<Plot, String> {
+    if let Some(mx) = &fit.mixed {
+        return Ok(plot_random_effects(mx));
+    }
     if fit.glm.is_some() {
         return Err("the Box-Cox plot applies to responses with the normal distribution".into());
     }

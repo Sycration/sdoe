@@ -121,13 +121,13 @@ Item {
     }
 
     // Requests a plot in the background; `assign(plot)` receives it (or an
-    // empty plot titled with the error) unless the results became invalid.
+    // empty plot with the error as its note) unless the results became invalid.
     function plot(key, kind, extra, assign) {
         const g = page.gen
         const params = Object.assign({ response: page.rid, kind: kind, values: page.current }, extra || {})
         Api.fetchLatest("plot:" + key, "analysis.plot", params, r => {
             if (g !== page.gen) return
-            assign(r.ok ? r.result : { title: r.error, x: { min: 0, max: 1, ticks: [] }, y: { min: 0, max: 1, ticks: [] }, series: [], kind: "xy" })
+            assign(r.ok ? r.result : { title: "", note: r.error, x: { min: 0, max: 1, ticks: [] }, y: { min: 0, max: 1, ticks: [] }, series: [], kind: "xy" })
         })
     }
 
@@ -353,6 +353,15 @@ Item {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Firth's bias-reducing correction; gives finite estimates under separation")
             }
+            CheckBox {
+                visible: !!page.model && page.model.has_blocks
+                text: qsTr("Random blocks")
+                checked: !!page.model && page.model.random_blocks
+                onToggled: if (Api.call("model.set", { response: page.rid, random_blocks: checked }) === undefined) checked = !checked
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Treats the blocks as a random sample of blocks: a variance component (REML) instead of a fixed effect per block")
+            }
             FitComboBox {
                 id: transform
                 visible: !page.model || page.model.distribution === "Normal"
@@ -413,18 +422,34 @@ Item {
                             onClicked: page.designRequested(page.fit.suggestion.method, page.fit.suggestion.options)
                         }
                     }
-                    GridLayout {
+                    // Cells as wide as the widest one, as many per row as
+                    // the pane holds.
+                    Flow {
+                        id: statsFlow
                         visible: page.fit !== null
-                        columns: 4
-                        columnSpacing: 14
-                        rowSpacing: 2
+                        Layout.fillWidth: true
+                        spacing: 2
+                        property real cellWidth: 0
+                        function measure() {
+                            let w = 0
+                            for (let i = 0; i < statsRepeater.count; i++) {
+                                const it = statsRepeater.itemAt(i)
+                                if (it) w = Math.max(w, it.implicitWidth)
+                            }
+                            cellWidth = w + 12
+                        }
                         Repeater {
+                            id: statsRepeater
                             model: page.fit ? page.fit.stats : []
+                            onItemAdded: statsFlow.measure()
+                            onItemRemoved: statsFlow.measure()
                             delegate: RowLayout {
                                 required property var modelData
+                                width: statsFlow.cellWidth
                                 spacing: 6
+                                onImplicitWidthChanged: statsFlow.measure()
                                 Label { text: modelData[0]; color: Theme.muted }
-                                Label { text: modelData[1]; font.bold: true }
+                                Label { text: modelData[1]; font.bold: true; Layout.fillWidth: true }
                             }
                         }
                     }
@@ -448,7 +473,7 @@ Item {
                     }
                     Label {
                         visible: page.fit !== null
-                        text: page.fit && page.fit.anova.columns[1] === "Deviance" ? qsTr("Analysis of deviance") : qsTr("Analysis of variance")
+                        text: !page.fit ? qsTr("Analysis of variance") : page.fit.anova.columns[1] === "Deviance" ? qsTr("Analysis of deviance") : page.fit.anova.columns[1] === "Num df" ? qsTr("F tests") : qsTr("Analysis of variance")
                         font.bold: true
                         Layout.topMargin: 6
                     }

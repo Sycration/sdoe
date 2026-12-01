@@ -17,6 +17,7 @@ Related documents:
 3. [Fit statistics](#fit-statistics)
 4. [ANOVA table](#anova-table)
    - [Generalised linear models](#generalised-linear-models)
+   - [Mixed models: whole plots and random blocks](#mixed-models-whole-plots-and-random-blocks)
 5. [Coefficient table](#coefficient-table)
 6. [Warnings and highlighting](#warnings-and-highlighting)
 7. [Canonical analysis](#canonical-analysis)
@@ -357,6 +358,61 @@ Null        136.932   17
 ```
 
 The Pearson chi-square (9.4) is close to its 12 residual df: no sign of overdispersion. The R script repeats these numbers with `glm()` ([R script](setup-and-data.md#r-script)).
+
+## Mixed models: whole plots and random blocks
+
+Runs of a [split-plot design](designs.md#split-plot-optimal) share the settings of the hard-to-change factors within each whole plot, so runs of the same whole plot are more alike than runs of different whole plots. The page then fits a linear mixed model: the fixed terms of the formula, plus a random intercept for each whole plot. The same applies to blocks when **Random blocks** is checked ([models](models.md#random-effects)): the blocks then count as a sample of possible blocks, with a variance, instead of one fixed effect per block.
+
+The model is y = Xβ + Σ Z_k u_k + e, with u_k the effects of the groups of random factor k (whole plots, blocks), normal with variance σ_k², and e the run-to-run error with variance σ². The program fits it as follows:
+
+- **Variances** by restricted maximum likelihood (REML), which allows for the coefficients estimated from the same data. A variance estimated as 0 (on the boundary) stays 0, and a warning says so.
+- **Coefficients** by generalised least squares at the REML variances, with covariance σ² (X'Ṽ⁻¹X)⁻¹, Ṽ = I + Σ (σ_k² / σ²) Z_k Z_k'.
+- **Degrees of freedom** by Satterthwaite's method for every coefficient, test and prediction. Terms of hard-to-change factors are estimated from the differences between whole plots and get few degrees of freedom; terms of the other factors come from differences within whole plots and get many. In a balanced design, the values are the classical split-plot df (whole plots minus whole-plot coefficients, and runs minus whole plots minus subplot coefficients). This is the method of R's lmerTest package, with exact instead of numeric derivatives of the REML criterion.
+- **Predicted random effects** (best linear unbiased predictions) for each group.
+
+A factor with the role Whole plot, or Block when blocks are random, groups the runs when it has at least two groups and fewer groups than runs; otherwise a warning says it is left out. The normal distribution is required (with another distribution the page shows an error), and transforms apply as usual.
+
+**Fit statistics.**
+
+| Statistic | Meaning |
+|---|---|
+| Runs used | Runs in the fit. |
+| *Factor* groups | Number of groups of each random factor (whole plots, blocks). |
+| *Factor* variance | REML estimate of σ_k². |
+| Residual variance, Std. deviation | σ² and σ, the run-to-run variation within groups. |
+| Mean | Mean of the response. |
+| REML criterion | −2 times the restricted log-likelihood at the estimates (as R's lme4 reports it; nlme adds log det X'X). |
+| AICc, BIC | From the likelihood at the REML variance ratios. The parameters are the coefficients, σ² and each variance that is not 0. Stepwise selection and **Find best model and transform** rank models by AICc. |
+
+R², predicted R², PRESS, C.V. and adequate precision do not apply and are not shown.
+
+**F tests** (in place of the ANOVA table). Columns: Source, Num df, Den df, F, p. Each term is tested on its coefficients given the other terms (Wald F test), with the Satterthwaite denominator df: one df per eigenvector of the covariance of the term's coefficients, combined as in lmerTest for terms with several df. **Model** tests every coefficient but the intercept. There are no sums of squares and no lack-of-fit test.
+
+**Coefficient table.** A column **df** gives the Satterthwaite df of each coefficient; the p values and the 95% intervals use the t distribution with that df.
+
+**Diagnostics.** The residuals are the conditional residuals (y minus the fixed part minus the predicted group effects) divided by σ, labelled *Scaled residual*. In place of Cook's distance, **Residuals by** *factor* plots them by group of the first random factor; in place of the Box-Cox plot, a normal plot of the predicted effects of its groups, with the line of slope 1 / σ_k. A group that falls far from the line is an unusual whole plot or block.
+
+**Predictions.** The confidence interval of a predicted mean uses the Satterthwaite df of its variance; the prediction interval is for a new run in a new whole plot (and block), so its variance adds every variance component.
+
+**Warnings** specific to mixed models: a random factor that does not group the runs; a variance estimated as 0; fewer than 5 groups (the variance and the tests that depend on it are poorly determined); Satterthwaite df that could not be computed.
+
+**Example.** `mfg-coating-splitplot-data.sdoe`, response `Impact resistance`: 9 oven loads of 4 panels, oven temperature (A) and cure time (B) hard to change.
+
+```
+Oven load groups 9   Oven load variance 6.4375   Residual variance 3.9119   REML criterion 149.778   AICc 189.25
+
+Source   Num df   Den df       F        p
+Model         7     5.24   51.357   0.0002
+A             1    3.977   28.297   0.0061
+B             1    3.977    7.919   0.0484
+C             1    24.17  207.330   < 0.0001
+D             1    23.99   78.197   < 0.0001
+C*D           1    24.14   23.478   < 0.0001
+A^2           1    3.973    5.457   0.0802
+B^2           1    3.973    6.143   0.0687
+```
+
+The oven temperature and cure time terms have about 4 denominator df (9 loads − 5 load-level coefficients), the film thickness and primer terms about 24. An ordinary least-squares fit would test A and B against the run-to-run variance with 28 df, and overstate their significance. The R script repeats these numbers with `nlme::lme()` ([R script](setup-and-data.md#r-script)).
 
 ## Coefficient table
 

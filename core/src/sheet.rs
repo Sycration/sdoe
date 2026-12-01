@@ -68,7 +68,7 @@ fn role_kind(r: Role) -> &'static str {
         Role::Controlled => "factor",
         Role::Noise => "noise",
         Role::Environmental => "env",
-        Role::Block => "block",
+        Role::Block | Role::WholePlot => "block",
     }
 }
 
@@ -153,6 +153,14 @@ fn factors_sheet(p: &Project) -> Sheet {
             false,
             "Applies the factor only when another factor meets a condition, e.g. T < 0 or M = Freeze, Flash. Leave empty for a factor that always applies.",
         ),
+        col(
+            "Changes",
+            "text",
+            "choice",
+            vec!["Easy".into(), "Hard".into()],
+            false,
+            "Hard: the factor is hard to change, and split-plot designs keep it constant within each whole plot",
+        ),
     ];
     let mut rows = Vec::new();
     for (fi, f) in p.factors.iter().enumerate() {
@@ -175,12 +183,16 @@ fn factors_sheet(p: &Project) -> Sheet {
             cell(high, lh_state, lh_edit),
             cell(lev_text, if lev_edit { "normal" } else { "readonly" }, lev_edit),
             {
-                let can = f.role != Role::Block && !f.is_mixture();
+                let can = !matches!(f.role, Role::Block | Role::WholePlot) && !f.is_mixture();
                 cell(crate::condition::describe(p, fi), if can { "normal" } else { "readonly" }, can)
+            },
+            {
+                let can = f.role.is_designed() && !f.is_mixture();
+                cell(if f.hard_to_change { "Hard" } else if can { "Easy" } else { "" }, if can { "normal" } else { "readonly" }, can)
             },
         ]);
     }
-    rows.push((0..9).map(|_| cell("", "placeholder", true)).collect());
+    rows.push((0..10).map(|_| cell("", "placeholder", true)).collect());
     Sheet { columns, rows, placeholder: true }
 }
 
@@ -233,6 +245,7 @@ fn runs_sheet(p: &Project) -> Sheet {
             Role::Environmental => "Environmental: enter the measured value for each run",
             Role::Noise => "Noise factor: set as planned during the experiment",
             Role::Block => "Block",
+            Role::WholePlot => "Whole plot: runs with the same value share the settings of the hard-to-change factors (or are measurements on the same unit)",
             Role::Controlled => "Controlled factor",
         };
         let cond = f.condition.as_ref().map(|c| crate::condition::format(p, c)).unwrap_or_default();
@@ -368,6 +381,7 @@ pub fn new_factor(p: &mut Project, name: &str) -> usize {
         kind: FactorKind::Continuous { low: -1.0, high: 1.0 },
         role: Role::Controlled,
         condition: None,
+        hard_to_change: false,
     });
     p.factors.len() - 1
 }
@@ -402,7 +416,7 @@ fn convert_runs(p: &mut Project, fi: usize) {
         let terms = from_specs(p, &spec.terms);
         let ok: Vec<_> = terms.into_iter().filter(|t| crate::model::terms::validate_term(p, t).is_ok()).collect();
         let s = crate::model::terms::to_specs(p, &ok);
-        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone() });
+        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone(), random_blocks: spec.random_blocks });
     }
 }
 
@@ -461,9 +475,15 @@ fn set_factor(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), S
                 p.factors[fi].kind = new_kind;
                 convert_runs(p, fi);
             }
+            if p.factors[fi].is_mixture() {
+                p.factors[fi].hard_to_change = false;
+            }
         }
         4 => {
-            p.factors[fi].role = Role::from_label(t).ok_or("role must be Controlled, Noise, Environmental or Block")?;
+            p.factors[fi].role = Role::from_label(t).ok_or("role must be Controlled, Noise, Environmental, Block or Whole plot")?;
+            if !p.factors[fi].role.is_designed() {
+                p.factors[fi].hard_to_change = false;
+            }
         }
         5 | 6 => {
             let v = format::parse_num(t).ok_or_else(|| format!("'{t}' is not a number"))?;
@@ -536,6 +556,18 @@ fn set_factor(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), S
             } else {
                 p.factors[fi].condition = Some(crate::condition::parse(p, fi, t)?);
             }
+        }
+        9 => {
+            let hard = match t.to_ascii_lowercase().as_str() {
+                "" | "e" | "easy" => false,
+                "h" | "hard" => true,
+                _ => return Err("changes must be Easy or Hard".into()),
+            };
+            let f = &p.factors[fi];
+            if hard && (!f.role.is_designed() || f.is_mixture()) {
+                return Err("only controlled and noise factors that are not mixture components can be hard to change".into());
+            }
+            p.factors[fi].hard_to_change = hard;
         }
         _ => return Err("invalid column".into()),
     }

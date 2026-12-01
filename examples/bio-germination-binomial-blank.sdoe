@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 1,
   "title": "Seed germination: binomial response with trials",
   "notes": "Germination of a wildflower seed lot on agar trays in growth chambers. One run is one tray; the seeds sown per tray vary between 40 and 60 because the seed lot is scarce. Factors: chamber temperature, hydro-priming time before sowing and gibberellic acid in the agar. Design: face-centred central composite, 18 trays. Record for each tray: the number of seeds sown and, after 21 days, the number germinated. Analysis: binomial distribution (Analysis page, distribution Binomial) with Seeds sown as the trials, logit link: the model predicts the germination probability, and the deviance table tests each term by likelihood ratio.",
   "factors": [

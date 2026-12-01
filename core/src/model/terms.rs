@@ -135,6 +135,9 @@ const MAX_TERMS: usize = 10_000;
 pub fn validate_term(p: &Project, t: &Term) -> Result<(), String> {
     for &(f, pw) in &t.0 {
         let fac = &p.factors[f];
+        if fac.role == Role::WholePlot {
+            return Err(format!("{} is a whole-plot factor: it enters the analysis as a random effect, not as a model term", fac.symbol));
+        }
         if pw > MAX_POWER {
             return Err(format!("powers of {} above {MAX_POWER} are not supported", fac.symbol));
         }

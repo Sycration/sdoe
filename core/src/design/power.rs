@@ -40,6 +40,8 @@ pub struct TermPower {
     pub power: f64,
     /// Effect / sigma detected with the target power.
     pub detectable: f64,
+    /// Error degrees of freedom of the test.
+    pub den_df: f64,
 }
 
 /// Power of the F-test with noncentrality `lambda`.
@@ -369,15 +371,22 @@ fn weight(o: &EvalOptions) -> f64 {
 }
 
 pub fn term_powers(layout: &ModelLayout, kept: &[usize], ginv: &Mat, df_resid: f64, o: &EvalOptions) -> Vec<TermPower> {
+    term_powers_by(layout, kept, ginv, &|_| df_resid, o)
+}
+
+/// Term powers with the error df of each term from `df_of` (given the
+/// term's layout columns).
+pub fn term_powers_by(layout: &ModelLayout, kept: &[usize], ginv: &Mat, df_of: &dyn Fn(&[usize]) -> f64, o: &EvalOptions) -> Vec<TermPower> {
     let mut out = Vec::new();
     let w = weight(o);
     for ti in 0..layout.terms.len() {
+        let df_resid = df_of(&layout.term_columns(ti));
         let Some((df, lu)) = term_noncentrality(layout, kept, ginv, ti) else { continue };
         let lu = lu * w;
         let df1 = df as f64;
         let power = test_power(o, o.snr * o.snr * lu, df1, df_resid);
         let detectable = (test_lambda(o, o.target, df1, df_resid) / lu).sqrt();
-        out.push(TermPower { label: layout.term_labels[ti].clone(), df, lambda_unit: lu, power, detectable });
+        out.push(TermPower { label: layout.term_labels[ti].clone(), df, lambda_unit: lu, power, detectable, den_df: df_resid });
     }
     out
 }
@@ -654,7 +663,11 @@ pub fn options_from_json(a: &Map<String, Json>) -> Result<EvalOptions, String> {
     if !(fds > 0.0 && fds <= 1.0) {
         return Err(format!("'fds' must be above 0 and at most 1, not {fds}"));
     }
-    Ok(EvalOptions { snr, alpha, target, half_width: (!hw.is_nan()).then_some(hw), fds_target: fds, glm })
+    let ratio = num("ratio", 1.0)?;
+    if !(ratio.is_finite() && ratio >= 0.0) {
+        return Err(format!("'ratio' must be 0 or more, not {ratio}"));
+    }
+    Ok(EvalOptions { snr, alpha, target, half_width: (!hw.is_nan()).then_some(hw), fds_target: fds, glm, ratio })
 }
 
 /// The response distribution for power: `distribution`, `link` (default of

@@ -191,11 +191,12 @@ A sheet is `{columns, rows, placeholder}`:
 | 1 | Name | Not empty. Typing a name in the placeholder row creates a factor. |
 | 2 | Units | Free text. |
 | 3 | Type | `Continuous`, `Discrete`, `Categorical` or `Mixture` (a prefix is enough). Run values are converted; model terms and conditions that no longer fit are removed. |
-| 4 | Role | `Controlled`, `Noise`, `Environmental` or `Block` (a prefix is enough). |
+| 4 | Role | `Controlled`, `Noise`, `Environmental`, `Block` or `Whole plot` (a prefix is enough). A role other than Controlled or Noise clears Changes. |
 | 5 | Low | Continuous and mixture factors only; below High. |
 | 6 | High | Continuous and mixture factors only; above Low. |
 | 7 | Levels | Discrete: at least two numbers separated by `,` `;` spaces or tabs. Categorical: at least two names separated by `,` `;` or tabs. With the same number of categorical levels, levels are renamed in place (in runs and conditions). |
-| 8 | Condition | See [Conditional factors](#conditional-factors). Empty: the factor always applies. Not available for block factors and mixture components. |
+| 8 | Condition | See [Conditional factors](#conditional-factors). Empty: the factor always applies. Not available for block and whole-plot factors and mixture components. |
+| 9 | Changes | `Easy` (default) or `Hard` (a prefix is enough): hard-to-change factors stay constant within the whole plots of `split_plot` designs. Controlled and noise factors that are not mixture components only. |
 
 New factors are continuous on [-1, 1], controlled, with the next free symbol
 (A–Z without I and O, then AA, AB, …).
@@ -209,6 +210,11 @@ Roles:
   environmental factor (in the Runs sheet or by import) extend its level
   list; for other roles they are rejected (import leaves the cell empty).
 - *Block*: grouping of runs, created by blocked designs.
+- *Whole plot*: the whole plot of each run of a split-plot experiment,
+  created by `split_plot` designs. Not a model term: formulas with it are
+  errors and presets leave it out; models of a project with a whole-plot
+  factor are mixed models with a random intercept per whole plot (see
+  `analysis.fit`).
 
 ### Responses sheet
 
@@ -280,7 +286,7 @@ Effects:
 
 | Method | Parameters | Result |
 |---|---|---|
-| `runs.randomize` | `seed` (optional) | Random run order (within blocks). |
+| `runs.randomize` | `seed` (optional) | Random run order (within blocks; the runs of a whole plot stay together, with the whole plots and the runs within each in random order). |
 | `runs.sort` | `by`: `run` (default) or `std` | Sorts the rows. |
 | `runs.set_status` | `rows`: array of row indices, `status`: `Planned`, `Done` or `Excluded` | Sets the status. |
 | `factors.list` | — | `[{id, symbol, name, units, kind, role, numeric, categorical, low, high, levels, center, condition}]`. `kind`: `Continuous`, `Discrete`, `Categorical`, `Mixture`. `levels`: level texts of discrete and categorical factors. `center`: centre value as text. `condition`: condition text (empty when unconditional). |
@@ -368,7 +374,7 @@ Where a factor does not apply:
 |---|---|---|
 | `design.methods` | — | Method catalogue for the current factors (see below). |
 | `design.preview` | `method`, `options` (object, see below) | `{runs, blocks, notes, table, model, augment}`. The preview is kept for `design.apply` and `evaluate.run`. `model`: formula of the model the design supports. `augment`: the design adds to the existing runs. |
-| `design.apply` | `mode`: `replace` (default) or `append`; `randomize` (default true); `seed` (optional) | Writes the previewed runs. `replace` also clears the runs and models; augmenting designs always append. Blocked designs create or update a categorical *Block* factor. Returns `{runs}`. |
+| `design.apply` | `mode`: `replace` (default) or `append`; `randomize` (default true); `seed` (optional) | Writes the previewed runs. `replace` also clears the runs and models; augmenting designs always append. Blocked designs create or update a categorical *Block* factor; split-plot designs create a categorical *Whole plot* factor (role Whole plot) or add levels to it, and randomise the order of the whole plots and of the runs within each. Returns `{runs}`. |
 | `design.next_run` | `env`: point with the current environmental values; `mode`: `info` (default) or `best`; `formula` (mode `info`, optional) | `{table, values, predictions}`. `info`: settings with the largest prediction variance for the model (default: the model of the first response). `best`: optimum desirability for the current environment. `values`: `{factor_id: text}`. `predictions`: text lines with the predicted responses and 95% prediction intervals. |
 | `design.add_run` | `values`: `{factor_id: text}`; `type` (point type, default `added`) | Adds a run. Returns `{row}`. |
 
@@ -476,6 +482,26 @@ Conditional factors are taken into account. Available with controlled or noise f
 | `seed` | int | 1 | 0–1 000 000 000 |
 | `env_interactions` | bool | false | Only with environmental factors: adds environment × factor interactions |
 | `env_<factor id>` | text | `""` | Only with environmental factors: known or forecast values, one per run, separated by commas, spaces or new lines. With fewer values than runs, the values repeat in order. Environmental factors without values leave the design model. |
+
+### `split_plot`: Split-plot (optimal)
+
+Coordinate-exchange optimal design in whole plots of equal size: factors
+with Changes = Hard stay constant within each whole plot, the others change
+run by run. The criterion uses the information X'V⁻¹X with
+V = I + `ratio` ZZ'. Available with a hard-to-change factor and without
+mixture components. The runs carry their whole plot (`design.apply`), and
+the preview table has a Whole plot column.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `criterion` | choice | `D` | `D`, `I`, `A` |
+| `model` | choice | `quadratic` (≤ 5 factors), else `2fi` | `linear`, `2fi`, `quadratic`, `cubic`, `custom` |
+| `formula` | text | `""` | Formula for `model` = `custom` |
+| `whole_plots` | int | 0 | 0–500; 0 = the larger of the whole-plot coefficients + 2 and ⌈(model coefficients + 4) / `runs_per_plot`⌉ |
+| `runs_per_plot` | int | 4 | 1–100 |
+| `ratio` | float | 1 | ≥ 0: whole-plot variance / residual variance |
+| `starts` | int | 10 | 1–500 random starts |
+| `seed` | int | 1 | 0–1 000 000 000 |
 
 ### `lhs`: Latin hypercube
 
@@ -610,8 +636,8 @@ measured environmental and block factors), or a default model.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `model.get` | `response` | `{distribution, link, trials, quasi, firth, distributions, links, trial_choices, formula, transform, terms, factors, presets, syntaxes, transforms}`. `distribution`: `Normal`, `Binomial`, `Poisson`, `Negative binomial` or `Gamma`; `link`: its label (`Identity`, `Logit`, `Probit`, `Complementary log-log`, `Log`); `trials`: id of the trials response or empty text; `links`: links of the distribution; `trial_choices`: `[[id, name]]` of the other responses. `factors`: ids of the factors in the model. `presets` and `syntaxes`: `[[key, label]]`. `transforms`: labels of None, Ln, Log10, Square root, Inverse and the other powers of the Box-Cox ladder (`Power -0.5`, `Power 2`, `Power -2`, `Power 3`, `Power -3`), plus the current transform when it is another power. |
-| `model.set` | `response`; `formula`, `transform`, `hierarchy` (default false), `distribution`, `link`, `trials`, `quasi`, `firth`; all optional | Sets the formula, transform and distribution. `hierarchy` adds every missing lower-order term. A new `distribution` resets the link to its default and drops the other options; a non-normal distribution sets the transform to None, and a transform with one is an error. `link` (empty: default) must suit the distribution; `trials` (binomial; empty: one trial per run) must be another response; `quasi` (binomial, Poisson) estimates the dispersion; `firth` (binomial with logit, Poisson) uses Firth's penalised likelihood; `quasi` and `firth` exclude each other. |
+| `model.get` | `response` | `{random_blocks, has_blocks, random_factors, distribution, link, trials, quasi, firth, distributions, links, trial_choices, formula, transform, terms, factors, presets, syntaxes, transforms}`. `distribution`: `Normal`, `Binomial`, `Poisson`, `Negative binomial` or `Gamma`; `link`: its label (`Identity`, `Logit`, `Probit`, `Complementary log-log`, `Log`); `trials`: id of the trials response or empty text; `links`: links of the distribution; `trial_choices`: `[[id, name]]` of the other responses. `random_blocks`: blocks are random effects in this model; `has_blocks`: the project has a block factor; `random_factors`: names of the whole-plot factors. `factors`: ids of the factors in the model. `presets` and `syntaxes`: `[[key, label]]`. `transforms`: labels of None, Ln, Log10, Square root, Inverse and the other powers of the Box-Cox ladder (`Power -0.5`, `Power 2`, `Power -2`, `Power 3`, `Power -3`), plus the current transform when it is another power. |
+| `model.set` | `response`; `formula`, `transform`, `hierarchy` (default false), `distribution`, `link`, `trials`, `quasi`, `firth`, `random_blocks`; all optional | Sets the formula, transform and distribution. `hierarchy` adds every missing lower-order term. A new `distribution` resets the link to its default and drops the other options; a non-normal distribution sets the transform to None, and a transform with one is an error. `link` (empty: default) must suit the distribution; `trials` (binomial; empty: one trial per run) must be another response; `quasi` (binomial, Poisson) estimates the dispersion; `firth` (binomial with logit, Poisson) uses Firth's penalised likelihood; `quasi` and `firth` exclude each other. `random_blocks` (bool) makes the block factor a random effect of this model (its terms leave the fixed model). |
 | `model.preset` | `response`, `preset`, `env_interactions` (default false) | Replaces the terms with a preset; the transform stays. |
 | `model.remove_term` | `response`, `term`: term label, e.g. `A*B` | Removes a term that is not part of a higher-order term in the model. |
 | `model.select` | `response`, `method`, `alpha`, `pool`, `env_interactions` | Term selection; returns `{steps, formula}`. |
@@ -674,7 +700,7 @@ minus 1.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `analysis.fit` | `response` | `{response, formula, transform, stats, anova, coefficients, warnings, canonical, lenth, df_resid, suggestion}`. `stats`: `[[label, value]]`: runs used, standard deviation, mean, C.V. %, R², adjusted R², predicted R², adequate precision, PRESS, AICc, BIC, all on the transformed scale, and with a transform also predicted R² on the original scale (as ranked by `model.auto`). `anova` and `coefficients` are tables; coefficients are in coded units with standard error, t, p, 95% confidence interval and VIF. `canonical`: text lines of the canonical analysis. `lenth`: `{pse, me, sme, used}` of the Lenth screening; an effect is the coefficient times the span of its column over the coded region (2 for linear terms, interactions and two-level categorical factors, 1 for squares). For a generalised linear model (`distribution` other than Normal), `stats` holds runs used, distribution, mean, deviance, null deviance, theta (negative binomial), dispersion, deviance R², adjusted deviance R², Pearson chi-square, AICc and BIC; `anova` is the analysis of deviance with the columns Source, Deviance, df, Chi-square (or F with an estimated dispersion), p and the rows Model, terms, Residual, Null; `coefficients` has a `z` column (fixed dispersion) or `t`. `analysis.predict` gives the mean on the response scale and a confidence interval from the link scale; `pi` is empty. `suggestion`: `null`, or `{text, method, options}` when the runs of the fit form a regular two-level fraction in which significant main effects or two-factor interactions are aliased with other main effects or two-factor interactions: `text` names the aliases and the fold-over that separates them; `design.preview` with `method` (`foldover`) and `options` previews it. |
+| `analysis.fit` | `response` | `{response, formula, transform, stats, anova, coefficients, warnings, canonical, lenth, df_resid, suggestion}`. `stats`: `[[label, value]]`: runs used, standard deviation, mean, C.V. %, R², adjusted R², predicted R², adequate precision, PRESS, AICc, BIC, all on the transformed scale, and with a transform also predicted R² on the original scale (as ranked by `model.auto`). `anova` and `coefficients` are tables; coefficients are in coded units with standard error, t, p, 95% confidence interval and VIF. `canonical`: text lines of the canonical analysis. `lenth`: `{pse, me, sme, used}` of the Lenth screening; an effect is the coefficient times the span of its column over the coded region (2 for linear terms, interactions and two-level categorical factors, 1 for squares). For a generalised linear model (`distribution` other than Normal), `stats` holds runs used, distribution, mean, deviance, null deviance, theta (negative binomial), dispersion, deviance R², adjusted deviance R², Pearson chi-square, AICc and BIC; `anova` is the analysis of deviance with the columns Source, Deviance, df, Chi-square (or F with an estimated dispersion), p and the rows Model, terms, Residual, Null; `coefficients` has a `z` column (fixed dispersion) or `t`. `analysis.predict` gives the mean on the response scale and a confidence interval from the link scale; `pi` is empty. With random effects (a whole-plot factor, or `random_blocks`), the fit is a linear mixed model (REML, normal distribution only): `stats` holds runs used, for each random factor its groups and variance, residual variance, standard deviation, mean, REML criterion, AICc and BIC; `anova` has the columns Source, Num df, Den df, F, p (Wald F tests with Satterthwaite denominator df; rows Model and terms); `coefficients` has a `df` column (Satterthwaite). `analysis.predict` uses Satterthwaite df, and `pi` is for a new run in new groups. The plots `cooks` and `boxcox` show the residuals by group and a normal plot of the predicted group effects of the first random factor. `suggestion`: `null`, or `{text, method, options}` when the runs of the fit form a regular two-level fraction in which significant main effects or two-factor interactions are aliased with other main effects or two-factor interactions: `text` names the aliases and the fold-over that separates them; `design.preview` with `method` (`foldover`) and `options` previews it. |
 | `analysis.equation` | `response`, `units`: `actual` (default) or `coded`, `syntax`: `plain` (default), `latex`, `excel`, `python`, `c` | `{text, count}`. Actual units: one equation per combination of categorical levels (and per region of conditional factors), at most 64. With a transform, Plain and LaTeX show both the transformed and the solved form. In Python, C and LaTeX the condition line above each equation is a comment, and Python text that uses `math` starts with `import math`. |
 | `analysis.predict` | `response`, `values` (point) | `{y, ci, pi}`: prediction with 95% confidence and prediction intervals. |
 | `analysis.plot` | `response`, `kind`, … | Plot (see below). |
@@ -702,7 +728,7 @@ minus 1.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `evaluate.run` | `source`: `runs` (default) or `preview`; `formula` or `preset` (+ `env_interactions`); `snr` (default 2), `alpha` (default 0.05), `power` (default 0.8), `half_width` (optional) | Design evaluation for a model. |
+| `evaluate.run` | `source`: `runs` (default) or `preview`; `formula` or `preset` (+ `env_interactions`); `snr` (default 2), `alpha` (default 0.05), `power` (default 0.8), `half_width` (optional), `ratio` (default 1) | Design evaluation for a model. |
 | `evaluate.sample_size` | the parameters of `evaluate.run` (including the distribution parameters below), and `fds` (default 0.8) | Comparison of designs and run counts for the target power. Long; cancellable. |
 
 Without a formula or preset, the model is the preview's model (source
@@ -715,6 +741,9 @@ text; empty text takes the default:
 - `half_width`: target half-width of the 1 − `alpha` confidence interval of
   a predicted mean, in units of σ (> 0). Without it there is no precision
   target.
+- `ratio`: whole-plot variance / residual variance (≥ 0) for runs grouped in
+  whole plots (the Whole plot factor of the current runs, or the whole plots
+  of a split-plot preview).
 - `fds`: target fraction of the design space for `half_width`
   (above 0, at most 1), used by `evaluate.sample_size`.
 - `distribution` (default `Normal`), `link` (default of the distribution),
@@ -726,7 +755,7 @@ text; empty text takes the default:
   titled `Detectable effect, link scale (…)`.
 
 `evaluate.run` returns
-`{formula, stats, table, power, warnings, correlation, fds}`:
+`{formula, stats, table, power, split, warnings, correlation, fds}`:
 
 - `stats`: runs, model coefficients, residual df, pure error df (from runs
   with equal settings of every factor), lack-of-fit df, D- and
@@ -743,6 +772,14 @@ text; empty text takes the default:
   terms use the least favourable pair of levels differing by `snr`
   (docs/designs.md, "Power table"). Rows below the target power have
   emphasis `muted`.
+- `split`: true for runs grouped in whole plots. The information matrix
+  is then X'V⁻¹X with V = I + `ratio` ZZ' (in units of the residual
+  variance); `stats` has Whole plots, Whole-plot error df and Subplot error
+  df in place of the residual, pure error and lack-of-fit df; `power` has
+  an Error df column: terms whose columns are constant within every whole
+  plot use the whole-plot error df (whole plots − whole-plot columns), the
+  others the subplot error df. `evaluate.sample_size` is an error for such
+  runs.
 - `warnings` include notes on missing or few replicated runs.
 - `correlation`: heat map plot of |r| between model terms.
 - `fds`: fraction-of-design-space plot; with `half_width`, an `hline`
@@ -851,11 +888,11 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
 
 ## Project file format
 
-`project.save` produces JSON (format version 3):
+`project.save` produces JSON (format version 1):
 
 ```json
 {
-  "format": 3,
+  "format": 1,
   "title": "Frozen samples",
   "notes": "",
   "factors": [
@@ -890,7 +927,8 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
 
 - `kind.type`: `continuous` and `mixture` (`low`, `high`), `discrete`
   (`levels`: numbers), `categorical` (`levels`: names).
-- `role`: `controlled`, `noise`, `environmental`, `block`.
+- `role`: `controlled`, `noise`, `environmental`, `block`, `whole_plot`.
+- `hard_to_change` (optional, default false): Changes = Hard.
 - `condition` (optional): `factor` is the parent id; `op` is one of `<`,
   `<=`, `>`, `>=`, `=`, `!=`; `values` holds numbers, or level names for
   categorical parents.
@@ -902,22 +940,22 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
   intercept.
 - `transform.type`: `none`, `ln`, `log10`, `sqrt`, `inverse`, or `power`
   with `lambda`.
-- `family` of a model (format 3; left out for the normal distribution):
+- `family` of a model (left out for the normal distribution):
   `{"distribution": "binomial", "link": "probit", "trials": 7, "quasi": true,
   "firth": true}`; `distribution` is `normal`, `binomial`, `poisson`,
   `negative_binomial` or `gamma`; `link` (`identity`, `logit`, `probit`,
   `cloglog`, `log`; left out for the default), `trials` (a response id),
-  `quasi` and `firth` are optional. A family that breaks the rules of
+  `quasi` and `firth` are optional. `random_blocks` of a model (optional,
+  default false): blocks are a random effect. A family that breaks the rules of
   `model.set`, trials from a missing response, or a transform with a
   non-normal distribution are errors.
 - `optimize.env`: `{factor_id: {mode, value, mean, sd}}`;
   `optimize.fixed`: `{factor_id: value}`.
-- `constraints` (format 2; left out when empty): `linear` with `terms`
+- `constraints` (left out when empty): `linear` with `terms`
   (`[factor_id, coefficient]`, actual units), `op` `<=` or `>=` and `rhs`;
   `exclude` with `clauses` in the form of `condition`.
 - Top-level fields other than `format` and `next_id` may be left out and
   take their defaults.
-- Format 1 and 2 files (without constraints or families) load unchanged and
-  are saved as format 3. A format above 3 is an error (`the project was saved by a newer
+- A format above 1 is an error (`the project was saved by a newer
   version`), and so is a constraint that refers to a missing factor or fails
   the checks above.

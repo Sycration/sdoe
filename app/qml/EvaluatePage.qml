@@ -24,12 +24,13 @@ Item {
         if (modelBox.currentIndex === 5) p.formula = formula.text
         else p.preset = presets[modelBox.currentIndex]
         p.env_interactions = envInt.checked
+        p.ratio = ratio.text
         return p
     }
 
     function controlsValid() {
         const glm = distribution.currentIndex > 0
-        return snr.valid && alpha.valid && target.valid && halfWidth.valid && (!glm || (baseline.valid && trials.valid && theta.valid && cv.valid))
+        return snr.valid && alpha.valid && target.valid && halfWidth.valid && ratio.valid && (!glm || (baseline.valid && trials.valid && theta.valid && cv.valid))
     }
 
     function evaluate() {
@@ -59,6 +60,7 @@ Item {
         if (o.trials !== undefined) trials.text = String(o.trials)
         if (o.theta !== undefined) theta.text = String(o.theta)
         if (o.cv !== undefined) cv.text = String(o.cv)
+        if (o.ratio !== undefined) ratio.text = String(o.ratio)
         evaluate()
     }
 
@@ -117,7 +119,7 @@ Item {
             Button { text: qsTr("Evaluate"); onClicked: page.evaluate() }
             Button {
                 text: qsTr("Sample size…")
-                enabled: page.controlsValid()
+                enabled: page.controlsValid() && !(page.result && page.result.split)
                 onClicked: page.openSampleSize()
             }
         }
@@ -177,6 +179,17 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
                 ToolTip.text: qsTr("Largest acceptable half-width of the confidence interval of a predicted mean, in units of the error standard deviation")
+            }
+            Label { text: qsTr("Whole-plot ratio"); visible: ratio.visible }
+            ValueField {
+                id: ratio
+                visible: !!page.result && page.result.split
+                text: "1"
+                Layout.preferredWidth: 56
+                onApplied: page.evaluate()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Ratio of the whole-plot variance to the run-to-run variance")
             }
             Item { Layout.fillWidth: true }
         }

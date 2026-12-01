@@ -103,6 +103,7 @@ The optimal and Latin hypercube designs use random numbers. Their **Seed** optio
 | Central composite | yes | yes, nearest level | yes, crossed with the design | no |
 | Box-Behnken | yes | yes, at least 3 levels | yes, crossed with the design | no |
 | Optimal (custom) | yes | yes | yes | yes |
+| Split-plot (optimal) | yes | yes | yes | no |
 | Latin hypercube | yes | yes, balanced | yes, balanced | no |
 | Simplex lattice, simplex centroid | process factors only, crossed | process factors, crossed | process factors, crossed | at least 2 |
 | Taguchi | yes | yes | yes | no |
@@ -497,6 +498,43 @@ The standard errors of the environment terms (E, A*E, ...) are 0.66 to 0.75 σ a
 
 **Mixture components.** Efficiency numbers for mixture designs are small (1 % to 5 %) and not comparable with those of other designs, because the mixture coding is not a ±1 cube. Compare mixture designs with each other only.
 
+### Split-plot (optimal)
+
+An optimal design for experiments in which some factors are hard to change: an oven temperature, a furnace atmosphere, a reactor set-up, a field irrigation level. Resetting such a factor for every run is slow or costly, so the runs come in **whole plots**: groups of runs that share the settings of the hard-to-change factors, while the other factors change from run to run within the group.
+
+**When to use.** One or more factors cannot be reset for every run, and running the experiment in groups at fixed settings of those factors is practical.
+
+**Availability.** At least one controlled or noise factor marked **Hard** in the **Changes** column of the Setup page ([setup](setup-and-data.md#factors)). Mixture components are not supported.
+
+**Options.**
+
+| Option | Meaning | Default |
+|---|---|---|
+| Criterion | D, I or A, as for [optimal designs](#optimal-custom). | D |
+| Model | Linear, two-factor interactions, quadratic, cubic or a custom formula. | quadratic up to 5 factors, otherwise two-factor interactions |
+| Whole plots (0 = automatic) | Number of whole plots. Automatic: the larger of the whole-plot coefficients + 2 and enough plots for the model coefficients + 4 runs. | 0 |
+| Runs per whole plot | Runs in each whole plot. | 4 |
+| Variance ratio (whole plot / residual) | The expected ratio of the whole-plot variance to the run-to-run variance. The design depends on it only weakly; 1 suits most experiments. | 1 |
+| Random starts, Seed | As for optimal designs. | 10, 1 |
+
+**Method.** Coordinate exchange on the information matrix X'V⁻¹X of generalised least squares, with V = I + η ZZ' (η the variance ratio, Z the assignment of runs to whole plots), as in Jones and Goos (2007). Hard-to-change factors move a whole plot at a time; the other factors move run by run. Each whole plot contributes X_w'X_w − c s s' with s the sum of its model rows and c = η / (1 + mη), so a move updates one whole plot's term.
+
+The model needs more whole plots than whole-plot coefficients (the intercept and the terms in hard-to-change factors only): their differences estimate those coefficients and the whole-plot variance. An error says so when the counts are too small.
+
+**Result.** The runs carry a **Whole plot** factor (created when absent, role Whole plot) with the number of their whole plot. With **Randomize run order**, the whole plots come in random order and the runs of each whole plot in random order within it; the runs of a whole plot stay together. The design preview has a **Whole plot** column.
+
+**Example.** Oven temperature and cure time hard to change, film thickness (continuous) and primer (None, Epoxy) easy to change, quadratic model, default options:
+
+```
+D-optimal split-plot design: 8 whole plots of 4 runs (32 runs) for a model with 14 coefficients, 6 of them at the whole-plot level.
+Hard to change (constant within each whole plot): Oven temperature, Cure time.
+Variance ratio (whole plot / residual) assumed: 1.
+Easy to change (set run by run): Film thickness, Primer.
+log det(X' V^-1 X) = 30.0174.
+```
+
+The analysis treats the whole plots as a random effect ([analysis](analysis.md#mixed-models-whole-plots-and-random-blocks)). `mfg-coating-splitplot-blank.sdoe` and `-data.sdoe` hold the same factors in 9 whole plots.
+
 ### Latin hypercube
 
 A space-filling design that places runs evenly through the factor space without an assumed model.
@@ -782,6 +820,7 @@ The model line is quadratic with edge midpoints and linear without. An extreme v
 | Same, ranges are hard limits | Central composite, face-centred or inscribed, or Box-Behnken |
 | 3 to 7 factors, corners infeasible | Box-Behnken |
 | Constraints, mixed factor types, odd run budget, special model | Optimal |
+| Some factors hard to change (oven temperature, set-up) | Split-plot (optimal) |
 | Bounded or constrained mixture, all corners of the region wanted | Extreme vertices |
 | Existing data, add runs | Optimal with **Augment existing runs** |
 | Resolution III screening, main effects confounded with interactions | Fold-over (all factors) |
@@ -834,7 +873,8 @@ The Evaluate page measures how well a set of runs supports a model. It evaluates
 | **Half-width / σ** | Largest acceptable half-width of the 1 − α confidence interval of a predicted mean, in units of σ. Empty: no precision target. | empty |
 | Distribution list | Distribution of the response for power: Normal, Binomial, Poisson, Negative binomial, Gamma (see [Power for other distributions](#power-for-other-distributions)). | Normal |
 | **Baseline**, **Trials**, **θ**, **CV** | Shown for the other distributions: the expected mean (a probability for the binomial), the trials per run (binomial), the negative binomial shape, the coefficient of variation (gamma). | 0.5 or 10, 1, 1, 0.3 |
-| **Sample size…** | Compares designs and run counts for the model (see [Sample size](#sample-size)). | |
+| **Whole-plot ratio** | Shown for runs in whole plots (a Whole plot factor, or a split-plot preview): the ratio of the whole-plot variance to the run-to-run variance. See [Split-plot runs](#split-plot-runs). | 1 |
+| **Sample size…** | Compares designs and run counts for the model (see [Sample size](#sample-size)). Not available for runs in whole plots. | |
 
 Runs that lack a value for a factor in the model are not counted, and a warning gives the number. If no run has all values, an error is shown. A model with environmental factors cannot be evaluated on current runs before those factors are measured: the program reports an error.
 
@@ -983,6 +1023,16 @@ Rows that reach the target power are marked as good, and rows where the model is
 | Optimal (I), 12 runs | 12 | 5 | 74.3 % | 24 (2 × 12) | 92.2 % |
 
 The Plackett-Burman design cannot estimate the interactions (*Not estimable (aliased): A\*B, A\*C, B\*C*). A 13-run D-optimal design reaches 80 % power for every term with fewer runs than the factorial with centre points repeated twice.
+
+### Split-plot runs
+
+When the evaluated runs are grouped in whole plots (by a Whole plot factor, or a split-plot design preview), the page uses the information of the [mixed model](analysis.md#mixed-models-whole-plots-and-random-blocks) at the **Whole-plot ratio** η:
+
+- M = X'V⁻¹X with V = I + η ZZ', in units of the run-to-run variance σ². The standard errors, efficiencies, A, the prediction variance and the fraction of design space use this M. The VIF and the correlations stay those of the model columns.
+- The statistics **Whole plots**, **Whole-plot error df** and **Subplot error df** replace the residual, pure error and lack-of-fit df. A column of the model is a whole-plot column when it is constant within every whole plot; the whole-plot error df are the whole plots minus the whole-plot columns, and the subplot error df the runs minus the whole plots minus the other columns.
+- The power table has a column **Error df**: whole-plot terms are tested on the whole-plot error df, the other terms on the subplot error df. These are the exact df of a balanced split-plot design; the analysis uses Satterthwaite df, which agree with them in balanced designs.
+
+Example: `mfg-coating-splitplot-blank.sdoe` (9 whole plots of 4 runs) with its quadratic model and Effect / σ = 2: 3 whole-plot error df and 19 subplot error df. The standard error of the oven temperature coefficient is 0.4325 σ and its power 36.2 %; film thickness has 0.1859 σ and 99.9 %. Whole-plot factors need more whole plots, not more runs per whole plot, for power.
 
 ### Correlation map
 

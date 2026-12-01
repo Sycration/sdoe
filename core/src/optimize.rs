@@ -271,6 +271,8 @@ impl<'a> Problem<'a> {
                     base[fi] = Some(Coded::Level(0));
                     block_levels.push((fi, f.level_count().max(1)));
                 }
+                // A random effect: predictions are means over the whole plots.
+                Role::WholePlot => base[fi] = Some(Coded::Level(0)),
                 Role::Noise | Role::Environmental => {
                     let s = settings.env.get(&f.id);
                     let random_mode = s.map(|s| s.mode == "random").unwrap_or(f.role == Role::Noise);

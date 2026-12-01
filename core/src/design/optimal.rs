@@ -1047,6 +1047,7 @@ mod tests {
                 kind: FactorKind::Continuous { low: 0.0, high: 10.0 },
                 role: Role::Controlled,
                 condition: None,
+                hard_to_change: false,
             });
         }
         p

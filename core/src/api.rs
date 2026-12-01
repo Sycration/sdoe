@@ -104,7 +104,9 @@ fn opt_bool(a: &Map<String, Json>, k: &str, d: bool) -> bool {
 }
 
 /// Coded points, model terms and source name of an evaluation.
-type EvalInputs = (Vec<Vec<Option<Coded>>>, Vec<Term>, &'static str);
+/// Points, model, source label and the whole plot of each point (split-plot
+/// runs).
+type EvalInputs = (Vec<Vec<Option<Coded>>>, Vec<Term>, &'static str, Option<Vec<usize>>);
 
 /// Applies the family parameters of `model.set` (distribution, link,
 /// trials, quasi, firth) to `fam`. A new distribution resets the link to
@@ -566,6 +568,9 @@ impl Engine {
                 let fam = p.models.get(&rid).map(|m| m.family.clone()).unwrap_or_default();
                 let trials: Vec<Json> = p.responses.iter().filter(|r| r.id != rid).map(|r| json!([r.id.to_string(), r.name])).collect();
                 Ok(json!({
+                    "random_blocks": p.models.get(&rid).is_some_and(|m| m.random_blocks),
+                    "has_blocks": p.factors.iter().any(|f| f.role == Role::Block),
+                    "random_factors": p.factors.iter().filter(|f| f.role == Role::WholePlot).map(|f| f.name.clone()).collect::<Vec<_>>(),
                     "distribution": fam.distribution.label(),
                     "link": fam.link().label(),
                     "trials": fam.trials.map(|t| t.to_string()).unwrap_or_default(),
@@ -589,6 +594,10 @@ impl Engine {
                 let tr = a.get("transform").and_then(|v| v.as_str()).map(String::from);
                 let hier = opt_bool(a, "hierarchy", false);
                 let family_args = ["distribution", "link", "trials", "quasi", "firth"].iter().any(|k| a.contains_key(*k));
+                let random_blocks = match a.get("random_blocks") {
+                    None => None,
+                    Some(v) => Some(v.as_bool().ok_or("'random_blocks' must be true or false")?),
+                };
                 let a2 = a.clone();
                 self.mutate(|p| {
                     p.response_index(rid).ok_or("unknown response")?;
@@ -618,6 +627,9 @@ impl Engine {
                     set_model(p, rid, &terms, transform);
                     if let Some(m) = p.models.get_mut(&rid) {
                         m.family = fam;
+                        if let Some(rb) = random_blocks {
+                            m.random_blocks = rb;
+                        }
                     }
                     Ok(json!(null))
                 })
@@ -867,14 +879,21 @@ impl Engine {
         let shown: Vec<usize> = (0..p.factors.len())
             .filter(|&f| g.runs.iter().any(|r| r.coded[f].is_some() || r.env[f].is_some()))
             .collect();
+        let split = g.runs.iter().any(|r| r.whole_plot.is_some());
         let mut cols: Vec<String> = vec!["#".into(), "Type".into()];
         if g.blocks > 1 {
             cols.push("Block".into());
+        }
+        if split {
+            cols.push("Whole plot".into());
         }
         cols.extend(shown.iter().map(|&f| format!("{}: {}", p.factors[f].symbol, p.factors[f].name)));
         let colrefs: Vec<&str> = cols.iter().map(String::as_str).collect();
         let mut numeric = vec![true, false];
         if g.blocks > 1 {
+            numeric.push(true);
+        }
+        if split {
             numeric.push(true);
         }
         numeric.extend(shown.iter().map(|&f| p.factors[f].is_numeric()));
@@ -883,6 +902,9 @@ impl Engine {
             let mut row = vec![(i + 1).to_string(), r.point_type.clone()];
             if g.blocks > 1 {
                 row.push((r.block + 1).to_string());
+            }
+            if split {
+                row.push(r.whole_plot.map(|w| (w + 1).to_string()).unwrap_or_default());
             }
             for &f in &shown {
                 row.push(match (&r.coded[f], &r.env[f]) {
@@ -935,13 +957,32 @@ impl Engine {
     fn evaluate_inputs(&self, a: &Map<String, Json>) -> Result<EvalInputs, String> {
         let p = &self.project;
         let preview = opt_str(a, "source", "runs") == "preview";
+        // Whole plots: from the whole-plot factor of the current runs, and
+        // from the generated whole plots of a preview.
+        let wp_fi = p.factors.iter().position(|f| f.role == Role::WholePlot);
+        let wp_key = |r: &Run| -> Option<usize> {
+            let wi = wp_fi?;
+            let v = r.settings.get(&p.factors[wi].id)?;
+            Some(match v {
+                Value::Text(t) => p.factors[wi].level_index(t).unwrap_or(usize::MAX / 2 + t.len()),
+                Value::Num(x) => (*x as i64).unsigned_abs() as usize + 1_000_000,
+            })
+        };
+        let active: Vec<&Run> = p.runs.iter().filter(|r| r.status != RunStatus::Excluded).collect();
+        let mut groups: Option<Vec<usize>> = None;
         let points: Vec<Vec<Option<Coded>>> = if preview {
             let g = self.preview.as_ref().ok_or("no design preview")?;
             let mut pts: Vec<Vec<Option<Coded>>> = if g.keeps_existing {
-                p.runs.iter().filter(|r| r.status != RunStatus::Excluded).map(|r| p.coded_run(r)).collect()
+                active.iter().map(|r| p.coded_run(r)).collect()
             } else {
                 vec![]
             };
+            if g.runs.iter().any(|r| r.whole_plot.is_some()) {
+                let base = 10_000_000;
+                let mut gs: Vec<usize> = if g.keeps_existing { active.iter().enumerate().map(|(i, r)| wp_key(r).unwrap_or(2 * base + i)).collect() } else { vec![] };
+                gs.extend(g.runs.iter().enumerate().map(|(i, r)| r.whole_plot.map(|w| base + w).unwrap_or(3 * base + i)));
+                groups = Some(gs);
+            }
             for r in &g.runs {
                 let mut pt = r.coded.clone();
                 for (f, v) in r.env.iter().enumerate() {
@@ -953,7 +994,10 @@ impl Engine {
             }
             pts
         } else {
-            p.runs.iter().filter(|r| r.status != RunStatus::Excluded).map(|r| p.coded_run(r)).collect()
+            if wp_fi.is_some() {
+                groups = Some(active.iter().enumerate().map(|(i, r)| wp_key(r).unwrap_or(20_000_000 + i)).collect());
+            }
+            active.iter().map(|r| p.coded_run(r)).collect()
         };
         let formula = opt_str(a, "formula", "");
         let terms = if formula.trim().is_empty() {
@@ -967,14 +1011,14 @@ impl Engine {
         } else {
             parse_formula(p, formula)?
         };
-        Ok((points, terms, if preview { "Design preview" } else { "Current runs" }))
+        Ok((points, terms, if preview { "Design preview" } else { "Current runs" }, groups))
     }
 
     fn evaluate(&self, a: &Map<String, Json>) -> R {
         let p = &self.project;
-        let (points, terms, _) = self.evaluate_inputs(a)?;
+        let (points, terms, _, groups) = self.evaluate_inputs(a)?;
         let o = design::power::options_from_json(a)?;
-        let e = design::evaluate::evaluate(p, &points, &terms, &o)?;
+        let e = design::evaluate::evaluate_grouped(p, &points, groups.as_deref(), &terms, &o)?;
         let mut t = Table::new(&["Term", "Std. error / σ", "VIF"], &[false, true, true]);
         for i in 0..e.kept_labels.len() {
             t.push(
@@ -993,15 +1037,25 @@ impl Engine {
         } else {
             format!("Detectable effect / σ ({} power)", pct(o.target))
         };
-        let mut pw = Table::new(&["Term", "df", "Power", &detect_title], &[false, true, true, true]);
+        let mut pcols = vec!["Term", "df", "Power", &detect_title];
+        let mut pnum = vec![false, true, true, true];
+        if e.split.is_some() {
+            pcols.insert(2, "Error df");
+            pnum.insert(2, true);
+        }
+        let mut pw = Table::new(&pcols, &pnum);
         for tp in &e.term_power {
+            let mut row = vec![tp.label.clone(), tp.df.to_string()];
+            if e.split.is_some() {
+                row.push(num(tp.den_df, 4));
+            }
             pw.push(
-                vec![
-                    tp.label.clone(),
-                    tp.df.to_string(),
+                row.into_iter()
+                    .chain([
                     pct(tp.power),
                     if tp.detectable.is_finite() { num(tp.detectable, 4) } else { String::new() },
-                ],
+                    ])
+                    .collect(),
                 "",
                 if tp.power < o.target { "muted" } else { "" },
             );
@@ -1009,15 +1063,23 @@ impl Engine {
         let stats = vec![
             ("Runs".to_string(), e.n.to_string()),
             ("Model coefficients".into(), e.p.to_string()),
-            ("Residual df".into(), num(e.df_resid, 4)),
-            ("Pure error df".into(), num(e.pure_error_df, 4)),
-            ("Lack-of-fit df".into(), if e.df_resid > 0.0 { num(e.lack_of_fit_df, 4) } else { String::new() }),
+        ];
+        let mut stats = stats;
+        if let Some((nw, df_w, df_s)) = e.split {
+            stats.push(("Whole plots".into(), nw.to_string()));
+            stats.push(("Whole-plot error df".into(), num(df_w, 4)));
+            stats.push(("Subplot error df".into(), num(df_s, 4)));
+        } else {
+            stats.push(("Residual df".into(), num(e.df_resid, 4)));
+            stats.push(("Pure error df".into(), num(e.pure_error_df, 4)));
+            stats.push(("Lack-of-fit df".into(), if e.df_resid > 0.0 { num(e.lack_of_fit_df, 4) } else { String::new() }));
+        }
+        stats.extend(vec![
             ("D-efficiency".into(), format!("{} %", format::fixed(e.d_eff, 2))),
             ("G-efficiency".into(), if e.g_eff.is_finite() { format!("{} %", format::fixed(e.g_eff, 2)) } else { String::new() }),
             ("A (trace of (X'X)⁻¹)".into(), num(e.a_value, 5)),
             ("Average prediction variance".into(), num(e.i_value, 5)),
-        ];
-        let mut stats = stats;
+        ]);
         if let Some(hw) = o.half_width {
             stats.push((format!("Fraction of design space with half-width ≤ {} σ", num(hw, 4)), pct(e.fds_fraction)));
         }
@@ -1082,6 +1144,7 @@ impl Engine {
             "stats": stats,
             "table": t,
             "power": pw,
+            "split": e.split.is_some(),
             "warnings": e.warnings,
             "correlation": corr_plot,
             "fds": fds_plot,
@@ -1090,7 +1153,10 @@ impl Engine {
 
     fn sample_size(&self, a: &Map<String, Json>) -> R {
         let p = &self.project;
-        let (points, terms, source) = self.evaluate_inputs(a)?;
+        let (points, terms, source, groups) = self.evaluate_inputs(a)?;
+        if groups.is_some() {
+            return Err("the sample size search does not handle whole plots; evaluate split-plot designs with different numbers of whole plots instead".into());
+        }
         let o = design::power::options_from_json(a)?;
         let s = design::power::sample_size(p, source, &points, &terms, &o)?;
         let pct = |x: f64| if x.is_finite() { format!("{:.1} %", 100.0 * x) } else { String::new() };
@@ -1172,7 +1238,7 @@ impl Engine {
         let mut rows = Table::new(&["Factor", "Value"], &[false, true]);
         let mut map = Map::new();
         for (fi, f) in p.factors.iter().enumerate() {
-            if f.role == Role::Block {
+            if matches!(f.role, Role::Block | Role::WholePlot) {
                 continue;
             }
             let txt = display_value(p, fi, values[fi]);
@@ -1242,7 +1308,7 @@ impl Engine {
                         }).unwrap_or_default(),
                     }));
                 }
-                Role::Block => {}
+                Role::Block | Role::WholePlot => {}
             }
         }
         let goals: Vec<Json> = p
@@ -1314,7 +1380,7 @@ impl Engine {
                 row.push(if txt.is_empty() { "—".to_string() } else { txt });
             }
             for (fi, fac) in p.factors.iter().enumerate() {
-                if !dec_sorted.contains(&fi) && fac.role != Role::Block {
+                if !dec_sorted.contains(&fi) && !matches!(fac.role, Role::Block | Role::WholePlot) {
                     values.insert(fac.id.to_string(), json!(display_value(p, fi, pt[fi])));
                 }
             }
@@ -1532,10 +1598,12 @@ fn parse_opt_settings(p: &Project, a: &Map<String, Json>) -> Result<OptimizeSett
     Ok(s)
 }
 
-/// Random run order, randomised within blocks.
+/// Random run order, randomised within blocks; the runs of a whole plot
+/// stay together, with the whole plots in random order.
 pub fn randomize(p: &mut Project, seed: u64) {
     let mut rng = Rng::new(seed);
     let block_fi = p.factors.iter().position(|f| f.role == Role::Block);
+    let wp_fi = p.factors.iter().position(|f| f.role == Role::WholePlot);
     // position of the run's block: the index of its level, or its number;
     // runs without a block value come first
     let block_of = |r: &Run| -> f64 {
@@ -1549,9 +1617,24 @@ pub fn randomize(p: &mut Project, seed: u64) {
             None => f64::NEG_INFINITY,
         }
     };
+    // A random rank per whole plot; runs without one rank individually.
+    let mut wp_rank: Vec<(Option<Value>, f64)> = Vec::new();
+    let mut rank_of = |r: &Run, rng: &mut Rng| -> f64 {
+        let key = wp_fi.and_then(|w| r.settings.get(&p.factors[w].id).cloned());
+        if key.is_none() {
+            return rng.uniform();
+        }
+        if let Some((_, v)) = wp_rank.iter().find(|(k, _)| *k == key) {
+            return *v;
+        }
+        let v = rng.uniform();
+        wp_rank.push((key, v));
+        v
+    };
     let mut idx: Vec<usize> = (0..p.runs.len()).collect();
     rng.shuffle(&mut idx);
-    idx.sort_by(|&i, &j| block_of(&p.runs[i]).total_cmp(&block_of(&p.runs[j])));
+    let ranks: Vec<f64> = (0..p.runs.len()).map(|i| rank_of(&p.runs[i], &mut rng)).collect();
+    idx.sort_by(|&i, &j| block_of(&p.runs[i]).total_cmp(&block_of(&p.runs[j])).then(ranks[i].total_cmp(&ranks[j])));
     for (k, &i) in idx.iter().enumerate() {
         p.runs[i].run_order = k as u32 + 1;
     }
@@ -1582,6 +1665,7 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
                     kind: FactorKind::Categorical { levels: vec!["1".into()] },
                     role: Role::Block,
                     condition: None,
+                    hard_to_change: false,
                 });
                 for r in &mut p.runs {
                     r.settings.insert(id, Value::Text("1".into()));
@@ -1612,10 +1696,38 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
             None => {
                 let id = p.new_id();
                 let symbol = p.next_symbol();
-                p.factors.push(Factor { id, symbol, name: "Block".into(), units: String::new(), kind: FactorKind::Categorical { levels }, role: Role::Block, condition: None });
+                p.factors.push(Factor { id, symbol, name: "Block".into(), units: String::new(), kind: FactorKind::Categorical { levels }, role: Role::Block, condition: None, hard_to_change: false });
                 Some(p.factors.len() - 1)
             }
         }
+    } else {
+        None
+    };
+    // Whole-plot factor for split-plot designs: levels numbered after those
+    // already in use.
+    let nwp = g.runs.iter().filter_map(|r| r.whole_plot).max().map(|m| m + 1).unwrap_or(0);
+    let mut wp_labels: Vec<String> = Vec::new();
+    let wp_fi = if nwp > 0 {
+        let i = match p.factors.iter().position(|f| f.role == Role::WholePlot) {
+            Some(i) => i,
+            None => {
+                let id = p.new_id();
+                let symbol = p.next_symbol();
+                p.factors.push(Factor { id, symbol, name: "Whole plot".into(), units: String::new(), kind: FactorKind::Categorical { levels: vec![] }, role: Role::WholePlot, condition: None, hard_to_change: false });
+                p.factors.len() - 1
+            }
+        };
+        let mut levels = if replace { Vec::new() } else { p.factors[i].cat_levels().to_vec() };
+        for _ in 0..nwp {
+            let mut n = levels.len() + 1;
+            while levels.contains(&n.to_string()) {
+                n += 1;
+            }
+            levels.push(n.to_string());
+            wp_labels.push(n.to_string());
+        }
+        p.factors[i].kind = FactorKind::Categorical { levels };
+        Some(i)
     } else {
         None
     };
@@ -1650,6 +1762,9 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
         if let Some(bi) = new_block_fi {
             run.settings.insert(p.factors[bi].id, Value::Text(new_labels[gr.block.min(new_labels.len() - 1)].clone()));
         }
+        if let (Some(wi), Some(w)) = (wp_fi, gr.whole_plot) {
+            run.settings.insert(p.factors[wi].id, Value::Text(wp_labels[w].clone()));
+        }
         p.runs.push(run);
     }
     if randomize_order {
@@ -1657,7 +1772,11 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
         let n = g.runs.len();
         let mut idx: Vec<usize> = (0..n).collect();
         rng.shuffle(&mut idx);
-        idx.sort_by_key(|&i| g.runs[i].block);
+        // Whole plots in random order, runs in random order within them.
+        let mut wp_order: Vec<usize> = (0..nwp).collect();
+        rng.shuffle(&mut wp_order);
+        let wp_rank = |i: usize| g.runs[i].whole_plot.map(|w| wp_order.iter().position(|&x| x == w).unwrap_or(0)).unwrap_or(0);
+        idx.sort_by_key(|&i| (g.runs[i].block, wp_rank(i)));
         for (k, &i) in idx.iter().enumerate() {
             p.runs[first_new + i].run_order = ord0 + k as u32 + 1;
         }

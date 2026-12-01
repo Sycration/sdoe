@@ -36,7 +36,17 @@ impl SubsetEval {
         let layout = inp.layout.clone();
         let term_cols = (0..layout.terms.len()).map(|t| layout.term_columns(t)).collect();
         let intercept_col = layout.intercept.then_some(0);
-        Some((SubsetEval { x: inp.x, y: inp.y, intercept_col, term_cols, family: inp.family, weights: inp.weights }, layout))
+        // Random effects: the variance ratios of the full candidate model
+        // are held, and the data whitened with them, so that least squares
+        // compares the fixed effects by their likelihood.
+        let (x, y) = if !inp.groups.is_empty() && inp.family.is_normal() {
+            let d = LsqDecomp::new(&inp.x, ALIAS_TOL);
+            let gam = super::mixed::reml_ratios(&inp.x.select_cols(&d.kept), &inp.y, &inp.groups);
+            super::mixed::whiten(&inp.x, &inp.y, &inp.groups, &gam)?
+        } else {
+            (inp.x, inp.y)
+        };
+        Some((SubsetEval { x, y, intercept_col, term_cols, family: inp.family, weights: inp.weights }, layout))
     }
 
     fn eval(&self, active: &[bool]) -> SubsetFit {
@@ -296,7 +306,9 @@ pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Resu
         return Err("no data for this response".into());
     }
     let ymin = ys.iter().cloned().fold(f64::INFINITY, f64::min);
-    let glm = p.models.get(&response_id).is_some_and(|m| !m.family.is_normal());
+    // GLMs and mixed models have no predicted R²: no transforms, ranking by
+    // AICc.
+    let glm = p.models.get(&response_id).is_some_and(|m| !m.family.is_normal()) || !gather(p, response_id, &start, Transform::None).groups.is_empty();
     let mut transforms = vec![Transform::None];
     if glm {
         // Transforms apply to the normal distribution only.

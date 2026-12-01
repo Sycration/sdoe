@@ -1,5 +1,5 @@
 {
-  "format": 2,
+  "format": 1,
   "title": "Hydrogenation in a constrained operating window",
   "notes": "Hydrogenation of a nitroarene in a 1 L autoclave. One run is one batch of 4 h. Factors: temperature, hydrogen pressure, catalyst (palladium on carbon or Raney nickel) and catalyst load. The operating window is constrained: the vessel rating limits temperature and pressure together (Temperature + 4*Pressure <= 260, so 25 bar only up to 160 °C), and the nickel catalyst is inactive below 150 °C (excluded combination: not (Catalyst = Ni and Temperature < 150)). Design: D-optimal, 24 runs, for the quadratic model; every run satisfies both constraints (Setup page, Constraints). A full factorial or central composite design would put runs outside the window; on the Design page they lose those runs (see the design notes). Record for each batch: conversion and selectivity to the aniline by GC (%).",
   "factors": [

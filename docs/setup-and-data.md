@@ -108,10 +108,11 @@ One row per factor. The columns are:
 | Name | Full name. | Not empty. Appears in column headers, plots and reports. |
 | Units | Free text, such as `°C`. | Optional. Shown in square brackets in headers. |
 | Type | Continuous, Discrete, Categorical or Mixture. | Choice; see below. |
-| Role | Controlled, Noise, Environmental or Block. | Choice; see below. |
+| Role | Controlled, Noise, Environmental, Block or Whole plot. | Choice; see below. |
 | Low, High | Range of continuous and mixture factors. | Numbers with Low below High. Read-only for other types. |
 | Levels | Values of discrete and categorical factors. | Comma-separated list. Read-only for other types. |
 | Condition | Rule that makes the factor apply in some runs only. | See [Conditional factors](#conditional-factors). |
+| Changes | Easy or Hard: a hard-to-change factor stays constant within each whole plot of a [split-plot design](designs.md#split-plot-optimal). | Choice, Controlled and Noise factors that are not mixture components. Default Easy. |
 
 A new factor is Continuous on -1 to 1 with the role Controlled. Numbers accept a decimal point or a single decimal comma (`1,5`). Text such as `1,234` (one to three digits, a comma, three digits) is rejected, because it could be a thousands separator: write `1.234` or `1234`.
 
@@ -152,13 +153,15 @@ Editing the Levels of a categorical factor works in two ways:
 | Noise | The experimenter sets the factor in the experiment, but it varies at random in production. Used in robust design. |
 | Environmental | The experimenter cannot set the factor. Its value is measured and entered for each run. It enters the model as a covariate. |
 | Block | A grouping of runs, such as a day or a batch. Designs with blocks create this factor. |
+| Whole plot | The whole plot of each run in a split-plot experiment: runs with the same value share the settings of the hard-to-change factors. Split-plot designs create this factor. It enters the analysis as a random effect ([models](models.md#random-effects)). |
 
 Differences that follow from the role:
 
 - Designs assign values to Controlled and Noise factors. Environmental and Block factors are not designed ([designs](designs.md)).
 - Environmental factors accept new values. A categorical or discrete level that is entered or imported for an environmental factor is added to its level list. For other roles, a value outside the levels is rejected.
 - The Low and High of an environmental factor give the expected range. Importing data widens a continuous environmental range to cover the imported values.
-- Block factors and mixture components cannot be conditional, and other factors cannot depend on a block factor.
+- Block and whole-plot factors and mixture components cannot be conditional, and other factors cannot depend on a block or whole-plot factor.
+- Whole-plot factors are not model terms. **Randomize** on the Runs page keeps the runs of each whole plot together and randomises the order of the whole plots and of the runs within each.
 
 The Runs page colours the columns by role: Environmental (measure), Noise and Response each have their own tint and header accent. Block columns have a tint without accent.
 
@@ -494,7 +497,7 @@ The report uses the model that is currently set for each response (the default m
 
 ## R script
 
-File > Export analysis (R)… writes a script, `analysis.R` by default, that repeats the model fits in R and checks the results of sdoe against R. Use it to confirm the numbers independently or to continue the analysis in R. The script requires R 4.0 or newer. The design evaluation at the end uses the [AlgDesign](https://cran.r-project.org/package=AlgDesign) package and Firth fits use the [brglm2](https://cran.r-project.org/package=brglm2) package when they are installed (`install.packages(c("AlgDesign", "brglm2"))`); negative binomial fits use MASS, which comes with R; everything else uses base R.
+File > Export analysis (R)… writes a script, `analysis.R` by default, that repeats the model fits in R and checks the results of sdoe against R. Use it to confirm the numbers independently or to continue the analysis in R. The script requires R 4.0 or newer. The design evaluation at the end uses the [AlgDesign](https://cran.r-project.org/package=AlgDesign) package and Firth fits use the [brglm2](https://cran.r-project.org/package=brglm2) package when they are installed (`install.packages(c("AlgDesign", "brglm2"))`); negative binomial fits use MASS and mixed models nlme, which come with R; everything else uses base R.
 
 Run it with `Rscript analysis.R`, or source it in an R session. It prints the results for each response and ends with a comparison.
 
@@ -505,7 +508,7 @@ Run it with `Rscript analysis.R`, or source it in an R session. It prints the re
 | Header comments | Title, notes, factor and response list with their R names, the design method. |
 | Runs (actual units) | The data frame `runs`, written as an inline table. Factor columns are named by symbol (`A`, `B`, …), response columns by name made into valid R identifiers (`Tensile strength (MPa)` becomes `Tensile_strength_MPa`). Values of conditional factors are `NA` where the factor does not apply. |
 | Coding | The function `code()`, which converts actual values to the coded model columns exactly as sdoe does: continuous and discrete factors to -1 … +1, mixture components to pseudo-components, categorical factors to sum-to-zero effect coding, conditional factors to 0 where they do not apply. The vector `keep` removes Excluded runs. |
-| Analysis | The function `analyse()`, then for each response a call of `lm()` with the model of sdoe (including its transform and the back-transformation of predictions). Terms that sdoe aliases are left out of the formula and listed in a comment. Responses with another [distribution](models.md#response-distributions-generalised-linear-models) use `glm()` with the family and link (`cbind(successes, trials - successes)` with a trials response; `MASS::glm.nb()` for the negative binomial shape, then `glm()` with that shape held) and the function `analyse_glm()`, which prints the GLM statistics, the analysis of deviance (partial `drop1()` tests), the coefficients with Wald intervals and the mean at the centre point with its confidence interval. A Firth fit uses the brglm2 package (`method = brglm2::brglmFit, type = "AS_mean"`) and is compared only when brglm2 is installed; otherwise the script prints how to install it. |
+| Analysis | The function `analyse()`, then for each response a call of `lm()` with the model of sdoe (including its transform and the back-transformation of predictions). Terms that sdoe aliases are left out of the formula and listed in a comment. Responses with another [distribution](models.md#response-distributions-generalised-linear-models) use `glm()` with the family and link (`cbind(successes, trials - successes)` with a trials response; `MASS::glm.nb()` for the negative binomial shape, then `glm()` with that shape held) and the function `analyse_glm()`, which prints the GLM statistics, the analysis of deviance (partial `drop1()` tests), the coefficients with Wald intervals and the mean at the centre point with its confidence interval. A Firth fit uses the brglm2 package (`method = brglm2::brglmFit, type = "AS_mean"`) and is compared only when brglm2 is installed; otherwise the script prints how to install it. Responses with [random effects](models.md#random-effects) use `nlme::lme()` (REML, whole plots nested in blocks) and the function `analyse_mixed()`, which computes the Satterthwaite df from the exact derivatives of the REML criterion. |
 | Comparison with sdoe | The values that sdoe computed, and `check()` calls that compare them with the R results. |
 | Design evaluation | The runs that break each [constraint](#constraints), the design evaluated with AlgDesign, and a D-optimal design from a grid of the region for comparison (see [below](#design-evaluation)). |
 
@@ -524,7 +527,7 @@ For each response, the script prints:
 
 ### Reading the comparison
 
-The last lines of the output come from `check()`. It compares every value that the program computed (statistics, ANOVA table, coefficient table, prediction) with the value from R. Two values agree when they differ by less than 1e-6, relative to the value, or relative to the largest value of the same kind when the value is near 0.
+The last lines of the output come from `check()`. It compares every value that the program computed (statistics, ANOVA table, coefficient table, prediction) with the value from R. Two values agree when they differ by less than 1e-6, relative to the value, or relative to the largest value of the same kind when the value is near 0. For mixed models the limit for p values and interval ends is 1e-5: the two programs find the variances with different optimisers, and p values far in the tail magnify the small differences of the Satterthwaite df.
 
 Output for the reactor example:
 

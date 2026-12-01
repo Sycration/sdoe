@@ -36,6 +36,7 @@ The row at the top of the Analysis page holds the model controls.
 | Trials list | Binomial only: `1 trial per run` (responses from 0 to 1, such as pass/fail) or the response that holds the number of trials of each run (the response then counts the successes). |
 | **Estimated dispersion** | Binomial and Poisson: estimates the dispersion from the data (quasi-likelihood). |
 | **Firth** | Binomial with the logit link, and Poisson: Firth's bias-reducing correction. |
+| **Random blocks** | Shown when the project has a block factor: treats the blocks as random (a variance component) instead of fixed effects. See [Random effects](#random-effects). |
 | Transform list | Normal distribution only. Sets the response transform: `None`, `Ln`, `Log10`, `Square root`, `Inverse`. |
 
 Items of the **Model** menu:
@@ -324,6 +325,14 @@ Power 0.5     Ester yield^0.5 = 9.45988 + 0.107286 * A + 0.0956103 * B
 ```
 
 The prediction at the centre of the design is 89.4663 for `Ln` with a 95% prediction interval of 85.547 to 93.565.
+
+## Random effects
+
+A factor with the role **Whole plot** ([setup](setup-and-data.md#roles)) groups the runs of a [split-plot design](designs.md#split-plot-optimal). It is not a model term: formulas that contain it are rejected, and the presets leave it out. Instead, every model of the project includes a random intercept for each whole plot, and the Analysis page fits a [mixed model](analysis.md#mixed-models-whole-plots-and-random-blocks).
+
+Block factors are fixed model terms by default (a separate effect for each block). With **Random blocks** checked for a response, the block terms leave its model and the blocks enter as a random intercept instead. Random blocks suit blocks that are a sample of many possible blocks (days, batches of raw material) when there are enough of them (5 or more) to estimate their variance; fixed blocks suit few blocks, or blocks whose effects are of interest.
+
+Model selection with random effects holds the variance ratios of the starting model and compares the fixed terms by AICc on the generalised least-squares fit.
 
 ## Model selection
 

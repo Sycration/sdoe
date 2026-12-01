@@ -8,6 +8,7 @@ pub mod optimal;
 pub mod power;
 pub mod rsm;
 pub mod screening;
+pub mod splitplot;
 pub mod space;
 pub mod taguchi;
 pub mod vertices;
@@ -25,11 +26,13 @@ pub struct GenRun {
     pub block: usize,
     /// Known environmental values (actual units) per factor index.
     pub env: Vec<Option<Value>>,
+    /// Whole plot of a split-plot design (counted from 0).
+    pub whole_plot: Option<usize>,
 }
 
 impl GenRun {
     pub fn new(nf: usize, point_type: &str) -> GenRun {
-        GenRun { coded: vec![None; nf], point_type: point_type.into(), block: 0, env: vec![None; nf] }
+        GenRun { coded: vec![None; nf], point_type: point_type.into(), block: 0, env: vec![None; nf], whole_plot: None }
     }
 }
 
@@ -497,6 +500,39 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         reason: r,
     });
 
+    let hard = d.iter().filter(|&&f| p.factors[f].hard_to_change).count();
+    let (a, r) = if hard == 0 {
+        (false, "Requires a hard-to-change factor (Changes: Hard on the Setup page).".to_string())
+    } else if !mix.is_empty() {
+        (false, "Not available with mixture components.".to_string())
+    } else {
+        (true, String::new())
+    };
+    out.push(MethodSpec {
+        id: "split_plot",
+        name: "Split-plot (optimal)",
+        group: "Optimal",
+        description: "Optimal design in whole plots of equal size for experiments with hard-to-change factors: the hard-to-change factors stay constant within each whole plot and the others change run by run. The analysis treats the whole plots as a random effect (REML).".into(),
+        options: vec![
+            OptSpec::choice("criterion", "Criterion", "D", &[("D", "D-optimal (parameter estimation)"), ("I", "I-optimal (prediction)"), ("A", "A-optimal")], ""),
+            OptSpec::choice(
+                "model",
+                "Model",
+                if k <= 5 { "quadratic" } else { "2fi" },
+                &[("linear", "Linear"), ("2fi", "Two-factor interactions"), ("quadratic", "Quadratic"), ("cubic", "Cubic"), ("custom", "Custom formula")],
+                "",
+            ),
+            OptSpec::text("formula", "Custom formula", "", "e.g. (A+B+C)^2 + A^2").when("model", "custom"),
+            OptSpec::int("whole_plots", "Whole plots (0 = automatic)", 0, 0, 500, ""),
+            OptSpec::int("runs_per_plot", "Runs per whole plot", 4, 1, 100, ""),
+            OptSpec::float("ratio", "Variance ratio (whole plot / residual)", 1.0, "The expected ratio of the whole-plot variance to the run-to-run variance; 1 suits most experiments"),
+            OptSpec::int("starts", "Random starts", 10, 1, 500, ""),
+            OptSpec::int("seed", "Seed", 1, 0, 1_000_000_000, ""),
+        ],
+        available: a,
+        reason: r,
+    });
+
     let (a, r) = avail(!dn.is_empty() && mix.is_empty(), "Requires controlled or noise factors.");
     out.push(MethodSpec {
         id: "lhs",
@@ -743,6 +779,7 @@ pub fn generate(p: &Project, method: &str, opts: &Map<String, Json>) -> Result<G
         "ccd" => rsm::ccd(p, &o),
         "box_behnken" => rsm::box_behnken(p, &o),
         "optimal" => optimal::generate(p, &o),
+        "split_plot" => splitplot::generate(p, &o),
         "lhs" => space::latin_hypercube(p, &o),
         "simplex_lattice" => mixture::lattice(p, &o),
         "simplex_centroid" => mixture::centroid(p, &o),

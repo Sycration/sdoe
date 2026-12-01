@@ -17,6 +17,7 @@ fn proj(k: usize, role: Role) -> Project {
             kind: FactorKind::Continuous { low: 0.0, high: 10.0 },
             role,
             condition: None,
+            hard_to_change: false,
         });
     }
     p

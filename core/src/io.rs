@@ -563,6 +563,7 @@ pub fn import_apply(p: &mut Project, text: &str, mapping: &[String], replace: bo
                         _ => Role::Controlled,
                     },
                     condition: None,
+                    hard_to_change: false,
                 });
                 rep.new_factors += 1;
                 Target::Factor(id)

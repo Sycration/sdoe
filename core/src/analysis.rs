@@ -23,7 +23,7 @@ pub fn default_terms(p: &Project) -> Vec<Term> {
         let mut t = from_specs(p, &d.model);
         // Measured environmental and block factors join the design model.
         for (i, f) in p.factors.iter().enumerate() {
-            if !f.role.is_designed() && !t.iter().any(|x| x.0.len() == 1 && x.0[0].0 == i) {
+            if !f.role.is_designed() && f.role != crate::project::Role::WholePlot && !t.iter().any(|x| x.0.len() == 1 && x.0[0].0 == i) {
                 t.push(Term::single(i, 1));
             }
         }
@@ -44,8 +44,8 @@ pub fn default_terms(p: &Project) -> Vec<Term> {
 
 pub fn set_model(p: &mut Project, rid: u64, terms: &[Term], transform: Transform) {
     let specs = crate::model::terms::to_specs(p, terms);
-    let family = p.models.get(&rid).map(|m| m.family.clone()).unwrap_or_default();
-    p.models.insert(rid, ModelSpec { terms: specs, transform, family });
+    let (family, random_blocks) = p.models.get(&rid).map(|m| (m.family.clone(), m.random_blocks)).unwrap_or_default();
+    p.models.insert(rid, ModelSpec { terms: specs, transform, family, random_blocks });
 }
 
 pub fn fit_response(p: &Project, rid: u64) -> Result<Fit, String> {
