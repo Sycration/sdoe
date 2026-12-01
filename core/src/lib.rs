@@ -11,7 +11,10 @@ pub mod cancel;
 pub mod condition;
 pub mod constraint;
 pub mod design;
+pub mod data;
 pub mod examples;
+pub mod explore;
+pub mod expr;
 pub mod ffi;
 pub mod format;
 pub mod io;
@@ -28,5 +31,6 @@ pub mod sheet;
 pub mod stats;
 pub mod table;
 pub mod uncertainty;
+pub mod xlsx;
 
 pub use api::Engine;

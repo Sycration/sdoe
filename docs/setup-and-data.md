@@ -1,8 +1,8 @@
 # Projects, setup and data
 
-This page covers the project file, the Setup page (factors and responses), the Runs page (data entry), importing and exporting data, and the exported reports.
+This page covers the project file, the Setup page (factors and responses), the Runs page (data entry, selecting, sorting and recoding runs), importing and exporting data, and the exported reports.
 
-Related pages: [designs](designs.md) for run generation, [models](models.md) for model terms, [analysis](analysis.md) for the statistics and [optimisation](optimisation.md) for goals and the Next run dialog.
+Related pages: [exploring data](explore.md) for plots of the data before modelling, [designs](designs.md) for run generation, [models](models.md) for model terms, [analysis](analysis.md) for the statistics and [optimisation](optimisation.md) for goals and the Next run dialog.
 
 ## Projects
 
@@ -17,7 +17,7 @@ A project holds the title, notes, factors, responses, runs, the model chosen for
 | Open example | | Loads one of the two built-in examples (see below). |
 | Save | Ctrl+S | Saves to the current file. Asks for a name when the project has none. |
 | Save As… | Ctrl+Shift+S | Saves under a new name. The window then uses that file. |
-| Import data… | | Reads a CSV file. See [Importing data](#importing-data). |
+| Import data… | | Reads a delimited text file (CSV) or an Excel workbook (.xlsx). See [Importing data](#importing-data). |
 | Import from clipboard | | Reads delimited text from the clipboard. |
 | Export runs (CSV)… | | See [Exporting runs as CSV](#exporting-runs-as-csv). |
 | Export report (HTML)… | | See [HTML report](#html-report). |
@@ -32,7 +32,7 @@ Opening a file fails with a message when the file is not a project, was saved by
 
 ### Pages
 
-The tabs are Setup, Design, Runs, Analysis, Optimize and Evaluate. The View menu and Ctrl+1 to Ctrl+6 switch between them.
+The tabs are Setup, Design, Runs, Explore, Analysis, Optimize and Evaluate. The View menu and Ctrl+1 to Ctrl+7 switch between them. The Explore page is described in [exploring data](explore.md).
 
 ### Examples
 
@@ -52,7 +52,7 @@ Edit > Undo (Ctrl+Z) and Edit > Redo (Ctrl+Shift+Z or Ctrl+Y, depending on the p
 - one cell edit;
 - one paste, one clear, one row insertion or deletion;
 - one title or notes edit;
-- one design application, import, randomisation or sort.
+- one design application, import, randomisation, sort or recoding.
 
 The history holds up to 200 steps. New, Open and Open example clear it. Saving does not clear it. After an undo the project counts as changed.
 
@@ -179,8 +179,27 @@ One row per response. Name and Units describe the measured quantity. The remaini
 | Upper | Upper limit of acceptable values. | Empty: the observed maximum. |
 | Weight | Shape of the desirability curve. Below 1 is lenient, above 1 is strict. Limited to 0.1 to 10. | 1 |
 | Importance | Relative importance in the overall desirability, 1 to 5. | 3 |
+| Formula | Computes the response from other columns (a derived response); empty for a measured response. See below. | Empty. |
 
 Checks: Lower must not exceed Upper, Target must lie between Lower and Upper, and Weight must be positive. Empty Weight and Importance fall back to the defaults. Values outside the limits of Weight and Importance are brought to the nearest limit.
+
+#### Derived responses
+
+A response with a formula takes its values from the other columns of each run, for example a yield from a mass and a purity, or a ratio of two measurements. The Runs sheet shows its values as read-only cells, and they follow every change of the columns the formula uses. A derived response is fitted, explored and optimised like a measured one.
+
+| Element | Examples |
+|---|---|
+| Columns | A factor symbol (`A`), a factor or response name (`Purity`), or `Run`, `Std`, `Type`, `Status`. Names with spaces or operator characters go in double quotes, backquotes or square brackets: `"Extract mass"`, `[Gloss 60°]`. Factors give their values in actual units. |
+| Numbers | `10`, `0.5`, `1e-3`. |
+| Arithmetic | `+`, `-`, `*`, `/`, `^` (power), parentheses. |
+| Functions | `ln(x)` (also `log`), `log10`, `log2`, `exp`, `sqrt`, `abs`, `round(x)` or `round(x, digits)`, `pow(x, y)`, `min(…)`, `max(…)`, `mean(…)`, `sum(…)`, `if(condition, a, b)`. |
+| Conditions | `=`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not`. Text in single quotes (`'Ethyl acetate'`); a single word that names no column is also text (`Solvent = Ethanol`). A condition is 1 when true and 0 when false. |
+
+Where a column the formula uses is empty, or the result is not a finite number (a logarithm of 0, a division by 0), the value is missing. A formula may use another derived response, but not itself, directly or through others. Clearing the formula keeps the current values as measured ones. When a column the formula uses is deleted or renamed, the formula no longer reads and its values become empty until the formula is corrected.
+
+Example: with the responses `Extract mass` (g from 10 g of plant material) and `Purity` (%), the formula `"Extract mass" * Purity * 10` gives the mass of active recovered in mg (`examples/chem-extraction-explore-data.sdoe`). `ln(Viscosity)`, `Yield / (Yield + Impurity)` and `if(Catalyst = 'Pd-A', Yield, Yield - 2)` are other formulas.
+
+The R script reads the values of a derived response like measured ones; a comment above the data names the formula.
 
 ### Conditional factors
 
@@ -310,7 +329,7 @@ The Runs page is the run sheet: one row per run, and an empty row at the end for
 | Type | Point type: `factorial`, `axial`, `center`, `optimal`, … from a design, `added` for a run typed in or inserted, `imported` for a run from a CSV file. | No |
 | Status | Planned, Done, Validation, Test or Excluded. | Yes |
 | One column per factor | Value in actual units. The header reads `Symbol: Name [units]`. | Yes |
-| One column per response | Measured value. The header reads `Name [units]`. | Yes |
+| One column per response | Measured value. The header reads `Name [units]`. | Yes, except derived responses |
 | Note | Free text. | Yes |
 
 Typing in the empty row adds a run with the point type `added`. The Run, Std and Type cells are read-only.
@@ -361,15 +380,48 @@ Held-out runs count in the default goal limits (the observed range) and in the d
 | Randomize order | Assigns a random run order and sorts the sheet by it. When the project has a block factor, runs stay grouped by block and the order is random within each block. Each use gives a new order. |
 | Sort > By run order | Sorts the rows by the Run column. |
 | Sort > By standard order | Sorts the rows by the Std column. |
+| Sort > By column… | Sorts the rows by a factor or response column, ascending or descending. See below. |
+| Select… | Selects the rows that satisfy a condition. See below. |
+| Recode… | Replaces values of a column. See below. |
 | Next run… | Suggests settings for one more run given the current environmental conditions. Enabled when the project has factors. See [optimisation](optimisation.md). |
 | Import… | Opens the import dialog. |
 | Export… | Exports the runs as CSV. Enabled when there are runs. |
 
 Sorting changes the row order only. It does not renumber the runs.
 
+### Selecting, sorting and recoding runs
+
+**Select…** takes a condition and selects the rows of the runs that satisfy it, for example `Temperature > 50 and Solvent = 'Ethyl acetate'`, `Status = Done and Purity < 60` or `not (A = 30)`. The selected rows then take the actions of the context menu: Delete rows, Copy, Exclude from analysis, Use for validation, and so on. The status bar reports the number of runs selected. A condition uses the columns, functions and operators of [derived responses](#derived-responses); a run whose value is missing for a comparison does not satisfy it. The status of a run does not matter: excluded runs are selected too when they satisfy the condition. The same conditions limit the plots of the [Explore page](explore.md).
+
+**Sort > By column…** sorts the runs by one factor or response column, ascending or (with Descending) descending. Numbers sort by value, categorical values by the order of their levels, and empty cells come last in both directions. Runs with equal values keep their order, so sorting by a second column and then by a first one orders by the first and then the second. Sorting is one undo step.
+
+**Recode…** lists the distinct values of a column with the number of runs that hold each, and a field for each new value. Fill in the fields of the values to change and choose OK; empty fields keep their values.
+
+| Column | Effect |
+|---|---|
+| Categorical factor | A new name renames the level everywhere: in the runs, the level list, conditions and constraints. The name of another level merges the two levels into that one (levels without runs are listed too, so that they can be merged). At least two levels must remain. |
+| Numeric factor or response | Replaces each listed value by the new number. `NA` clears the cells. A discrete factor accepts only its levels. |
+
+Derived responses cannot be recoded. Recoding is one undo step, and the status bar reports the number of cells changed.
+
 ## Importing data
 
-File > Import data… reads a CSV file. File > Import from clipboard reads text from the clipboard, for example cells copied from a spreadsheet program. The Import… button of the Runs page is the same as Import data…. Both open the Import data dialog.
+File > Import data… reads a delimited text file (CSV, TSV) or an Excel workbook (.xlsx). File > Import from clipboard reads text from the clipboard, for example cells copied from a spreadsheet program. The Import… button of the Runs page is the same as Import data…. Both open the Import data dialog.
+
+Requirements for the data: the first row holds the column headers, and the rows below it hold one run each.
+
+### Workbooks
+
+From a workbook (.xlsx, as saved by Excel, LibreOffice and most spreadsheet programs) the dialog reads one worksheet: the first one with a header row and at least one data row. When the workbook has several worksheets, a list at the top of the dialog chooses another. Cells give their values as shown in the sheet's data, not their formatting:
+
+- numbers in full precision (`0.1`, not a rounded display such as `0.10`);
+- dates and times in a date or time format as `2024-12-01`, `2024-12-01 12:30` or `09:00` (a date column is therefore text, suggested as Ignore);
+- formulas as their last calculated results, as saved in the file;
+- booleans as `TRUE` and `FALSE`, and error values as their text (`#DIV/0!`).
+
+Files in the older Excel format (.xls) and OpenDocument spreadsheets (.ods) cannot be read: save them as .xlsx or CSV first.
+
+### Delimited text
 
 Requirements for the text:
 
@@ -382,7 +434,18 @@ The decimal separator is a point. A single decimal comma is also read (`1,5`) wh
 
 ### The dialog
 
-The dialog shows the row and column counts and one line per column: the header, up to three sample values and a list of targets. Choose the target for each column.
+The dialog shows the row and column counts and one line per column: the header, the detected type, up to three sample values and a list of targets. Choose the target for each column.
+
+| Detected type | Meaning |
+|---|---|
+| numeric | Every value is a number. |
+| categorical | Text with few distinct values (at most 12 or half the values, and fewer than the values). |
+| text | Text with many distinct values, such as identifiers, dates or notes. |
+| empty | No values. |
+
+The type is followed by the number of missing cells, if any.
+
+**Missing**: the field at the top lists the cell texts that mean a missing value, separated by commas, compared without regard to case. The default list is `NA, N/A, NaN, ., -, ?, #N/A, missing`. Such cells are imported as empty cells, so a numeric column with a few `NA` cells stays numeric. Empty cells are always missing. Edit the list and leave the field to update the preview.
 
 | Target | Effect |
 |---|---|
@@ -415,6 +478,7 @@ The dialog suggests a target for each column. Before matching, the program remov
 | `note`, `notes`, `comment` | Note |
 | `type`, `point type` | Ignore |
 | A column with no values | Ignore |
+| A text column (many distinct values) | Ignore |
 | The last numeric column, when the project has no response yet | New response |
 | Anything else | New controlled factor |
 
@@ -423,11 +487,11 @@ A file exported with Export runs (CSV)… therefore maps back onto the same fact
 ### What the import creates
 
 - A new factor from a numeric column is Continuous from the smallest to the largest value of the column. If all values are equal, High is Low + 1.
-- A new factor from any other column is Categorical. Its levels are the distinct values in order of first appearance. A column with a single value gets an extra level `Other`. A numeric column with one stray entry such as `n/a` therefore becomes categorical, with every value as a level.
+- A new factor from any other column is Categorical. Its levels are the distinct values in order of first appearance. A column with a single value gets an extra level `Other`. A numeric column with one stray entry that is not a missing-value mark, such as `none`, therefore becomes categorical, with every value as a level.
 - New factors get the next free symbol. The name is the header, without `Symbol: ` prefix and ` [units]` suffix. Units are left empty and must be filled in afterwards. Text in parentheses, such as `(C)`, stays in the name.
 - A new response takes the header as its name and the default goal settings.
 - Imported runs have the point type `imported`.
-- Empty cells leave the value missing.
+- Empty cells and cells with a missing-value mark leave the value missing.
 - Without a Status column, a run with a response value is Done and any other run is Planned.
 - Without Run order or Standard order columns, the numbers continue after the highest existing number (Append) or start at 1 (Replace).
 
@@ -452,7 +516,7 @@ Date,Inlet temp (C),Fan speed,Mode,Power kW
 2026-01-06,19,55,Boost,66.0
 ```
 
-The program suggests New controlled factor for the first four columns and New response for `Power kW`. A mapping that fits the log:
+The program suggests Ignore for `Date` (a different text in every row), New controlled factor for the next three columns and New response for `Power kW`. A mapping that fits the log:
 
 | Column | Target | Result |
 |---|---|---|
@@ -464,7 +528,7 @@ The program suggests New controlled factor for the first four columns and New re
 
 The import creates 4 runs of the point type `imported` with the status Done. Rename the factors, enter their units and set the roles and ranges on the Setup page.
 
-If the Fan speed column held `n/a` in one row, it would become a categorical factor with the levels `40, 55, 70, n/a`. Change the cell to blank before the import to keep it numeric.
+If the Fan speed column held `n/a` in one row, the cell would count as missing (`N/A` is in the default list of missing values) and the column would stay numeric. A mark that is not in the list, such as `none`, would make the column categorical with the levels `40, 55, 70, none`: add it to the Missing field to keep the column numeric.
 
 Observational data has no design: the factor settings are whatever occurred. The run table then lacks the balance of a designed experiment, and the factors can be correlated with each other. [Analysis](analysis.md) explains the variance inflation factors that show this.
 

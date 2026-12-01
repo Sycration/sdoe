@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Sdoe
 
-// Maps the columns of delimited text to factors, responses and run fields.
+// Maps the columns of delimited text or a worksheet to factors, responses
+// and run fields.
 Dialog {
     id: dlg
     title: qsTr("Import data")
@@ -12,7 +13,8 @@ Dialog {
     width: Math.min(760, Overlay.overlay ? Overlay.overlay.width - 40 : 760)
     height: Math.min(560, Overlay.overlay ? Overlay.overlay.height - 40 : 560)
     standardButtons: Dialog.Cancel
-    property string text: ""
+    // Source parameters of import.preview: { text } or { data, sheet }.
+    property var source: ({})
     property var preview: null
     property var mapping: []
     // Targets chosen for more than one column (each existing factor, response
@@ -33,21 +35,55 @@ Dialog {
         dlg.mapping = m
     }
 
-    function load(t) {
-        dlg.text = t
-        const p = Api.call("import.preview", { text: t })
+    function params() {
+        return Object.assign({ missing: missing.text }, dlg.source)
+    }
+
+    function load(src) {
+        dlg.source = src
+        missing.text = "NA, N/A, NaN, ., -, ?, #N/A, missing"
+        refresh()
+    }
+
+    function refresh() {
+        const p = Api.call("import.preview", params())
         if (!p) return
         dlg.preview = p
         dlg.mapping = p.columns.map(c => c.suggestion)
-        open()
+        if (!dlg.visible) open()
+    }
+
+    function kindText(c) {
+        const k = { numeric: qsTr("numeric"), categorical: qsTr("categorical"), text: qsTr("text"), empty: qsTr("empty") }[c.kind] || c.kind
+        return c.missing > 0 ? qsTr("%1, %2 missing").arg(k).arg(c.missing) : k
     }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 8
-        Label {
-            text: dlg.preview ? qsTr("%1 rows, %2 columns").arg(dlg.preview.rows).arg(dlg.preview.columns.length) : ""
-            color: Theme.muted
+        RowLayout {
+            Layout.fillWidth: true
+            FitComboBox {
+                visible: dlg.preview !== null && dlg.preview.sheets.length > 1
+                model: dlg.preview ? dlg.preview.sheets : []
+                currentIndex: dlg.preview ? dlg.preview.sheets.indexOf(dlg.preview.sheet) : -1
+                onActivated: (i) => { dlg.source = Object.assign({}, dlg.source, { sheet: dlg.preview.sheets[i] }); dlg.refresh() }
+            }
+            Label {
+                text: dlg.preview ? qsTr("%1 rows, %2 columns").arg(dlg.preview.rows).arg(dlg.preview.columns.length) : ""
+                color: Theme.muted
+            }
+            Item { Layout.fillWidth: true }
+            Label { text: qsTr("Missing") }
+            TextField {
+                id: missing
+                Layout.preferredWidth: 220
+                selectByMouse: true
+                onEditingFinished: if (dlg.visible) dlg.refresh()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Cell texts that mean a missing value, separated by commas")
+            }
         }
         ListView {
             Layout.fillWidth: true
@@ -65,6 +101,12 @@ Dialog {
                     text: row.modelData.name
                     font.bold: true
                     Layout.preferredWidth: Math.min(180, row.width * 0.25)
+                    elide: Text.ElideRight
+                }
+                Label {
+                    text: dlg.kindText(row.modelData)
+                    color: Theme.muted
+                    Layout.preferredWidth: Math.min(150, row.width * 0.18)
                     elide: Text.ElideRight
                 }
                 Label {
@@ -105,7 +147,7 @@ Dialog {
     }
 
     function apply() {
-        const r = Api.call("import.apply", { text: dlg.text, mapping: dlg.mapping, mode: append.checked ? "append" : "replace" })
+        const r = Api.call("import.apply", Object.assign(params(), { mapping: dlg.mapping, mode: append.checked ? "append" : "replace" }))
         if (r) {
             dlg.close()
             Api.message(qsTr("Imported %1 runs.").arg(r.runs) + (r.messages.length ? " " + r.messages.join(" ") : ""))

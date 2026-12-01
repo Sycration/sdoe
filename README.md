@@ -175,6 +175,11 @@ profiler, contours, 3D surfaces, interaction plots, signal-to-noise analysis,
 and equations in actual or coded units as plain text, LaTeX, Excel, Python or
 C.
 
+**Exploration** — before modelling: a summary of every column with missing
+values, histograms and normal quantile plots with skewness and kurtosis, box
+plots by group, a scatterplot matrix and a correlation heat map with p-values,
+for all runs or the runs that satisfy a condition.
+
 **Optimisation** — Derringer-Suich desirability over multiple responses with
 goals, limits, weights and importance, or the probability of meeting every goal;
 held factors; desirability profiler with
@@ -185,8 +190,10 @@ confirmation runs.
 
 **Data entry** — spreadsheet editing with typing, Enter/Tab navigation,
 clipboard exchange with spreadsheets, an always-present new row, level pickers,
-undo/redo, CSV import with column mapping (also for observational data), CSV
-export, HTML reports and R scripts that refit every model (`lm()`, `glm()`,
+undo/redo, derived responses computed from formulas, selection of runs by a
+condition, sorting by any column, recoding and merging of values, CSV and
+Excel (.xlsx) import with column mapping, type detection and missing-value
+marks (also for observational data), CSV export, HTML reports and R scripts that refit every model (`lm()`, `glm()`,
 `nlme::lme()`) and compare the results with sdoe's.
 
 ## Development aid

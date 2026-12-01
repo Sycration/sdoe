@@ -206,6 +206,7 @@ fn responses_sheet(p: &Project) -> Sheet {
         col("Upper", "text", "text", vec![], true, "Upper limit of acceptable values (defaults to the observed maximum)"),
         col("Weight", "text", "text", vec![], true, "Desirability shape: below 1 lenient, above 1 strict"),
         col("Importance", "text", "text", vec![], true, "Relative importance 1-5"),
+        col("Formula", "text", "text", vec![], false, "Computes the response from other columns, e.g. Yield * Purity / 100 or ln(\"Tablet weight\"); empty for a measured response"),
     ];
     let mut rows = Vec::new();
     for r in &p.responses {
@@ -219,9 +220,10 @@ fn responses_sheet(p: &Project) -> Sheet {
             cell(opt_num(r.upper), "normal", true),
             cell(num_text(r.weight), "normal", true),
             cell(num_text(r.importance), "normal", true),
+            cell(&r.formula, "normal", true),
         ]);
     }
-    rows.push((0..8).map(|_| cell("", "placeholder", true)).collect());
+    rows.push((0..9).map(|_| cell("", "placeholder", true)).collect());
     Sheet { columns, rows, placeholder: true }
 }
 
@@ -254,7 +256,11 @@ fn runs_sheet(p: &Project) -> Sheet {
     }
     for r in &p.responses {
         let title = if r.units.is_empty() { r.name.clone() } else { format!("{} [{}]", r.name, r.units) };
-        columns.push(col(&title, "response", "text", vec![], true, "Response: enter the measured result"));
+        if r.formula.is_empty() {
+            columns.push(col(&title, "response", "text", vec![], true, "Response: enter the measured result"));
+        } else {
+            columns.push(col(&title, "response", "none", vec![], true, &format!("Computed: {}", r.formula)));
+        }
     }
     columns.push(col("Note", "text", "text", vec![], false, ""));
     let conds = crate::condition::coded_conditions(p);
@@ -303,8 +309,10 @@ fn runs_sheet(p: &Project) -> Sheet {
             }
         }
         for r in &p.responses {
+            let computed = !r.formula.is_empty();
             match run.responses.get(&r.id) {
-                Some(v) => row.push(cell(num_text(*v), st("normal"), true)),
+                Some(v) => row.push(cell(num_text(*v), st(if computed { "readonly" } else { "normal" }), !computed)),
+                None if computed => row.push(cell("", st("readonly"), false)),
                 None => row.push(cell("", st("needed"), true)),
             }
         }
@@ -591,6 +599,7 @@ pub fn new_response(p: &mut Project, name: &str) -> usize {
         upper: None,
         weight: 1.0,
         importance: 3.0,
+        formula: String::new(),
     });
     p.responses.len() - 1
 }
@@ -657,6 +666,11 @@ fn set_response(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(),
         }
         6 => r.weight = opt(t)?.unwrap_or(1.0).clamp(0.1, 10.0),
         7 => r.importance = opt(t)?.unwrap_or(3.0).clamp(1.0, 5.0),
+        8 => {
+            crate::expr::check_formula(p, ri, t)?;
+            // Removing a formula keeps the computed values as measured ones.
+            p.responses[ri].formula = t.to_string();
+        }
         _ => return Err("invalid column".into()),
     }
     Ok(())
@@ -769,6 +783,9 @@ fn set_run(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), Stri
     let k = k - nf;
     if k < nr {
         let rid = p.responses[k].id;
+        if !p.responses[k].formula.is_empty() {
+            return Err(format!("{} is computed from its formula", p.responses[k].name));
+        }
         if t.is_empty() {
             p.runs[ri].responses.remove(&rid);
             return Ok(());

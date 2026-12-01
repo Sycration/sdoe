@@ -14,7 +14,8 @@ forward.
 
 | Page | Contents |
 |---|---|
-| [Setup and data](setup-and-data.md) | Projects, factors and their roles, conditional factors, constraints, responses, data entry, import and export, reports, R scripts |
+| [Setup and data](setup-and-data.md) | Projects, factors and their roles, conditional factors, constraints, responses and derived responses, data entry, selecting, sorting and recoding runs, import (CSV, Excel) and export, reports, R scripts |
+| [Exploring data](explore.md) | Column summary, distributions, box plots, scatterplot matrix and correlations before modelling |
 | [Designs](designs.md) | Every design type and its options, design evaluation, choosing a design |
 | [Models](models.md) | Formula language, coding, transforms, distributions (generalised linear models), random effects, model selection, equations |
 | [Analysis](analysis.md) | ANOVA, fit statistics, coefficients, generalised linear and mixed models, diagnostics, screening, canonical analysis, plots, signal-to-noise |
@@ -27,9 +28,10 @@ A typical study passes through the pages of the application in order:
 1. **Setup**: define the factors and responses.
 2. **Design**: generate the runs.
 3. **Runs**: carry out the experiment and enter the measured responses.
-4. **Analysis**: fit and refine a model for each response.
-5. **Optimize**: find the factor settings that best meet the goals for all
+4. **Explore**: look at the data: distributions, outliers and relations.
+5. **Analysis**: fit and refine a model for each response.
+6. **Optimize**: find the factor settings that best meet the goals for all
    responses, then confirm them with new runs.
 
 Data from earlier experiments or from production records can enter at step 3
-through CSV import, without a generated design.
+through import of CSV files or Excel workbooks, without a generated design.

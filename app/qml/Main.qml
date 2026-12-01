@@ -90,7 +90,7 @@ ApplicationWindow {
     }
 
     function showImport() {
-        if (web) Backend.openContent(qsTr("Delimited text (*.csv *.tsv *.txt)"), "import")
+        if (web) Backend.openContent(qsTr("Data (*.csv *.tsv *.txt *.xlsx)"), "import")
         else importFileDialog.open()
     }
 
@@ -151,7 +151,7 @@ ApplicationWindow {
         guard(() => {
             if (Api.call("project.example", { name: name }) !== undefined) {
                 win.fileUrl = ""
-                tabs.currentIndex = 3
+                tabs.currentIndex = 4
             }
         })
     }
@@ -161,7 +161,8 @@ ApplicationWindow {
         function onChanged() { win.refreshState() }
         function onContentOpened(purpose, name, text) {
             if (purpose === "project") win.openText(text, name)
-            else if (purpose === "import") importDialog.load(text)
+            else if (purpose === "import") importDialog.load({ text: text })
+            else if (purpose === "import-data") importDialog.load({ data: text })
         }
     }
     Connections {
@@ -221,7 +222,7 @@ ApplicationWindow {
             Action { text: qsTr("Save &As…"); shortcut: StandardKey.SaveAs; onTriggered: { win.commitEdits(); if (win.web) { win.save(null); return } saveAsDialog.after = null; saveAsDialog.open() } }
             MenuSeparator {}
             Action { text: qsTr("&Import data…"); onTriggered: win.showImport() }
-            Action { text: qsTr("Import from clipboard"); onTriggered: { clip.text = ""; clip.paste(); const t = clip.text; clip.text = ""; if (t) importDialog.load(t) } }
+            Action { text: qsTr("Import from clipboard"); onTriggered: { clip.text = ""; clip.paste(); const t = clip.text; clip.text = ""; if (t) importDialog.load({ text: t }) } }
             Action { text: qsTr("Export runs (CSV)…"); onTriggered: win.showExport(csvDialog, "export.csv", "text", "runs.csv") }
             Action { text: qsTr("Export report (HTML)…"); onTriggered: win.showExport(reportDialog, "export.report", "html", "report.html") }
             Action { text: qsTr("Export analysis (R)…"); onTriggered: win.showExport(rDialog, "export.r", "text", "analysis.R") }
@@ -236,7 +237,7 @@ ApplicationWindow {
         FitMenu {
             title: qsTr("&View")
             Repeater {
-                model: [qsTr("Setup"), qsTr("Design"), qsTr("Runs"), qsTr("Analysis"), qsTr("Optimize"), qsTr("Evaluate")]
+                model: [qsTr("Setup"), qsTr("Design"), qsTr("Runs"), qsTr("Explore"), qsTr("Analysis"), qsTr("Optimize"), qsTr("Evaluate")]
                 delegate: MenuItem {
                     required property string modelData
                     required property int index
@@ -256,13 +257,14 @@ ApplicationWindow {
         TabButton { text: qsTr("Setup") }
         TabButton { text: qsTr("Design") }
         TabButton { text: qsTr("Runs") }
+        TabButton { text: qsTr("Explore") }
         TabButton { text: qsTr("Analysis") }
         TabButton { text: qsTr("Optimize") }
         TabButton { text: qsTr("Evaluate") }
     }
 
     Repeater {
-        model: 6
+        model: 7
         delegate: Item {
             required property int index
             Shortcut {
@@ -286,6 +288,7 @@ ApplicationWindow {
             onImportRequested: win.showImport()
             onExportRequested: win.showExport(csvDialog, "export.csv", "text", "runs.csv")
         }
+        ExplorePage { id: explorePage }
         AnalysisPage {
             id: analysisPage
             onDesignRequested: (method, options) => {
@@ -391,13 +394,13 @@ ApplicationWindow {
     FileDialog {
         id: importFileDialog
         title: qsTr("Import data")
-        nameFilters: [qsTr("Delimited text (*.csv *.tsv *.txt)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("Data (*.csv *.tsv *.txt *.xlsx)"), qsTr("All files (*)")]
         currentFolder: settings.lastFolder ? settings.lastFolder : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
         onAccepted: {
-            const r = JSON.parse(Backend.readFile(selectedFile))
+            const r = JSON.parse(Backend.readImportFile(selectedFile))
             if (!r.ok) { win.showStatus(r.error, true); return }
             settings.lastFolder = win.folderOf(selectedFile)
-            importDialog.load(r.text)
+            importDialog.load(r.data ? { data: r.data } : { text: r.text })
         }
     }
 
@@ -445,7 +448,7 @@ ApplicationWindow {
         property int index: 0
         property int shots: 0
         property string base: ""
-        readonly property var tabNames: ["setup", "design", "runs", "analysis", "optimize", "evaluate"]
+        readonly property var tabNames: ["setup", "design", "runs", "explore", "analysis", "optimize", "evaluate"]
         readonly property var analysisTabs: ["diagnostics", "effects", "profiler", "surface", "interaction", "data", "robustness"]
 
         Component.onCompleted: if (dir !== "") Qt.callLater(load)
@@ -498,6 +501,13 @@ ApplicationWindow {
             if (s.surface3d) analysisPage.showSurface3d()
             if (s.edit) runsPage.startEdit(s.edit[0], s.edit[1], s.edit.length > 2 ? s.edit[2] : null)
             if (s.evaluate) evaluatePage.configure(s.evaluate)
+            if (s.explore) explorePage.configure(s.explore)
+            if (s.select !== undefined) runsPage.selectWhere(s.select)
+            if (s.importFile) {
+                const r = JSON.parse(Backend.readImportFile("file://" + resolve(s.importFile)))
+                if (r.ok) importDialog.load(r.data ? { data: r.data } : { text: r.text })
+                else console.log("tour: " + r.error)
+            }
             if (s.sampleSize) evaluatePage.openSampleSize()
             if (s.band) { analysisPage.setBand(s.band); optimizePage.setBand(s.band) }
             if (s.average !== undefined) analysisPage.setAverage(s.average)
@@ -508,7 +518,7 @@ ApplicationWindow {
             if (s.help !== undefined) helpWindow.openAt(s.help)
             if (s.helpLink) helpWindow.follow(s.helpLink)
             if (s.helpSearch) helpWindow.searchFor(s.helpSearch)
-            if (s.close) { evaluatePage.closeDialogs(); analysisPage.closeDialogs(); helpWindow.close() }
+            if (s.close) { evaluatePage.closeDialogs(); analysisPage.closeDialogs(); importDialog.close(); helpWindow.close() }
         }
 
         function next() {

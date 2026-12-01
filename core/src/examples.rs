@@ -23,6 +23,7 @@ fn response(p: &mut Project, name: &str, units: &str, goal: Goal, lower: f64, up
         upper: Some(upper),
         weight: 1.0,
         importance: 3.0,
+        formula: String::new(),
     });
     id
 }

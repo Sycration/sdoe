@@ -140,6 +140,18 @@ Item {
         root.allSelected = table.rows > 0
     }
 
+    // Selects whole rows (indices), the first one current.
+    function selectRows(rows) {
+        root.allSelected = false
+        table.selectionModel.clearSelection()
+        for (const r of rows)
+            table.selectionModel.select(table.index(r, 0), ItemSelectionModel.Select | ItemSelectionModel.Rows)
+        if (rows.length > 0) {
+            table.selectionModel.setCurrentIndex(table.index(rows[0], 0), ItemSelectionModel.NoUpdate)
+            table.positionViewAtRow(rows[0], TableView.Contain)
+        }
+    }
+
     function selectedRows() {
         const set = {}
         if (root.allSelected) {
@@ -305,6 +317,7 @@ Item {
             // Constraints: room for the text and the type.
             if (root.sheet === "constraints") return [380, 170][c] || Math.max(58, fm.advanceWidth(ci.title) + 26)
             if (ci.kind === "meta" && ci.editor === "none") return ci.title === "Type" ? 96 : 58
+            if (root.sheet === "responses" && ci.title === "Formula") return 280
             const titleW = fm.advanceWidth(ci.title) + 26
             return Math.max(ci.kind === "text" ? 110 : 84, Math.min(280, titleW))
         }

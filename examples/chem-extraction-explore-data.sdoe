@@ -1,0 +1,836 @@
+{
+  "format": 1,
+  "title": "Solvent extraction of a plant active",
+  "notes": "Extraction of an active compound from 10 g of dried plant material. Factors: temperature, time, solvent-to-plant ratio and solvent. Responses: the mass of dry extract and its purity (HPLC); the mass of active recovered is computed from them (Setup page, Responses, Formula: \"Extract mass\" * Purity * 10). Design: I-optimal for a quadratic model with the solvent, 26 runs, randomised. Before fitting models, look at the data on the Explore page: the distribution of each response, box plots of the responses by solvent, the scatterplot matrix and the correlations of the responses with the factors. DATA ARE SIMULATED for this example. The planted models in coded units: extract mass 1.6 g (ethanol +0.25, ethyl acetate −0.35) rising with temperature, time and ratio (levelling off in ratio and time), standard deviation 0.08 g; purity 62 % (ethanol −4, ethyl acetate +9) falling with temperature, time and ratio, with a temperature by ratio interaction and curvature in temperature, standard deviation 1.8 %. Runs 5 and 18 have no purity (sample lost) and run 12 is excluded (spilled). Stored models: quadratic reduced by stepwise AICc for each response.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 30.0,
+        "high": 70.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Time",
+      "units": "min",
+      "kind": {
+        "type": "continuous",
+        "low": 30.0,
+        "high": 120.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Solvent ratio",
+      "units": "mL/g",
+      "kind": {
+        "type": "continuous",
+        "low": 5.0,
+        "high": 20.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Solvent",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Ethanol",
+          "Acetone",
+          "Ethyl acetate"
+        ]
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 5,
+      "name": "Extract mass",
+      "units": "g",
+      "goal": "none",
+      "lower": null,
+      "target": null,
+      "upper": null,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 6,
+      "name": "Purity",
+      "units": "%",
+      "goal": "maximize",
+      "lower": 40.0,
+      "target": null,
+      "upper": 80.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 7,
+      "name": "Active recovered",
+      "units": "mg",
+      "goal": "maximize",
+      "lower": 600.0,
+      "target": null,
+      "upper": 1300.0,
+      "weight": 1.0,
+      "importance": 3.0,
+      "formula": "\"Extract mass\" * Purity * 10"
+    }
+  ],
+  "runs": [
+    {
+      "id": 19,
+      "std_order": 12,
+      "run_order": 1,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 120.0,
+        "3": 5.0,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 1.87,
+        "6": 48.5,
+        "7": 906.95
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 5,
+      "run_order": 2,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 120.0,
+        "3": 12.5,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 1.81,
+        "6": 58.1,
+        "7": 1051.6100000000001
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 17,
+      "run_order": 3,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 120.0,
+        "3": 5.0,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 0.83,
+        "6": 71.8,
+        "7": 595.9399999999999
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 13,
+      "run_order": 4,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 120.0,
+        "3": 20.0,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 2.2,
+        "6": 55.6,
+        "7": 1223.2
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 8,
+      "run_order": 5,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 120.0,
+        "3": 20.0,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 1.35
+      },
+      "note": "HPLC sample lost"
+    },
+    {
+      "id": 9,
+      "std_order": 2,
+      "run_order": 6,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 30.0,
+        "3": 20.0,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 1.44,
+        "6": 59.5,
+        "7": 856.8
+      },
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 19,
+      "run_order": 7,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 75.0,
+        "3": 12.5,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 2.0,
+        "6": 58.0,
+        "7": 1160.0
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 11,
+      "run_order": 8,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 75.0,
+        "3": 20.0,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 2.33,
+        "6": 47.7,
+        "7": 1111.41
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 7,
+      "run_order": 9,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 75.0,
+        "3": 20.0,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 1.49,
+        "6": 62.4,
+        "7": 929.76
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 18,
+      "run_order": 10,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 30.0,
+        "3": 5.0,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 0.9,
+        "6": 60.8,
+        "7": 547.2
+      },
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 26,
+      "run_order": 11,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 75.0,
+        "3": 12.5,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 1.62,
+        "6": 67.6,
+        "7": 1095.12
+      },
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 24,
+      "run_order": 12,
+      "point_type": "optimal",
+      "status": "excluded",
+      "settings": {
+        "1": 50.0,
+        "2": 75.0,
+        "3": 12.5,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 0.62,
+        "6": 69.0,
+        "7": 427.8
+      },
+      "note": "Extract spilled during filtration"
+    },
+    {
+      "id": 27,
+      "std_order": 20,
+      "run_order": 13,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 75.0,
+        "3": 12.5,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 1.72,
+        "6": 63.6,
+        "7": 1093.92
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 3,
+      "run_order": 14,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 120.0,
+        "3": 5.0,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 0.97,
+        "6": 70.6,
+        "7": 684.8199999999999
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 14,
+      "run_order": 15,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 120.0,
+        "3": 12.5,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 1.79,
+        "6": 60.0,
+        "7": 1074.0
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 4,
+      "run_order": 16,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 30.0,
+        "3": 12.5,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 0.71,
+        "6": 74.2,
+        "7": 526.82
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 10,
+      "run_order": 17,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 75.0,
+        "3": 5.0,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 0.23,
+        "6": 81.1,
+        "7": 186.52999999999997
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 16,
+      "run_order": 18,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 30.0,
+        "3": 20.0,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 1.84
+      },
+      "note": "HPLC sample lost"
+    },
+    {
+      "id": 16,
+      "std_order": 9,
+      "run_order": 19,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 75.0,
+        "3": 20.0,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 1.64,
+        "6": 61.4,
+        "7": 1006.96
+      },
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 23,
+      "run_order": 20,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 30.0,
+        "3": 20.0,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 0.92,
+        "6": 70.0,
+        "7": 644.0
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 6,
+      "run_order": 21,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 30.0,
+        "3": 5.0,
+        "4": "Ethyl acetate"
+      },
+      "responses": {
+        "5": 0.63,
+        "6": 65.8,
+        "7": 414.54
+      },
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 22,
+      "run_order": 22,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 30.0,
+        "3": 12.5,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 1.89,
+        "6": 50.1,
+        "7": 946.8899999999999
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 15,
+      "run_order": 23,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 50.0,
+        "2": 120.0,
+        "3": 20.0,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 2.27,
+        "6": 52.3,
+        "7": 1187.2099999999998
+      },
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 21,
+      "run_order": 24,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 75.0,
+        "3": 5.0,
+        "4": "Ethanol"
+      },
+      "responses": {
+        "5": 1.04,
+        "6": 64.2,
+        "7": 667.6800000000001
+      },
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 1,
+      "run_order": 25,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 30.0,
+        "2": 30.0,
+        "3": 5.0,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 0.46,
+        "6": 74.8,
+        "7": 344.08000000000004
+      },
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 25,
+      "run_order": 26,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 70.0,
+        "2": 75.0,
+        "3": 5.0,
+        "4": "Acetone"
+      },
+      "responses": {
+        "5": 1.36,
+        "6": 55.7,
+        "7": 757.5200000000001
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "5": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "6": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "7": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Optimal (custom)",
+    "notes": [
+      "I-optimal design: 26 runs for a model with 18 coefficients.",
+      "D-efficiency 43.09%, A = 2.107, average prediction variance 0.4202."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        [
+          2,
+          2
+        ]
+      ],
+      [
+        [
+          3,
+          2
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 34
+}

@@ -1385,6 +1385,7 @@ mod tests {
             upper: None,
             weight: 1.0,
             importance: 3.0,
+            formula: String::new(),
         });
         let pts = [
             (-1.0, -1.0, 28.0),

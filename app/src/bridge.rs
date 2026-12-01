@@ -110,6 +110,12 @@ pub mod qobject {
         #[cxx_name = "readFile"]
         fn read_file(self: &Backend, url: &QString) -> QString;
 
+        /// A file to import as JSON: `{ok, text}` for text, `{ok, data}`
+        /// (base64) for a workbook, or `{ok: false, error}`.
+        #[qinvokable]
+        #[cxx_name = "readImportFile"]
+        fn read_import_file(self: &Backend, url: &QString) -> QString;
+
         #[qinvokable]
         #[cxx_name = "writeFile"]
         fn write_file(self: &Backend, url: &QString, text: &QString) -> QString;
@@ -315,6 +321,19 @@ fn sniff_utf16(bytes: &[u8]) -> Option<bool> {
     }
 }
 
+/// Base64 text of bytes (standard alphabet with padding).
+fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            s.push(if k <= c.len() { A[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
+}
+
 /// Decodes file contents: UTF-16 (with a BOM, or recognised by its NUL
 /// bytes), UTF-8 (with or without BOM), otherwise Latin-1.
 pub(crate) fn decode_text(bytes: Vec<u8>) -> String {
@@ -393,7 +412,13 @@ static PENDING_OPEN: std::sync::Mutex<Option<(String, cxx_qt::CxxQtThread<qobjec
 fn content_ready(name: &QString, content: &QByteArray) {
     let Some((purpose, qt)) = PENDING_OPEN.lock().unwrap_or_else(|p| p.into_inner()).take() else { return };
     let name = name.to_string();
-    let text = decode_text(content.as_slice().to_vec());
+    let bytes = content.as_slice();
+    // A workbook to import goes to the engine as base64 bytes.
+    let (purpose, text) = if purpose == "import" && bytes.starts_with(b"PK\x03\x04") {
+        ("import-data".to_string(), base64(bytes))
+    } else {
+        (purpose, decode_text(bytes.to_vec()))
+    };
     let _ = qt.queue(move |this| {
         this.content_opened(QString::from(&purpose), QString::from(&name), QString::from(&text));
     });
@@ -485,6 +510,16 @@ impl qobject::Backend {
         let path = local_path(url);
         let out = match std::fs::read(&path) {
             Ok(bytes) => json!({ "ok": true, "text": decode_text(bytes), "path": path }),
+            Err(e) => json!({ "ok": false, "error": format!("{path}: {e}") }),
+        };
+        QString::from(&out.to_string())
+    }
+
+    fn read_import_file(&self, url: &QString) -> QString {
+        let path = local_path(url);
+        let out = match std::fs::read(&path) {
+            Ok(bytes) if bytes.starts_with(b"PK\x03\x04") => json!({ "ok": true, "data": base64(&bytes) }),
+            Ok(bytes) => json!({ "ok": true, "text": decode_text(bytes) }),
             Err(e) => json!({ "ok": false, "error": format!("{path}: {e}") }),
         };
         QString::from(&out.to_string())

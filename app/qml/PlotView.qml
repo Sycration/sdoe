@@ -10,6 +10,12 @@ Item {
     Accessible.role: Accessible.Graphic
     Accessible.name: plot && plot.title ? plot.title : noteText || qsTr("Plot")
     property bool compact: false
+    // Fixed margins (pixels, -1 for automatic) and hidden tick labels, so
+    // that the plots of a grid line up.
+    property real marginLeft: -1
+    property real marginBottom: -1
+    property bool hideXTicks: false
+    property bool hideYTicks: false
     property real azimuth: 35
     property real elevation: 30
     signal clicked(real x, real y)
@@ -85,6 +91,8 @@ Item {
             if (maxX > spacing * 0.95) xRot = 1
             mb = (xRot ? Math.min(maxX * 0.75, h * 0.35) + 10 : 20) + (p.x_label ? 18 : 0)
         }
+        if (root.marginLeft >= 0) ml = root.marginLeft
+        if (root.marginBottom >= 0) mb = root.marginBottom
         if (hasScale) mr += 54
         const pl = ml, pt = mt, pw = Math.max(10, w - ml - mr), ph = Math.max(10, h - mt - mb)
         const x0 = p.x.min, x1 = p.x.max, y0 = p.y.min, y1 = p.y.max
@@ -123,7 +131,7 @@ Item {
                 for (let j = 0; j < hm.ny; j++) for (let i = 0; i < hm.nx; i++) {
                     const v = hm.values[j * hm.nx + i]
                     if (!PM.ok(v)) continue
-                    ctx.fillStyle = Theme.heat((v - hm.vmin) / span).toString()
+                    ctx.fillStyle = (hm.diverging ? Theme.diverge((v - hm.vmin) / span) : Theme.heat((v - hm.vmin) / span)).toString()
                     const xa = sx(i - 0.5), xb = sx(i + 0.5), ya = sy(j - 0.5), yb = sy(j + 0.5)
                     ctx.fillRect(Math.min(xa, xb), Math.min(ya, yb), Math.abs(xb - xa) + 0.5, Math.abs(yb - ya) + 0.5)
                 }
@@ -160,7 +168,7 @@ Item {
             ctx.fillStyle = txt
             ctx.font = root.font(fs, false)
             ctx.textBaseline = "top"
-            for (const t of p.x.ticks) {
+            for (const t of (root.hideXTicks ? [] : p.x.ticks)) {
                 const x = sx(t.v)
                 if (x < pl - 1 || x > pl + pw + 1) continue
                 if (xRot) {
@@ -178,7 +186,7 @@ Item {
             }
             ctx.textAlign = "right"
             ctx.textBaseline = "middle"
-            for (const t of p.y.ticks) {
+            for (const t of (root.hideYTicks ? [] : p.y.ticks)) {
                 const y = sy(t.v)
                 if (y < pt - 1 || y > pt + ph + 1) continue
                 ctx.fillText(t.label, pl - 5, y)
@@ -204,7 +212,7 @@ Item {
             const lo = vr ? vr[0] : p.heatmap.vmin, hi = vr ? vr[1] : p.heatmap.vmax
             const bx = w - mr + 10, by = pt + 4, bh = ph - 8
             for (let i = 0; i < bh; i++) {
-                ctx.fillStyle = Theme.heat(1 - i / bh).toString()
+                ctx.fillStyle = (p.heatmap && p.heatmap.diverging ? Theme.diverge(1 - i / bh) : Theme.heat(1 - i / bh)).toString()
                 ctx.fillRect(bx, by + i, 12, 1.5)
             }
             ctx.fillStyle = txt
@@ -371,11 +379,21 @@ Item {
             ctx.font = root.font(fs, false)
             ctx.textAlign = "left"
             ctx.textBaseline = "bottom"
+            // Labels of matrix cells are centred in the cells.
+            const centred = root.plot.kind === "matrix"
+            if (centred) { ctx.textAlign = "center"; ctx.textBaseline = "middle" }
             for (let i = 0; i < n; i++) {
                 if (!PM.allOk(s.x[i], s.y[i])) continue
-                const X = sx(s.x[i]) + 4, Y = sy(s.y[i]) - 2
+                const X = centred ? sx(s.x[i]) : sx(s.x[i]) + 4, Y = centred ? sy(s.y[i]) : sy(s.y[i]) - 2
                 const t = s.labels[i]
-                if (root.plot.heatmap && root.plot.kind !== "matrix") {
+                if (centred) {
+                    const tw = ctx.measureText(t).width
+                    ctx.fillStyle = Theme.base.toString()
+                    ctx.globalAlpha = 0.6
+                    ctx.fillRect(X - tw / 2 - 2, Y - fs / 2 - 2, tw + 4, fs + 4)
+                    ctx.globalAlpha = 1
+                    ctx.fillStyle = Theme.text.toString()
+                } else if (root.plot.heatmap) {
                     const tw = ctx.measureText(t).width
                     ctx.fillStyle = Theme.base.toString()
                     ctx.globalAlpha = 0.75

@@ -228,6 +228,10 @@ Roles:
 | 5 | Upper | Upper acceptable value (empty: observed maximum). |
 | 6 | Weight | Desirability shape, 0.1–10 (default 1): below 1 lenient, above 1 strict. |
 | 7 | Importance | 1–5 (default 3). |
+| 8 | Formula | Formula of a derived response (see [Expressions](#expressions)); empty for a measured response. A formula that does not parse, names a missing column or uses its own values is rejected. |
+
+The runs sheet shows the values of a derived response as read-only cells
+(editor `none`); `sheet.set` on them fails.
 
 ### Runs sheet
 
@@ -287,11 +291,54 @@ Effects:
 | Method | Parameters | Result |
 |---|---|---|
 | `runs.randomize` | `seed` (optional) | Random run order (within blocks; the runs of a whole plot stay together, with the whole plots and the runs within each in random order). |
-| `runs.sort` | `by`: `run` (default) or `std` | Sorts the rows. |
+| `runs.sort` | `by`: a column key (default `run`), or a list of column keys or `{column, descending}` objects; `descending` (default false) for keys given as text | Sorts the runs (stable). Numbers by value, categorical values by level order, other text alphabetically, missing values last. |
+| `runs.select` | `where`: condition text ([Expressions](#expressions)) | `{rows}`: indices of the runs that satisfy the condition (any status). |
+| `runs.distinct` | `column`: column key | `{values: [{value, count}]}`: the distinct values in sort order with their numbers of runs; a categorical factor also lists its levels without runs (count 0). |
+| `runs.recode` | `column`: factor or response key, `map`: `[[from, to], …]` (or an object from → to) | Categorical factor: renames levels, or merges a level into another one (at least two must remain); conditions and constraints follow. Numeric column: replaces values; an empty or null `to` clears the cells. Derived responses cannot be recoded. `{changed}`: cells changed. |
 | `runs.set_status` | `rows`: array of row indices, `status`: `Planned`, `Done`, `Validation`, `Test` or `Excluded` | Sets the status. Validation and Test runs are left out of the fits and predicted by them. |
 | `runs.validation_split` | `validation`, `test`: fractions (default 0), `seed` (default 1) | Of the runs with the status Done, Validation or Test, round(fraction × runs) become Validation and Test runs at random, the others Done; planned and excluded runs keep their status. `{validation, test}`: the numbers of runs. |
 | `factors.list` | — | `[{id, symbol, name, units, kind, role, numeric, categorical, low, high, levels, center, condition}]`. `kind`: `Continuous`, `Discrete`, `Categorical`, `Mixture`. `levels`: level texts of discrete and categorical factors. `center`: centre value as text. `condition`: condition text (empty when unconditional). |
 | `responses.list` | — | `[{id, name, units, goal, count}]`. `count`: runs with a value. |
+
+Column keys: `factor:<id>`, `response:<id>`, `run`, `std`, `type`, `status`.
+
+### Expressions
+
+Formulas of derived responses and the conditions of `runs.select` and
+`explore.*` share one syntax:
+
+- columns: a factor symbol, a factor or response name, or `Run`, `Std`,
+  `Type`, `Status` (matching ignores case when there is no exact match);
+  names with spaces or operator characters in `"…"`, `` `…` `` or `[…]`;
+- numbers, and text in single quotes; a bare word that names no column is
+  text, so `M = Freeze` compares with the level Freeze;
+- `+ - * / ^`, parentheses, comparisons `= != <> < <= > >=` (`==`
+  also), `and`/`&&`, `or`/`||`, `not`/`!`;
+- functions `ln`, `log` (natural), `log10`, `log2`, `exp`, `sqrt`, `abs`,
+  `round(x[, digits])`, `pow(x, y)`, `min(…)`, `max(…)`, `mean(…)`, `sum(…)`,
+  `if(condition, a, b)`.
+
+Comparisons are numeric when both sides read as numbers and otherwise
+compare text (`=` and `!=` without regard to case). Arithmetic with a
+missing value is missing; a comparison with a missing value is false. A
+result that is not finite is missing. The values of derived responses are
+recomputed after every change of the project and when a project is opened.
+
+## Exploration
+
+The runs are those not excluded (all with `excluded: true`), limited by the
+condition `where` when given. Columns are column keys of factors and
+responses.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `explore.columns` | — | `[{key, name, kind, categorical}]`: the factors, then the responses. `kind`: `factor` or `response`. |
+| `explore.summary` | `excluded`, `where` | `{table}`: per column N, Missing, Mean, SD, Min, Median, Max, Levels (categorical: the number of levels and the most frequent one). Row tags are the column keys; rows with missing values have the emphasis `bad`. |
+| `explore.plot` | `kind`, `excluded`, `where`, and by kind: | |
+| | `distribution`: `column` | Numeric: `{plots: [histogram, normal quantile plot], table}` with N, Missing, Mean, SD, SE of mean, Min, quartiles (type 7), Max, Skewness (G1), Excess kurtosis (G2). Categorical: `{plots: [bar chart], table}` of the counts per level. |
+| | `box`: `column` (numeric), `by` (optional: categorical, or numeric with at most 12 distinct values) | `{plots: [box plot], table}`: per group N, Mean, SD, Min, quartiles, Max. Boxes and whiskers are `segments` series, outliers and means `points`. |
+| | `scatter_matrix`: `columns` (2–8; default the first 6 columns) | `{plots, size}`: `size`² plots, row-major; plot (i, j) has column j across and column i up; the diagonal holds the histogram as a `band` series on the column's own scale. |
+| | `correlation`: `columns` (numeric ones are used, at least 2) | `{plots: [matrix heat map with labels], table}`: Pearson r of every pair from the runs where both have values, with N and the p-value of r = 0. |
 
 ## Conditional factors
 
@@ -836,8 +883,8 @@ Settings:
 
 | Method | Parameters | Result |
 |---|---|---|
-| `import.preview` | `text`: CSV or other delimited text | `{delimiter, rows, columns, targets}`. `columns[]`: `{name, numeric, distinct, min, max, suggestion, sample}`. `targets`: `[[key, label]]`. |
-| `import.apply` | `text`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. |
+| `import.preview` | `text`: CSV or other delimited text; or `data`: the bytes of a file in base64 (an .xlsx workbook or text) with `sheet` (optional worksheet name); `missing` (optional): list of cell texts that mean a missing value (default `NA`, `N/A`, `NaN`, `.`, `-`, `?`, `#N/A`, `missing`; compared without case) | `{delimiter, sheets, sheet, missing_marks, rows, columns, targets}`. `sheets`: the worksheets of a workbook (empty for text); `sheet`: the one read (by default the first with a header and a data row). `columns[]`: `{name, numeric, kind, missing, distinct, min, max, suggestion, sample}`; `kind`: `numeric`, `categorical`, `text` or `empty`; `missing`: empty or marked cells. `targets`: `[[key, label]]`. |
+| `import.apply` | the source parameters of `import.preview`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. Cells with a missing-value mark are empty. |
 | `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. Text fields (header cells included) that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so that a spreadsheet does not read them as formulas; numbers, including negative ones, are written as they are. Numbers use the shortest text that reads back to the same value, with an exponent (`1e-300`) below 1e-7 and from 1e16 up; `-0` is written as `0`. |
 | `export.report` | — | `{html}`: HTML report with the factors, the design notes, run counts and, for each response, the model, statistics, ANOVA, coefficients and actual-unit equations. |
 | `export.r` | — | `{text}`: R script (base R, and the AlgDesign package when installed), see below. |
@@ -866,7 +913,14 @@ Import target keys: `ignore`, `new_factor`, `new_env`, `new_noise`,
 (`S: Name [units]`) map back to existing factors and responses. New factors
 are continuous over the observed range when the column is numeric, and
 categorical otherwise. Cells that do not fit their factor count as
-`skipped_cells`, except in columns of conditional factors.
+`skipped_cells`, except in columns of conditional factors. Text columns
+(many distinct values) are suggested as `ignore`.
+
+Workbook cells give their values: numbers in full precision, cells in a date
+or time format as `YYYY-MM-DD`, `YYYY-MM-DD hh:mm[:ss]` or `hh:mm[:ss]` (1900
+and 1904 date systems), formulas as their saved results, booleans as `TRUE`
+and `FALSE`. Files in the old Excel format (.xls) are rejected with a
+message.
 
 ## Plot format
 
@@ -883,7 +937,10 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
 
 - Plot `kind`: `xy`, `3d` (projected polygons) or `matrix`.
 - Series `kind`: `points`, `line`, `linepoints`, `bars`, `band`, `hline`,
-  `vline`, `segments`, `labels`, `polygons`.
+  `vline`, `segments`, `labels`, `polygons`, `histogram`, `errorbars`,
+  `hbars`. A `band` fills between `y` and `y2`; NaN separates its pieces.
+  `labels` of a `matrix` plot are centred in their cells.
+- Heat map `diverging`: values on a diverging colour scale (e.g. −1 to 1).
 - `values`: per-point or per-polygon values for colour mapping, with
   `value_range` as the colour scale.
 - `ids`: run numbers for click-through.
@@ -938,6 +995,8 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
   `<=`, `>`, `>=`, `=`, `!=`; `values` holds numbers, or level names for
   categorical parents.
 - `goal`: `none`, `maximize`, `minimize`, `target`, `in_range`.
+- `formula` (optional, omitted when empty): formula of a derived response;
+  the runs hold its computed values.
 - `status`: `planned`, `done`, `validation`, `test`, `excluded`.
 - `settings`, `responses`: values keyed by factor or response id; a missing
   key is a missing value.

@@ -1,0 +1,11 @@
+[
+  {"size": [1320, 860], "open": "../../examples/chem-extraction-explore-data.sdoe", "tab": "explore", "explore": {"kind": "summary"}, "wait": 2000, "shot": "explore-summary"},
+  {"explore": {"kind": "distribution", "column": "Purity"}, "wait": 1500, "shot": "explore-distribution"},
+  {"explore": {"kind": "box", "column": "Active recovered", "by": "Solvent"}, "wait": 1500, "shot": "explore-box"},
+  {"explore": {"kind": "scatter_matrix", "columns": ["Temperature", "Solvent ratio", "Solvent", "Extract mass", "Purity"]}, "wait": 2000, "shot": "explore-matrix"},
+  {"explore": {"kind": "correlation", "columns": ["Temperature", "Time", "Solvent ratio", "Extract mass", "Purity", "Active recovered"]}, "wait": 1500, "shot": "explore-correlation"},
+  {"tab": "runs", "select": "Solvent = 'Ethyl acetate' and Purity > 65", "wait": 1500, "shot": "explore-select"},
+  {"tab": "setup", "wait": 1500, "shot": "explore-formula"},
+  {"importFile": "../../core/tests/data/libreoffice.xlsx", "wait": 1500, "shot": "explore-import"},
+  {"close": true, "size": [900, 600], "tab": "explore", "explore": {"kind": "box", "column": "Purity", "by": "Solvent"}, "wait": 2000, "shot": "explore-narrow"}
+]

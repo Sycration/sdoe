@@ -346,6 +346,9 @@ fn runs_table(out: &mut String, p: &Project, n: &Names) {
         dashes.push('-');
     }
     let classes: Vec<String> = classes.iter().map(|c| string(c)).collect();
+    for r in p.responses.iter().filter(|r| !r.formula.is_empty()) {
+        let _ = writeln!(out, "# {} is computed in sdoe as {}", r.name, r.formula.replace('\n', " "));
+    }
     out.push_str("runs <- read.csv(\n  strip.white = TRUE,\n");
     out.push_str(&wrap("  colClasses = c(", &classes, ", ", 4, "),\n"));
     let _ = write!(out, "  text = r\"{dashes}(\n{body}){dashes}\"\n)\n");

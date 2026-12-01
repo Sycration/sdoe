@@ -7,18 +7,28 @@ import Sdoe
 Item {
     id: page
     property var state: ({})
+    // Factor and response columns: {key, name, categorical}.
+    property var columns: []
     signal importRequested()
     signal exportRequested()
 
     function reload() {
         const s = Api.call("project.state", {})
         if (s) page.state = s
+        const c = Api.call("explore.columns", {})
+        if (c && JSON.stringify(c) !== JSON.stringify(page.columns)) page.columns = c
     }
     Connections {
         target: Backend
         function onChanged() { page.reload() }
     }
     Component.onCompleted: reload()
+
+    // Selects the runs that satisfy a condition (the screenshot tour).
+    function selectWhere(text) {
+        const r = Api.call("runs.select", { where: text })
+        if (r) sheet.selectRows(r.rows)
+    }
 
     function startEdit(row, column, seed) {
         sheet.setCurrent(row, column)
@@ -40,7 +50,21 @@ Item {
                     id: sortMenu
                     MenuItem { text: qsTr("By run order"); onTriggered: Api.call("runs.sort", { by: "run" }) }
                     MenuItem { text: qsTr("By standard order"); onTriggered: Api.call("runs.sort", { by: "std" }) }
+                    MenuItem { text: qsTr("By column…"); enabled: page.columns.length > 0; onTriggered: sortDialog.open() }
                 }
+            }
+            Button {
+                text: qsTr("Select…")
+                enabled: page.state.runs > 0
+                onClicked: selectDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Select the runs that satisfy a condition, e.g. A > 50 and Catalyst = Pd")
+            }
+            Button {
+                text: qsTr("Recode…")
+                enabled: page.state.runs > 0 && page.columns.length > 0
+                onClicked: recodeDialog.start()
             }
             Button {
                 text: qsTr("Next run…")
@@ -96,6 +120,103 @@ Item {
     }
 
     NextRunDialog { id: nextRun }
+
+    Dialog {
+        id: sortDialog
+        title: qsTr("Sort runs")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        RowLayout {
+            FitComboBox { id: sortColumn; model: page.columns.map(c => c.name) }
+            CheckBox { id: sortDesc; text: qsTr("Descending") }
+        }
+        onAccepted: if (sortColumn.currentIndex >= 0) Api.call("runs.sort", { by: page.columns[sortColumn.currentIndex].key, descending: sortDesc.checked })
+    }
+
+    Dialog {
+        id: selectDialog
+        title: qsTr("Select runs")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: { condition.forceActiveFocus(); condition.selectAll() }
+        TextField {
+            id: condition
+            implicitWidth: 360
+            selectByMouse: true
+            placeholderText: qsTr("e.g. Temperature > 50 and Status = Done")
+            onAccepted: selectDialog.accept()
+        }
+        onAccepted: {
+            const r = Api.call("runs.select", { where: condition.text })
+            if (!r) return
+            sheet.selectRows(r.rows)
+            Api.message(qsTr("%1 runs selected.").arg(r.rows.length))
+        }
+    }
+
+    // New values for the distinct values of one column.
+    Dialog {
+        id: recodeDialog
+        title: qsTr("Recode")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        height: Math.min(520, Overlay.overlay ? Overlay.overlay.height - 40 : 520)
+        property var values: []
+        property var edits: ({})
+        function start() {
+            if (recodeColumn.currentIndex < 0) recodeColumn.currentIndex = 0
+            load()
+            open()
+        }
+        function load() {
+            const c = page.columns[recodeColumn.currentIndex]
+            const r = c ? Api.call("runs.distinct", { column: c.key }) : null
+            values = r ? r.values : []
+            edits = ({})
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            FitComboBox {
+                id: recodeColumn
+                model: page.columns.map(c => c.name)
+                onActivated: recodeDialog.load()
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: contentHeight
+                Layout.preferredWidth: 380
+                clip: true
+                model: recodeDialog.values
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    id: vrow
+                    required property var modelData
+                    width: ListView.view.width
+                    Label { text: vrow.modelData.value; Layout.preferredWidth: 140; elide: Text.ElideRight }
+                    Label { text: vrow.modelData.count; color: Theme.muted; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
+                    TextField {
+                        Layout.fillWidth: true
+                        selectByMouse: true
+                        placeholderText: vrow.modelData.value
+                        onTextEdited: { const e = recodeDialog.edits; e[vrow.modelData.value] = text; recodeDialog.edits = e }
+                    }
+                }
+            }
+        }
+        onAccepted: {
+            const c = page.columns[recodeColumn.currentIndex]
+            // An empty field keeps the value; NA clears numeric cells.
+            const map = Object.keys(edits).filter(k => edits[k].trim() !== "" && edits[k].trim() !== k)
+                .map(k => [k, !c.categorical && edits[k].trim().toUpperCase() === "NA" ? "" : edits[k].trim()])
+            if (!c || map.length === 0) return
+            const r = Api.call("runs.recode", { column: c.key, map: map })
+            if (r) Api.message(qsTr("%1 cells changed.").arg(r.changed))
+        }
+    }
 
     // Random assignment of the measured runs to fitting, validation and test.
     Dialog {

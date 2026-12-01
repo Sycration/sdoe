@@ -38,6 +38,7 @@ pub fn load_project(text: &str) -> Result<Project, String> {
     validate_project(&mut p)?;
     // Older versions differ only by fields that take their defaults.
     p.format = FORMAT_VERSION;
+    crate::expr::refresh(&mut p);
     Ok(p)
 }
 
@@ -361,6 +362,10 @@ pub fn export_runs_csv(p: &Project) -> Result<String, String> {
 pub struct ImportColumn {
     pub name: String,
     pub numeric: bool,
+    /// numeric | categorical | text | empty
+    pub kind: &'static str,
+    /// Cells with a missing-value mark or empty.
+    pub missing: usize,
     pub distinct: usize,
     pub min: Option<f64>,
     pub max: Option<f64>,
@@ -371,6 +376,10 @@ pub struct ImportColumn {
 #[derive(Serialize, Clone, Debug)]
 pub struct ImportPreview {
     pub delimiter: String,
+    /// Worksheets of a workbook and the one read (empty for text).
+    pub sheets: Vec<String>,
+    pub sheet: String,
+    pub missing_marks: Vec<String>,
     pub rows: usize,
     pub columns: Vec<ImportColumn>,
     pub targets: Vec<(String, String)>,
@@ -415,9 +424,20 @@ pub fn import_targets(p: &Project) -> Vec<(String, String)> {
     t
 }
 
+/// Rows to import: from delimited text or a worksheet of a workbook.
+pub struct ImportSource {
+    pub rows: Vec<Vec<String>>,
+    pub delimiter: String,
+    pub sheets: Vec<String>,
+    pub sheet: String,
+}
+
+/// Marks of missing values in imported cells (compared without case).
+pub const MISSING_MARKS: [&str; 8] = ["NA", "N/A", "NaN", ".", "-", "?", "#N/A", "missing"];
+
 /// Delimiter and rows of import text. With the delimiter `;` a comma inside a
 /// number is a decimal comma, so such cells are rewritten with a point.
-fn import_rows(text: &str) -> (char, Vec<Vec<String>>) {
+pub fn text_source(text: &str) -> ImportSource {
     let delim = detect_delimiter(text);
     let mut rows = parse_delimited(text, delim);
     if delim == ';' {
@@ -427,29 +447,66 @@ fn import_rows(text: &str) -> (char, Vec<Vec<String>>) {
             }
         }
     }
-    (delim, rows)
+    ImportSource {
+        rows,
+        delimiter: match delim {
+            '\t' => "tab".into(),
+            d => d.to_string(),
+        },
+        sheets: Vec::new(),
+        sheet: String::new(),
+    }
 }
 
-pub fn import_preview(p: &Project, text: &str) -> Result<ImportPreview, String> {
-    let (delim, rows) = import_rows(text);
+/// The source of the bytes of a file: a workbook (zip) or text.
+pub fn bytes_source(bytes: &[u8], sheet: Option<&str>) -> Result<ImportSource, String> {
+    if crate::xlsx::is_zip(bytes) {
+        let wb = crate::xlsx::read(bytes, sheet)?;
+        return Ok(ImportSource { rows: wb.rows, delimiter: String::new(), sheets: wb.sheets, sheet: wb.sheet });
+    }
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        return Err("files in the old Excel format (.xls) cannot be read; save the workbook as .xlsx".into());
+    }
+    Ok(text_source(&crate::xlsx::decode_text(bytes)))
+}
+
+/// Cell text with missing-value marks turned into empty text.
+fn cell_value<'a>(s: &'a str, marks: &[String]) -> &'a str {
+    let t = s.trim();
+    if marks.iter().any(|m| m.eq_ignore_ascii_case(t)) { "" } else { t }
+}
+
+pub fn import_preview(p: &Project, src: &ImportSource, marks: &[String]) -> Result<ImportPreview, String> {
+    let rows = &src.rows;
     if rows.len() < 2 {
-        return Err("the text needs a header line and at least one data line".into());
+        return Err("the data needs a header line and at least one data line".into());
     }
     let header = &rows[0];
     let data = &rows[1..];
     let mut cols = Vec::new();
     let mut last_numeric = None;
     for (j, h) in header.iter().enumerate() {
-        let vals: Vec<&str> = data.iter().filter_map(|r| r.get(j)).map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let vals: Vec<&str> = data.iter().map(|r| r.get(j).map_or("", |c| cell_value(c, marks))).filter(|s| !s.is_empty()).collect();
         let nums: Vec<f64> = vals.iter().filter_map(|v| format::parse_num(v)).collect();
         let numeric = !vals.is_empty() && nums.len() == vals.len();
         let distinct: BTreeSet<&str> = vals.iter().cloned().collect();
         if numeric {
             last_numeric = Some(j);
         }
+        let kind = if vals.is_empty() {
+            "empty"
+        } else if numeric {
+            "numeric"
+        } else if distinct.len() <= 12.max(vals.len() / 2) && distinct.len() < vals.len().max(2) {
+            "categorical"
+        } else {
+            "text"
+        };
         cols.push(ImportColumn {
             name: h.trim().to_string(),
             numeric,
+            kind,
+            missing: data.len() - vals.len(),
             distinct: distinct.len(),
             min: nums.iter().cloned().reduce(f64::min),
             max: nums.iter().cloned().reduce(f64::max),
@@ -478,16 +535,18 @@ pub fn import_preview(p: &Project, text: &str) -> Result<ImportPreview, String> 
                 "note" | "notes" | "comment" => "meta:note".into(),
                 "type" | "point type" => "ignore".into(),
                 _ if c.distinct == 0 => "ignore".into(),
+                // Identifiers and free text.
+                _ if c.kind == "text" => "ignore".into(),
                 _ if Some(j) == last_numeric && !any_existing_response && p.responses.is_empty() => "new_response".into(),
                 _ => "new_factor".into(),
             }
         };
     }
     Ok(ImportPreview {
-        delimiter: match delim {
-            '\t' => "tab".into(),
-            d => d.to_string(),
-        },
+        delimiter: src.delimiter.clone(),
+        sheets: src.sheets.clone(),
+        sheet: src.sheet.clone(),
+        missing_marks: marks.to_vec(),
         rows: data.len(),
         columns: cols,
         targets: import_targets(p),
@@ -504,8 +563,8 @@ pub struct ImportReport {
 }
 
 /// Imports rows as runs according to the column mapping (one target per column).
-pub fn import_apply(p: &mut Project, text: &str, mapping: &[String], replace: bool) -> Result<ImportReport, String> {
-    let (_, rows) = import_rows(text);
+pub fn import_apply(p: &mut Project, src: &ImportSource, mapping: &[String], replace: bool, marks: &[String]) -> Result<ImportReport, String> {
+    let rows = &src.rows;
     if rows.len() < 2 {
         return Err("no data rows".into());
     }
@@ -527,7 +586,7 @@ pub fn import_apply(p: &mut Project, text: &str, mapping: &[String], replace: bo
     for (j, h) in header.iter().enumerate() {
         let m = mapping.get(j).map(String::as_str).unwrap_or("ignore");
         let (_, name) = header_name(h);
-        let vals: Vec<&str> = data.iter().filter_map(|r| r.get(j)).map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let vals: Vec<&str> = data.iter().map(|r| r.get(j).map_or("", |c| cell_value(c, marks))).filter(|s| !s.is_empty()).collect();
         let nums: Vec<f64> = vals.iter().filter_map(|v| format::parse_num(v)).collect();
         let numeric = !vals.is_empty() && nums.len() == vals.len();
         let t = match m {
@@ -591,7 +650,7 @@ pub fn import_apply(p: &mut Project, text: &str, mapping: &[String], replace: bo
         let mut has_resp = false;
         let mut status: Option<RunStatus> = None;
         for (j, t) in targets.iter().enumerate() {
-            let Some(v) = row.get(j).map(|s| s.trim()) else { continue };
+            let Some(v) = row.get(j).map(|s| cell_value(s, marks)) else { continue };
             if v.is_empty() {
                 continue;
             }

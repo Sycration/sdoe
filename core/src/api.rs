@@ -268,7 +268,11 @@ impl Engine {
     /// Runs a mutation with undo support; the snapshot is dropped on error.
     fn mutate<F: FnOnce(&mut Project) -> R>(&mut self, f: F) -> R {
         let snapshot = self.project.clone();
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.project)));
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let r = f(&mut self.project);
+            crate::expr::refresh(&mut self.project);
+            r
+        }));
         let outcome = match outcome {
             Ok(r) => r,
             Err(payload) => {
@@ -466,15 +470,53 @@ impl Engine {
                 })
             }
             "runs.sort" => {
-                let by = opt_str(a, "by", "run").to_string();
+                // `by`: a column key, or a list of column keys or
+                // {column, descending} objects.
+                let desc = opt_bool(a, "descending", false);
+                let by: Vec<(crate::expr::Col, bool)> = match a.get("by") {
+                    None | Some(Json::Null) => vec![(crate::expr::Col::Run, desc)],
+                    Some(Json::String(k)) => vec![(crate::data::parse_key(&self.project, k)?, desc)],
+                    Some(Json::Array(v)) => v
+                        .iter()
+                        .map(|x| match x {
+                            Json::String(k) => Ok((crate::data::parse_key(&self.project, k)?, desc)),
+                            Json::Object(o) => Ok((
+                                crate::data::parse_key(&self.project, o.get("column").and_then(Json::as_str).ok_or("each sort column needs 'column'")?)?,
+                                o.get("descending").and_then(Json::as_bool).unwrap_or(false),
+                            )),
+                            _ => Err("'by' must hold column keys".to_string()),
+                        })
+                        .collect::<Result<_, _>>()?,
+                    Some(_) => return Err("'by' must be a column key or a list of them".into()),
+                };
                 self.mutate(|p| {
-                    if by == "std" {
-                        p.runs.sort_by_key(|r| r.std_order);
-                    } else {
-                        p.runs.sort_by_key(|r| r.run_order);
-                    }
+                    crate::data::sort(p, &by);
                     Ok(json!(null))
                 })
+            }
+            "runs.select" => {
+                let rows = crate::expr::select(&self.project, arg_str(a, "where")?)?;
+                Ok(json!({ "rows": rows }))
+            }
+            "runs.distinct" => {
+                let c = crate::data::parse_key(&self.project, arg_str(a, "column")?)?;
+                let vals = crate::data::distinct(&self.project, &c);
+                Ok(json!({ "values": vals.iter().map(|(v, n)| json!({ "value": v, "count": n })).collect::<Vec<_>>() }))
+            }
+            "runs.recode" => {
+                let c = crate::data::parse_key(&self.project, arg_str(a, "column")?)?;
+                let map: Vec<(String, String)> = match a.get("map") {
+                    Some(Json::Array(v)) => v
+                        .iter()
+                        .map(|x| match x.as_array().map(|p| p.as_slice()) {
+                            Some([f, t]) => Ok((json_text(f), json_text(t))),
+                            _ => Err("'map' must hold [from, to] pairs".to_string()),
+                        })
+                        .collect::<Result<_, _>>()?,
+                    Some(Json::Object(o)) => o.iter().map(|(k, v)| (k.clone(), json_text(v))).collect(),
+                    _ => return Err("'map' must hold [from, to] pairs".into()),
+                };
+                self.mutate(|p| crate::data::recode(p, &c, &map).map(|n| json!({ "changed": n })))
             }
             "runs.validation_split" => {
                 let frac = |key: &str| -> Result<f64, String> {
@@ -844,10 +886,29 @@ impl Engine {
             "optimize.simulate" => self.optimize_simulate(a),
             "optimize.control_law" => self.control_law(a),
 
+            // Exploration ---------------------------------------------------
+            "explore.columns" => Ok(json!(crate::explore::columns(&self.project)
+                .iter()
+                .map(|c| json!({
+                    "key": crate::data::key(c),
+                    "name": crate::data::name(&self.project, c),
+                    "kind": if matches!(c, crate::expr::Col::Response(_)) { "response" } else { "factor" },
+                    "categorical": crate::data::levels(&self.project, c).is_some(),
+                }))
+                .collect::<Vec<_>>())),
+            "explore.summary" => {
+                let scope = crate::explore::Scope::new(&self.project, opt_bool(a, "excluded", false), a.get("where").and_then(Json::as_str))?;
+                Ok(json!({ "table": crate::explore::summary(&self.project, &scope) }))
+            }
+            "explore.plot" => self.explore_plot(a),
+
             // Import / export ----------------------------------------------
-            "import.preview" => Ok(serde_json::to_value(io::import_preview(&self.project, arg_str(a, "text")?)?).unwrap()),
+            "import.preview" => {
+                let (src, marks) = import_source(a)?;
+                Ok(serde_json::to_value(io::import_preview(&self.project, &src, &marks)?).unwrap())
+            }
             "import.apply" => {
-                let text = arg_str(a, "text")?.to_string();
+                let (src, marks) = import_source(a)?;
                 let mapping: Vec<String> = match a.get("mapping") {
                     None | Some(Json::Null) => Vec::new(),
                     Some(Json::Array(v)) => v
@@ -857,13 +918,52 @@ impl Engine {
                     Some(_) => return Err("'mapping' must be an array of target keys".into()),
                 };
                 let replace = opt_str(a, "mode", "append") == "replace";
-                self.mutate(|p| io::import_apply(p, &text, &mapping, replace).map(|r| serde_json::to_value(r).unwrap()))
+                self.mutate(|p| io::import_apply(p, &src, &mapping, replace, &marks).map(|r| serde_json::to_value(r).unwrap()))
             }
             "export.csv" => Ok(json!({ "text": io::export_runs_csv(&self.project)? })),
             "export.report" => Ok(json!({ "html": crate::report::html(&self.project) })),
             "export.r" => Ok(json!({ "text": crate::rscript::script(&self.project) })),
             _ => Err(format!("unknown method '{method}'")),
         }
+    }
+
+    fn explore_plot(&self, a: &Map<String, Json>) -> Result<Json, String> {
+        let p = &self.project;
+        let scope = crate::explore::Scope::new(p, opt_bool(a, "excluded", false), a.get("where").and_then(Json::as_str))?;
+        let col = |k: &str| -> Result<crate::expr::Col, String> { crate::data::parse_key(p, arg_str(a, k)?) };
+        let cols = || -> Result<Vec<crate::expr::Col>, String> {
+            match a.get("columns") {
+                Some(Json::Array(v)) => v.iter().map(|x| crate::data::parse_key(p, x.as_str().ok_or("'columns' must hold column keys")?)).collect(),
+                None | Some(Json::Null) => Ok(crate::explore::columns(p)),
+                Some(_) => Err("'columns' must be a list of column keys".into()),
+            }
+        };
+        let kind = arg_str(a, "kind")?;
+        Ok(match kind {
+            "distribution" => {
+                let (plots, table) = crate::explore::distribution(p, &scope, &col("column")?)?;
+                json!({ "plots": plots, "table": table })
+            }
+            "box" => {
+                let by = match a.get("by").and_then(Json::as_str).filter(|s| !s.is_empty()) {
+                    Some(k) => Some(crate::data::parse_key(p, k)?),
+                    None => None,
+                };
+                let (plot, table) = crate::explore::box_plot(p, &scope, &col("column")?, by.as_ref())?;
+                json!({ "plots": [plot], "table": table })
+            }
+            "scatter_matrix" => {
+                let c = cols()?;
+                let c: Vec<_> = if a.get("columns").is_some() { c } else { c.into_iter().take(6).collect() };
+                let plots = crate::explore::scatter_matrix(p, &scope, &c)?;
+                json!({ "plots": plots, "size": c.len() })
+            }
+            "correlation" => {
+                let (plot, table) = crate::explore::correlation(p, &scope, &cols()?)?;
+                json!({ "plots": [plot], "table": table })
+            }
+            _ => return Err(format!("unknown plot kind '{kind}'; use distribution, box, scatter_matrix or correlation")),
+        })
     }
 
     fn state(&self) -> Json {
@@ -1877,6 +1977,35 @@ impl Engine {
 /// limit far away would squeeze the histogram). Whole numbers (counts) get
 /// classes of whole numbers centred on them; `unit` fixes the axis to 0 to 1
 /// (desirability).
+/// Text of a JSON value given as a cell: a string, or a number in its
+/// shortest form; null is empty.
+fn json_text(v: &Json) -> String {
+    match v {
+        Json::String(t) => t.clone(),
+        Json::Null => String::new(),
+        Json::Number(n) => n.as_f64().map(|x| format!("{x}")).unwrap_or_default(),
+        other => other.to_string(),
+    }
+}
+
+/// The rows of `import.*` parameters: `text`, or `data` (base64 bytes of a
+/// file, a workbook or text) with `sheet`; and the missing-value marks
+/// (`missing`, a list of texts; the default marks when absent).
+fn import_source(a: &serde_json::Map<String, Json>) -> Result<(io::ImportSource, Vec<String>), String> {
+    let src = match (a.get("text").and_then(Json::as_str), a.get("data").and_then(Json::as_str)) {
+        (Some(t), _) => io::text_source(t),
+        (None, Some(d)) => io::bytes_source(&crate::xlsx::base64_decode(d)?, a.get("sheet").and_then(Json::as_str).filter(|s| !s.is_empty()))?,
+        _ => return Err("give 'text' or 'data'".into()),
+    };
+    let marks = match a.get("missing") {
+        None | Some(Json::Null) => io::MISSING_MARKS.iter().map(|s| s.to_string()).collect(),
+        Some(Json::Array(v)) => v.iter().filter_map(Json::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+        Some(Json::String(s)) => s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+        Some(_) => return Err("'missing' must be a list of texts".into()),
+    };
+    Ok((src, marks))
+}
+
 fn histogram(sorted: &[f64], label: &str, limits: Option<(f64, f64)>, unit: bool) -> Plot {
     let n = sorted.len().max(1) as f64;
     let (lo, hi) = (sorted.first().copied().unwrap_or(0.0), sorted.last().copied().unwrap_or(1.0));

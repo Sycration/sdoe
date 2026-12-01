@@ -86,7 +86,7 @@ impl Series {
     }
 }
 
-fn nice_num(x: f64, round: bool) -> f64 {
+pub fn nice_num(x: f64, round: bool) -> f64 {
     if x <= 0.0 || !x.is_finite() {
         return 1.0;
     }

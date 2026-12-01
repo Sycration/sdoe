@@ -30,7 +30,7 @@ until background commands end) and saves the picture named by `shot`.
 | `example` | `"reactor"`, `"blend"` | Loads a built-in example. |
 | `open` | path | Opens a project file; relative paths start at the tour file's folder. |
 | `call` | `[method, params]` or a list of them | Runs engine commands (API.md); errors are printed. |
-| `tab` | `"setup"`, `"design"`, `"runs"`, `"analysis"`, `"optimize"`, `"evaluate"` or an index | Shows a page. |
+| `tab` | `"setup"`, `"design"`, `"runs"`, `"explore"`, `"analysis"`, `"optimize"`, `"evaluate"` or an index | Shows a page. |
 | `design` | `{method, options}` | Selects a design method on the Design page with these options and previews it. |
 | `response` | name | Selects a response on the Analysis page. |
 | `analysisTab` | `"diagnostics"`, `"effects"`, `"profiler"`, `"surface"`, `"interaction"`, `"data"`, `"robustness"` or an index | Shows a tab of the Analysis page. |
@@ -38,6 +38,9 @@ until background commands end) and saves the picture named by `shot`.
 | `edit` | `[row, column, text]` | Starts editing a cell of the Runs sheet (`[-1, -1]` ends it). |
 | `evaluate` | `{source, model, formula, snr, alpha, power, halfWidth, distribution, baseline, trials, theta, cv}` | Sets the Evaluate page controls and evaluates. |
 | `sampleSize` | `true` | Opens the Sample size dialog. |
+| `explore` | `{kind, column, by, columns, where}` | Sets the Explore page controls (column names) and shows the plot; `kind` is `"summary"`, `"distribution"`, `"box"`, `"scatter_matrix"` or `"correlation"`. |
+| `select` | condition | Selects the runs of the Runs sheet that satisfy the condition. |
+| `importFile` | path | Opens the import dialog on a file (delimited text or a workbook). |
 | `band` | `"ci"`, `"pi"`, `"none"` | Sets the band of the profilers (Analysis and Optimize pages). |
 | `average` | `true`, `false` | Model averaging in the profiler of the Analysis page. |
 | `compare` | `true` | Opens the model comparison of the selected response. |

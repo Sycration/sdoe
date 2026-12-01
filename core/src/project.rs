@@ -235,6 +235,9 @@ pub struct Response {
     /// Relative importance in the overall desirability (1..5).
     #[serde(default = "three")]
     pub importance: f64,
+    /// Formula of a derived response (see `expr`), empty for a measured one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub formula: String,
 }
 
 fn one() -> f64 {

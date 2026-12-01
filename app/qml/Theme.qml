@@ -57,6 +57,19 @@ QtObject {
         return Qt.rgba((a[0] + u * (b[0] - a[0])) / 255, (a[1] + u * (b[1] - a[1])) / 255, (a[2] + u * (b[2] - a[2])) / 255, 1)
     }
 
+    // Diverging ramp (blue, neutral, red), t in [0, 1].
+    readonly property var divergeRamp: dark ? [[67, 147, 195], [146, 197, 222], [64, 64, 64], [244, 165, 130], [214, 96, 77]]
+                                            : [[33, 102, 172], [146, 197, 222], [247, 247, 247], [244, 165, 130], [178, 24, 43]]
+    function diverge(t) {
+        if (!isFinite(t)) return "transparent"
+        const r = divergeRamp
+        t = Math.max(0, Math.min(1, t)) * (r.length - 1)
+        const i = Math.min(r.length - 2, Math.floor(t))
+        const u = t - i
+        const a = r[i], b = r[i + 1]
+        return Qt.rgba((a[0] + u * (b[0] - a[0])) / 255, (a[1] + u * (b[1] - a[1])) / 255, (a[2] + u * (b[2] - a[2])) / 255, 1)
+    }
+
     function tintForKind(kind) {
         switch (kind) {
         case "env": return envTint

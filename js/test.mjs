@@ -56,6 +56,17 @@ assert.equal(version(), pkg.version);
 initSync(readFileSync(wasmPath));
 assert.equal(new Engine().call("app.version").result, pkg.version);
 
+// Workbook import.
+{
+    const e = new Engine();
+    const data = readFileSync(`${root}/core/tests/data/handmade.xlsx`).toString("base64");
+    const p = e.call("import.preview", { data, missing: ["#DIV/0!"] });
+    assert.equal(p.ok, true);
+    assert.deepEqual(p.result.sheets, ["Notes", "Data & more"]);
+    assert.deepEqual(p.result.columns[2].sample, ["2024-12-01", "Pd <A>"]);
+    e.free();
+}
+
 // Command sequence over every example project and both built-in examples.
 const commands = [];
 const replies = [];
@@ -94,6 +105,21 @@ for (const [method, params] of sources) {
     const methods = run("design.methods").result;
     const first = (methods.methods ?? methods)[0];
     if (first?.key ?? first?.id) run("design.preview", { method: first.key ?? first.id, options: {} });
+    run("explore.summary", {});
+    const cols = run("explore.columns").result ?? [];
+    if (cols.length) {
+        run("explore.plot", { kind: "distribution", column: cols[0].key });
+        run("explore.plot", { kind: "distribution", column: cols[cols.length - 1].key, where: "Run > 2" });
+        const cat = cols.find((c) => c.categorical);
+        const num = cols.filter((c) => !c.categorical);
+        if (num.length) run("explore.plot", { kind: "box", column: num[num.length - 1].key, by: cat ? cat.key : "" });
+        run("explore.plot", { kind: "scatter_matrix" });
+        run("explore.plot", { kind: "correlation" });
+        run("runs.select", { where: "Run <= 3 or Status = Excluded" });
+        run("runs.distinct", { column: cols[0].key });
+        run("runs.sort", { by: cols[0].key, descending: true });
+        run("runs.sort", { by: "run" });
+    }
     if (responses.length) {
         run("model.compare", { response: responses[0].id });
         run("analysis.plot", { response: responses[0].id, kind: "profiler", average: true });
