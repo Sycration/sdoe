@@ -8,6 +8,7 @@ import Sdoe
 // the query and marks the words on the displayed page.
 ApplicationWindow {
     id: help
+    objectName: "sdoeHelp"
     width: 1040
     height: 760
     minimumWidth: 600

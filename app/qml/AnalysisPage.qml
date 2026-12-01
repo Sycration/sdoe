@@ -204,6 +204,13 @@ Item {
     }
 
     function showTab(i) { tabs.currentIndex = i }
+    // Selects the response named `name` (the screenshot tour).
+    function selectResponse(name) {
+        const i = page.responses.findIndex(r => r.name === name)
+        if (i < 0) return
+        respBox.currentIndex = i
+        respBox.activated(i)
+    }
     function showSurface3d() { tabs.currentIndex = 3; surface3d.checked = true; refreshPlots() }
 
     onVisibleChanged: if (visible && seenRevision !== Backend.revision) reload()
@@ -291,6 +298,11 @@ Item {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Adds lower-order terms implied by the formula (A*B adds A and B)")
             }
+        }
+
+        // Distribution and transform of the response.
+        RowLayout {
+            Layout.fillWidth: true
             FitComboBox {
                 id: distribution
                 Layout.preferredWidth: 150
@@ -353,6 +365,7 @@ Item {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Response transform")
             }
+            Item { Layout.fillWidth: true }
         }
 
         SplitView {

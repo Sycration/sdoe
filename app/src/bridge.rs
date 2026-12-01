@@ -44,6 +44,12 @@ pub mod qobject {
         fn save_file_content(name: &QString, content: &QByteArray);
     }
 
+    unsafe extern "C++" {
+        include!("cpp/grab.h");
+        #[cxx_name = "sdoeGrabWindow"]
+        fn grab_window_image(name: &QString, path: &QString) -> bool;
+    }
+
     extern "RustQt" {
         #[qobject]
         #[qml_element]
@@ -127,6 +133,24 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "screenshotDir"]
         fn screenshot_dir(self: &Backend) -> QString;
+
+        /// Development aid: path of a JSON tour file whose steps the
+        /// interface runs, saving screenshots into the screenshot directory
+        /// (environment variable SDOE_TOUR), empty when unset.
+        #[qinvokable]
+        #[cxx_name = "tourFile"]
+        fn tour_file(self: &Backend) -> QString;
+
+        /// Working directory of the process, for relative tour paths.
+        #[qinvokable]
+        #[cxx_name = "currentDir"]
+        fn current_dir(self: &Backend) -> QString;
+
+        /// Development aid: saves a picture of the top-level window with
+        /// object name `name` (dialogs included) to `path`.
+        #[qinvokable]
+        #[cxx_name = "grabWindow"]
+        fn grab_window(self: &Backend, name: &QString, path: &QString) -> bool;
 
         /// Whether files go through the browser (the WebAssembly build, or
         /// the environment variable SDOE_WEB_FILES as a development aid).
@@ -487,6 +511,18 @@ impl qobject::Backend {
 
     fn screenshot_dir(&self) -> QString {
         QString::from(&std::env::var("SDOE_SCREENSHOT_DIR").unwrap_or_default())
+    }
+
+    fn tour_file(&self) -> QString {
+        QString::from(&std::env::var("SDOE_TOUR").unwrap_or_default())
+    }
+
+    fn grab_window(&self, name: &QString, path: &QString) -> bool {
+        qobject::grab_window_image(name, path)
+    }
+
+    fn current_dir(&self) -> QString {
+        QString::from(&std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
     fn help_pages(&self) -> QString {

@@ -27,6 +27,14 @@ cargo build --release -p sdoe-core         # shared library only
 cargo test --release -p sdoe-core          # engine tests
 ```
 
+Screenshot tours step through the interface and save pictures of the window
+(`app/tours/README.md`):
+
+```sh
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Fusion \
+  SDOE_SCREENSHOT_DIR=/tmp/shots SDOE_TOUR=app/tours/review.json ./target/release/sdoe
+```
+
 The JavaScript helpers of the interface (`app/qml/*.js`) and the Rust code of
 the application have tests:
 

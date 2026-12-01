@@ -43,6 +43,31 @@ Item {
         })
     }
 
+    // Sets the controls from {source, model, formula, snr, alpha, power,
+    // halfWidth, distribution, baseline, trials, theta, cv} and evaluates
+    // (the screenshot tour).
+    function configure(o) {
+        if (o.source !== undefined) source.currentIndex = o.source === "preview" ? 1 : 0
+        if (o.model !== undefined) modelBox.currentIndex = Math.max(0, ["default", "linear", "2fi", "quadratic", "cubic", "custom"].indexOf(o.model))
+        if (o.formula !== undefined) formula.text = o.formula
+        if (o.snr !== undefined) snr.text = String(o.snr)
+        if (o.alpha !== undefined) alpha.text = String(o.alpha)
+        if (o.power !== undefined) target.text = String(o.power)
+        if (o.halfWidth !== undefined) halfWidth.text = String(o.halfWidth)
+        if (o.distribution !== undefined) distribution.currentIndex = Math.max(0, distribution.model.indexOf(o.distribution))
+        if (o.baseline !== undefined) baseline.text = String(o.baseline)
+        if (o.trials !== undefined) trials.text = String(o.trials)
+        if (o.theta !== undefined) theta.text = String(o.theta)
+        if (o.cv !== undefined) cv.text = String(o.cv)
+        evaluate()
+    }
+
+    function openSampleSize() {
+        if (controlsValid()) Api.run("evaluate.sample_size", params(), r => { sizeDialog.study = r; sizeDialog.open() })
+    }
+
+    function closeDialogs() { sizeDialog.close() }
+
     onVisibleChanged: if (visible && (seenRevision !== Backend.revision || seenPreview !== Api.previewSerial)) evaluate()
     Connections {
         target: Backend
@@ -80,12 +105,6 @@ Item {
                 visible: modelBox.currentIndex >= 2 && modelBox.currentIndex <= 4
                 onToggled: page.evaluate()
             }
-            Item { Layout.fillWidth: !formula.visible }
-            Button { text: qsTr("Evaluate"); onClicked: page.evaluate() }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
             FitComboBox {
                 id: distribution
                 model: ["Normal", "Binomial", "Poisson", "Negative binomial", "Gamma"]
@@ -94,6 +113,17 @@ Item {
                 ToolTip.delay: 500
                 ToolTip.text: qsTr("Distribution of the response, for power")
             }
+            Item { Layout.fillWidth: !formula.visible }
+            Button { text: qsTr("Evaluate"); onClicked: page.evaluate() }
+            Button {
+                text: qsTr("Sample size…")
+                enabled: page.controlsValid()
+                onClicked: page.openSampleSize()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
             Label { text: qsTr("Baseline"); visible: distribution.currentIndex > 0 }
             ValueField {
                 id: baseline
@@ -149,11 +179,6 @@ Item {
                 ToolTip.text: qsTr("Largest acceptable half-width of the confidence interval of a predicted mean, in units of the error standard deviation")
             }
             Item { Layout.fillWidth: true }
-            Button {
-                text: qsTr("Sample size…")
-                enabled: page.controlsValid()
-                onClicked: Api.run("evaluate.sample_size", page.params(), r => { sizeDialog.study = r; sizeDialog.open() })
-            }
         }
 
         Label {
@@ -249,7 +274,9 @@ Item {
         width: Math.min(900, Overlay.overlay ? Overlay.overlay.width - 40 : 900)
         height: Math.min(implicitHeight, Overlay.overlay ? Overlay.overlay.height - 40 : implicitHeight)
         standardButtons: Dialog.Close
+        contentHeight: sizeColumn.implicitHeight
         ColumnLayout {
+            id: sizeColumn
             anchors.fill: parent
             spacing: 6
             Label {

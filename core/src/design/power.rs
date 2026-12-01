@@ -566,7 +566,9 @@ pub fn sample_size(p: &Project, source: &str, points: &[Vec<Option<Coded>>], ter
         return Ok(SampleSize { rows, notes, design_terms });
     }
     for m in super::methods(p) {
-        if !m.available || m.id == "optimal" {
+        // Augmenting methods add to existing runs; they are not designs of
+        // their own.
+        if !m.available || m.id == "optimal" || m.group == "Augment" {
             continue;
         }
         if cancelled() {

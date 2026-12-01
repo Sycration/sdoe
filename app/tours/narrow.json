@@ -1,0 +1,9 @@
+[
+  { "size": [900, 600], "open": "../../examples/bio-germination-binomial-data.sdoe", "tab": "setup", "shot": "narrow-setup" },
+  { "tab": "design", "design": { "method": "axial" }, "wait": 2500, "shot": "narrow-design" },
+  { "tab": "runs", "shot": "narrow-runs" },
+  { "tab": "analysis", "response": "Germinated", "wait": 2500, "shot": "narrow-analysis" },
+  { "tab": "optimize", "optimize": true, "wait": 4000, "shot": "narrow-optimize" },
+  { "tab": "evaluate", "evaluate": { "distribution": "Binomial", "baseline": 0.5, "trials": 50, "snr": 1 }, "wait": 2500, "shot": "narrow-evaluate" },
+  { "sampleSize": true, "wait": 5000, "shot": "narrow-sample-size" }
+]

@@ -167,5 +167,6 @@ fn main() {
         .qt_module("Widgets")
         .files(["src/bridge.rs"])
         .cpp_file("cpp/webfile.cpp")
+        .cpp_file("cpp/grab.cpp")
         .build();
 }

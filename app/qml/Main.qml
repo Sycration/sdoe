@@ -7,6 +7,7 @@ import Sdoe
 
 ApplicationWindow {
     id: win
+    objectName: "sdoeMain"
     width: 1320
     height: 860
     minimumWidth: 900
@@ -293,7 +294,7 @@ ApplicationWindow {
             }
         }
         OptimizePage { id: optimizePage }
-        EvaluatePage {}
+        EvaluatePage { id: evaluatePage }
     }
     }
 
@@ -433,53 +434,126 @@ ApplicationWindow {
     ImportDialog { id: importDialog }
     HelpWindow { id: helpWindow }
 
-    // Development aid: with SDOE_SCREENSHOT_DIR set, loads the reactor example,
-    // steps through a scripted tour saving a picture after each step, and quits.
-    Timer {
-        id: shots
-        property string dir: Backend.screenshotDir()
-        property int step: 0
-        property var tour: [
-            ["setup", () => { Api.call("project.example", { name: "reactor" }); tabs.currentIndex = 0 }],
-            ["design", () => tabs.currentIndex = 1],
-            ["design_ccd", () => { designPage.select(designPage.methods.find(m => m.id === "ccd")); designPage.runPreview() }],
-            ["runs", () => tabs.currentIndex = 2],
-            ["edit_text", () => runsPage.startEdit(2, 9, "88.")],
-            ["edit_choice", () => { runsPage.startEdit(-1, -1, null); runsPage.startEdit(4, 6, null) }],
-            ["analysis", () => tabs.currentIndex = 3],
-            ["effects", () => analysisPage.showTab(1)],
-            ["profiler", () => analysisPage.showTab(2)],
-            ["contour", () => analysisPage.showTab(3)],
-            ["surface", () => analysisPage.showSurface3d()],
-            ["interaction", () => analysisPage.showTab(4)],
-            ["optimize", () => { tabs.currentIndex = 4; optimizePage.optimize() }],
-            ["law", () => optimizePage.computeLaw()],
-            ["evaluate", () => tabs.currentIndex = 5],
-            ["help", () => helpWindow.openAt(""), () => helpWindow.frame],
-            ["help_link", () => helpWindow.follow("analysis.md#effects-tab-screening"), () => helpWindow.frame],
-            ["help_search", () => helpWindow.searchFor("lenth pse"), () => helpWindow.frame]
-        ]
-        running: dir !== ""
-        interval: 1500
-        repeat: true
-        onTriggered: {
-            if (step > 0) {
-                const name = tour[step - 1][0]
-                const k = step
-                stop()
-                const target = tour[k - 1][2] ? tour[k - 1][2]() : pages
-                target.grabToImage(r => {
-                    r.saveToFile(dir + "/" + (k < 10 ? "0" : "") + k + "-" + name + ".png")
-                    if (k >= tour.length) { quitTimer.start(); return }
-                    tour[k][1]()
-                    step = k + 1
-                    start()
-                })
+    // Development aid: with SDOE_SCREENSHOT_DIR set, runs a tour (the JSON
+    // file in SDOE_TOUR, or app/tours/overview.json built in) step by step,
+    // saves a picture after each step that names one, and quits. The steps
+    // are described in app/tours/README.md.
+    Item {
+        id: tour
+        readonly property string dir: Backend.screenshotDir()
+        property var steps: []
+        property int index: 0
+        property int shots: 0
+        property string base: ""
+        readonly property var tabNames: ["setup", "design", "runs", "analysis", "optimize", "evaluate"]
+        readonly property var analysisTabs: ["diagnostics", "effects", "profiler", "surface", "interaction", "data", "robustness"]
+
+        Component.onCompleted: if (dir !== "") Qt.callLater(load)
+
+        function load() {
+            let path = Backend.tourFile()
+            let text = ""
+            if (path === "") {
+                text = JSON.stringify(builtin)
+            } else {
+                if (!path.startsWith("/")) path = Backend.currentDir() + "/" + path
+                const r = JSON.parse(Backend.readFile("file://" + path))
+                if (!r.ok) { console.log("tour: " + r.error); Qt.quit(); return }
+                text = r.text
+                base = path.substring(0, path.lastIndexOf("/") + 1)
+            }
+            try {
+                steps = JSON.parse(text)
+            } catch (e) {
+                console.log("tour: " + e)
+                Qt.quit()
                 return
             }
-            tour[0][1]()
-            step = 1
+            index = 0
+            next()
         }
+
+        function resolve(p) { return p.startsWith("/") ? p : (base !== "" ? base : Backend.currentDir() + "/") + p }
+
+        function act(s) {
+            if (s.size) { win.width = s.size[0]; win.height = s.size[1] }
+            if (s.example) Api.call("project.example", { name: s.example })
+            if (s.open) {
+                const url = "file://" + resolve(s.open)
+                const r = JSON.parse(Backend.readFile(url))
+                if (r.ok) win.openText(r.text, url)
+                else console.log("tour: " + r.error)
+            }
+            if (s.call) {
+                const calls = Array.isArray(s.call[0]) ? s.call : [s.call]
+                for (const c of calls) {
+                    const r = Api.tryCall(c[0], c[1] || {})
+                    if (!r.ok) console.log("tour: " + c[0] + ": " + r.error)
+                }
+            }
+            if (s.tab !== undefined) tabs.currentIndex = typeof s.tab === "number" ? s.tab : tabNames.indexOf(s.tab)
+            if (s.design) designPage.showMethod(s.design.method, s.design.options || {})
+            if (s.response) analysisPage.selectResponse(s.response)
+            if (s.analysisTab !== undefined) analysisPage.showTab(typeof s.analysisTab === "number" ? s.analysisTab : analysisTabs.indexOf(s.analysisTab))
+            if (s.surface3d) analysisPage.showSurface3d()
+            if (s.edit) runsPage.startEdit(s.edit[0], s.edit[1], s.edit.length > 2 ? s.edit[2] : null)
+            if (s.evaluate) evaluatePage.configure(s.evaluate)
+            if (s.sampleSize) evaluatePage.openSampleSize()
+            if (s.optimize) optimizePage.optimize()
+            if (s.law) optimizePage.computeLaw()
+            if (s.help !== undefined) helpWindow.openAt(s.help)
+            if (s.helpLink) helpWindow.follow(s.helpLink)
+            if (s.helpSearch) helpWindow.searchFor(s.helpSearch)
+            if (s.close) { evaluatePage.closeDialogs(); helpWindow.close() }
+        }
+
+        function next() {
+            if (index >= steps.length) { quitTimer.start(); return }
+            const s = steps[index]
+            console.log("tour: step " + (index + 1) + (s.shot ? " (" + s.shot + ")" : ""))
+            act(s)
+            settle.interval = s.wait !== undefined ? s.wait : 1200
+            settle.start()
+        }
+
+        // Waits for the step's delay, then for background commands to end.
+        Timer {
+            id: settle
+            onTriggered: {
+                if (Api.busy) { restart(); return }
+                const s = tour.steps[tour.index]
+                if (!s.shot) { tour.index += 1; tour.next(); return }
+                tour.shots += 1
+                const file = tour.dir + "/" + (tour.shots < 10 ? "0" : "") + tour.shots + "-" + s.shot + ".png"
+                // The whole window, with menus and dialogs.
+                if (Backend.grabWindow(s.target === "help" ? "sdoeHelp" : "sdoeMain", file)) console.log("tour: saved " + file)
+                else console.log("tour: could not save " + file)
+                tour.index += 1
+                tour.next()
+            }
+        }
+
+        // The tour of the interface used without SDOE_TOUR.
+        readonly property var builtin: [
+            { example: "reactor", tab: "setup", shot: "setup" },
+            { tab: "design", shot: "design" },
+            { design: { method: "ccd" }, shot: "design_ccd" },
+            { tab: "runs", shot: "runs" },
+            { edit: [2, 9, "88."], shot: "edit_text" },
+            { edit: [4, 6], shot: "edit_choice" },
+            { edit: [-1, -1], tab: "analysis", shot: "analysis" },
+            { analysisTab: "effects", shot: "effects" },
+            { analysisTab: "profiler", shot: "profiler" },
+            { analysisTab: "surface", shot: "contour" },
+            { surface3d: true, shot: "surface" },
+            { analysisTab: "interaction", shot: "interaction" },
+            { tab: "optimize", optimize: true, shot: "optimize" },
+            { law: true, shot: "law" },
+            { tab: "evaluate", shot: "evaluate" },
+            { help: "", target: "help", shot: "help" },
+            { helpLink: "analysis.md#effects-tab-screening", target: "help", shot: "help_link" },
+            { helpSearch: "lenth pse", target: "help", shot: "help_search" }
+        ]
     }
     Timer { id: quitTimer; interval: 800; onTriggered: Qt.quit() }
 }

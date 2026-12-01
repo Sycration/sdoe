@@ -1,0 +1,12 @@
+[
+  { "size": [1320, 860], "open": "../../examples/chem-hydrogenation-constrained-data.sdoe", "tab": "setup", "shot": "constraints-sheet" },
+  { "design": { "method": "extreme_vertices" }, "tab": "design", "wait": 2500, "shot": "extreme-vertices" },
+  { "design": { "method": "axial" }, "wait": 2500, "shot": "axial" },
+  { "tab": "evaluate", "evaluate": { "model": "default" }, "wait": 2500, "shot": "evaluate" },
+  { "sampleSize": true, "wait": 4000, "shot": "sample-size" },
+  { "close": true, "evaluate": { "distribution": "Poisson", "baseline": 10, "snr": 0.5 }, "wait": 2500, "shot": "evaluate-poisson" },
+  { "open": "../../examples/bio-germination-binomial-data.sdoe", "tab": "analysis", "response": "Germinated", "wait": 2500, "shot": "glm-analysis" },
+  { "analysisTab": "profiler", "wait": 2500, "shot": "glm-profiler" },
+  { "size": [940, 700], "analysisTab": "diagnostics", "wait": 2500, "shot": "analysis-narrow" },
+  { "size": [1320, 860], "open": "../../examples/mfg-coating-foldover-data.sdoe", "call": ["runs.set_status", { "rows": [8, 9, 10, 11, 12, 13, 14, 15], "status": "Excluded" }], "tab": "analysis", "response": "Impact resistance", "wait": 2500, "shot": "foldover-suggestion" }
+]
