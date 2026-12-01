@@ -161,6 +161,49 @@ fn goal_arg(p: &Project, fit: &Fit) -> Option<String> {
     goal_at_centre(p, fit).map(|((lo, hi), _)| format!("goal = c({}, {})", num(lo), num(hi)))
 }
 
+/// The `folds` argument of the analyse functions: the leave-one-out and
+/// k-fold folds of sdoe (1-based) for each run, NA for runs the fit leaves
+/// out. None when the fit has too few runs for cross-validation.
+fn folds_arg(p: &Project, fit: &Fit) -> Option<String> {
+    use crate::model::validate;
+    let per_run = |folds: &[usize]| {
+        let mut v = vec!["NA".to_string(); p.runs.len()];
+        for (j, &ri) in fit.input.rows.iter().enumerate() {
+            v[ri] = (folds[j] + 1).to_string();
+        }
+        let lines: Vec<String> = v.chunks(25).map(|c| c.join(", ")).collect();
+        format!("c({})", lines.join(",\n    "))
+    };
+    let loo = validate::loo_folds(&fit.input)?;
+    let mut s = format!("folds = list(loo = {}", per_run(&loo));
+    if let Some(k) = validate::kfold(&fit.input, validate::FOLDS) {
+        s.push_str(&format!(", kfold = {}", per_run(&k)));
+    }
+    s.push(')');
+    Some(s)
+}
+
+/// sdoe's validation statistics in the layout of `validate()`.
+fn validation_stats(p: &Project, fit: &Fit) -> Vec<(String, f64)> {
+    let (terms, tr) = crate::analysis::model_for(p, fit.input.response_id);
+    let r = crate::model::validate::report(p, fit.input.response_id, &terms, tr, fit);
+    let mut v = Vec::new();
+    if let Some(s) = r.loo {
+        v.push(("cv_loo".to_string(), s.rmse));
+    }
+    if let Some(s) = r.kfold {
+        v.push(("cv_kfold".to_string(), s.rmse));
+    }
+    for (key, s) in [("validation", r.validation), ("test", r.test)] {
+        if let Some(s) = s {
+            v.push((format!("{key}_n"), s.n as f64));
+            v.push((format!("{key}_rmse"), s.rmse));
+            v.push((format!("{key}_r2"), s.r2));
+        }
+    }
+    v
+}
+
 fn power_is_odd(l: f64) -> bool {
     l.fract() == 0.0 && (l as i64) % 2 != 0
 }
@@ -420,7 +463,9 @@ fn coding(out: &mut String, p: &Project, n: &Names) {
     for r in &n.responses {
         let _ = writeln!(out, "coded${r} <- runs${r}");
     }
-    let _ = writeln!(out, "keep <- runs${} != \"Excluded\"", n.status);
+    let _ = writeln!(out, "# Runs the models are fitted to; Validation and Test runs are predicted.");
+    let _ = writeln!(out, "keep <- runs${} %in% c(\"Planned\", \"Done\")", n.status);
+    let _ = writeln!(out, "status <- runs${}", n.status);
 }
 
 fn centre(out: &mut String, p: &Project, n: &Names) {
@@ -444,7 +489,68 @@ fn centre(out: &mut String, p: &Project, n: &Names) {
     out.push_str(&wrap("centre <- data.frame(", &items, ", ", 2, ")\n"));
 }
 
-const ANALYSE: &str = r#"# goal_prob() is the probability that a new run lies within the limits
+const ANALYSE: &str = r#"# validate() gives the errors of predicting runs that a fit did not see, on
+# the response scale (proportions for a binomial response): cross-validation
+# with the folds `folds$loo` and `folds$kfold` (one per run of `runs`, NA for
+# runs the fit leaves out), each fold refitted without its runs on the data
+# of the fit (a negative binomial with its own theta), and the runs with
+# status Validation and Test predicted by the fit.
+validate <- function(fit, folds, inverse = identity) {
+  d <- eval(fit$call$data, globalenv())
+  rows <- as.integer(rownames(d))
+  ok <- !is.na(folds$loo[rows])
+  d <- d[ok, , drop = FALSE]
+  rows <- rows[ok]
+  nb <- inherits(fit, "glm") && startsWith(family(fit)$family, "Negative Binomial")
+  refit <- function(sub) {
+    if (nb) return(suppressWarnings(MASS::glm.nb(formula(fit), data = sub, control = glm.control(epsilon = 1e-14, maxit = 200))))
+    cl <- fit$call
+    # nlme is not attached: its call names lme.formula.
+    if (inherits(fit, "lme")) cl[[1]] <- quote(nlme::lme)
+    cl$data <- sub
+    suppressWarnings(eval(cl, globalenv()))
+  }
+  pred <- function(m, nd) {
+    if (inherits(m, "lme")) inverse(predict(m, nd, level = 0))
+    else if (inherits(m, "glm")) predict(m, nd, type = "response")
+    else inverse(predict(m, nd))
+  }
+  obs <- function(nd) {
+    y <- model.response(model.frame(formula(fit), nd, na.action = na.pass))
+    if (is.matrix(y)) y[, 1] / rowSums(y) else if (inherits(fit, "glm")) y else inverse(y)
+  }
+  y <- obs(d)
+  # A fold whose fit cannot estimate every coefficient of the fit gives NA.
+  estimated <- function(m) sum(!is.na(if (inherits(m, "lme")) nlme::fixef(m) else coef(m)))
+  cv <- function(f) {
+    p <- rep(NA_real_, nrow(d))
+    for (k in unique(f)) {
+      m <- tryCatch(refit(d[f != k, , drop = FALSE]), error = function(e) NULL)
+      if (is.null(m) || estimated(m) < estimated(fit)) return(NA)
+      p[f == k] <- pred(m, d[f == k, , drop = FALSE])
+    }
+    sqrt(mean((y - p)^2))
+  }
+  out <- c(cv_loo = cv(folds$loo[rows]))
+  if (!is.null(folds$kfold)) out["cv_kfold"] <- cv(folds$kfold[rows])
+  for (s in c("Validation", "Test")) {
+    nd <- coded[status == s, , drop = FALSE]
+    if (nrow(nd) == 0) next
+    o <- obs(nd)
+    p <- suppressWarnings(pred(fit, nd))
+    ok <- is.finite(o) & is.finite(p)
+    if (!any(ok)) next
+    o <- o[ok]
+    p <- p[ok]
+    key <- tolower(s)
+    out[paste0(key, "_n")] <- length(o)
+    out[paste0(key, "_rmse")] <- sqrt(mean((o - p)^2))
+    out[paste0(key, "_r2")] <- 1 - sum((o - p)^2) / sum((o - mean(o))^2)
+  }
+  out
+}
+
+# goal_prob() is the probability that a new run lies within the limits
 # `goal` (lower, upper; -Inf or Inf when open) when its transformed response
 # is loc + s * T with df degrees of freedom and `inverse` gives the response.
 # The z axis is searched on a grid of quantiles of that distribution (and 0,
@@ -497,7 +603,7 @@ goal_prob <- function(inverse, loc, s, df, goal) {
 # - With `goal` (lower and upper limit, -Inf or Inf when open), p_goal is the
 #   probability that a new run at `at` lies within the limits (goal_prob()).
 analyse <- function(fit, at, inverse = identity, mixture = character(), points = NULL,
-                    pole = FALSE, odd = FALSE, goal = NULL) {
+                    pole = FALSE, odd = FALSE, goal = NULL, folds = NULL) {
   X <- model.matrix(fit)
   y <- model.response(model.frame(fit))
   b <- coef(fit)
@@ -529,6 +635,7 @@ analyse <- function(fit, at, inverse = identity, mixture = character(), points =
     aicc = if (n - k - 1 > 0) ll + 2 * k + 2 * k * (k + 1) / (n - k - 1) else NaN,
     bic = if (df > 0) ll + k * log(n) else NaN
   )
+  if (!is.null(folds)) stats <- c(stats, validate(fit, folds, inverse))
 
   test <- function(ss, d) {
     f <- ss / d / mse
@@ -617,7 +724,7 @@ const ANALYSE_GLM: &str = r#"# analyse_glm() prints the statistics, the analysis
 #   run at `at` (binomial: with the median trials, rounded) lies within the
 #   limits: the distribution of the family for the mean inv(eta), integrated
 #   over the normal distribution of eta, the prediction on the link scale.
-analyse_glm <- function(fit, at, null, theta = NULL, goal = NULL) {
+analyse_glm <- function(fit, at, null, theta = NULL, goal = NULL, folds = NULL) {
   X <- model.matrix(fit)
   b <- coef(fit)
   n <- nrow(X)
@@ -643,6 +750,7 @@ analyse_glm <- function(fit, at, null, theta = NULL, goal = NULL) {
     bic = -2 * ll + k * log(n)
   )
   if (!is.null(theta)) stats <- c(stats, theta = theta)
+  if (!is.null(folds)) stats <- c(stats, validate(fit, folds))
   test <- function(dd, d) {
     if (estimated) {
       f <- (dd / d) / (dev / df)
@@ -722,7 +830,7 @@ const ANALYSE_MIXED: &str = r#"# analyse_mixed() prints the statistics, the F te
 #   includes it); AICc and BIC use the likelihood at the REML variance ratios.
 # - The prediction interval is for a new run in a new group of every random
 #   factor, as is p_goal with `goal` (goal_prob()).
-analyse_mixed <- function(fit, random, at, inverse = identity, goal = NULL) {
+analyse_mixed <- function(fit, random, at, inverse = identity, goal = NULL, folds = NULL) {
   d <- nlme::getData(fit)
   X <- model.matrix(formula(fit), d)
   y <- model.response(model.frame(formula(fit), d))
@@ -814,6 +922,7 @@ analyse_mixed <- function(fit, random, at, inverse = identity, goal = NULL) {
   stats <- c(stats, residual_var = s2, sd = sqrt(s2), mean = mean(y), reml = pt$dev,
              aicc = if (n - k - 1 > 0) ml + 2 * k + 2 * k * (k + 1) / (n - k - 1) else NaN,
              bic = ml + k * log(n))
+  if (!is.null(folds)) stats <- c(stats, validate(fit, folds, inverse))
 
   se <- sqrt(diag(C))
   df <- sapply(seq_len(p), function(j) { l <- numeric(p); l[j] <- 1; satt(l) })
@@ -1015,7 +1124,8 @@ fn reference(out: &mut String, p: &Project, fit: &Fit, var: &str, col_names: &[S
         ("aicc", fit.aicc),
         ("bic", fit.bic),
     ];
-    let stats: Vec<(String, f64)> = stats.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+    let mut stats: Vec<(String, f64)> = stats.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+    stats.extend(validation_stats(p, fit));
     let _ = writeln!(out, "sdoe${var} <- list(");
     vector(out, "  stats = ", &stats, ",\n");
 
@@ -1203,7 +1313,7 @@ fn design_section(out: &mut String, p: &Project, n: &Names) {
     }
     let terms = crate::analysis::default_terms(p);
     let points: Vec<Vec<Option<Coded>>> =
-        p.runs.iter().filter(|r| r.status != crate::project::RunStatus::Excluded).map(|r| p.coded_run(r)).collect();
+        p.runs.iter().filter(|r| r.status.is_fitted()).map(|r| p.coded_run(r)).collect();
     let _ = writeln!(out, "# Default model of the Evaluate page (Current runs): {}", comment(&format_formula(p, &terms)));
     let ev = match crate::design::evaluate::evaluate(p, &points, &terms, &crate::design::evaluate::EvalOptions::default()) {
         Ok(ev) => ev,
@@ -1360,7 +1470,7 @@ fn glm_response(out: &mut String, p: &Project, n: &Names, fit: &Fit, i: usize, f
     let _ = writeln!(out, "null_{var} <- suppressWarnings(glm(update(formula(fit_{var}), . ~ 1), family = family(fit_{var}),\n  data = coded[use, ], {ctl}))");
     let _ = writeln!(out, "cat(\"\\n==\", {}, \"==\\n\")", string(&with_units(&p.responses[i].name, &p.responses[i].units)));
     let theta = if fam.distribution == Distribution::NegativeBinomial { format!(", theta = nb_{var}$theta") } else { String::new() };
-    let goal = goal_arg(p, fit).map(|g| format!(", {g}")).unwrap_or_default();
+    let goal = goal_arg(p, fit).into_iter().chain(folds_arg(p, fit)).map(|g| format!(",\n  {g}")).collect::<String>();
     let _ = writeln!(out, "res_{var} <- analyse_glm(fit_{var}, at = code(centre), null = null_{var}{theta}{goal})");
     if fam.firth {
         out.push_str("} else {\n  cat(\"\\nInstall the brglm2 package (install.packages(\\\"brglm2\\\")) to compare the Firth fit.\\n\")\n}\n");
@@ -1387,6 +1497,7 @@ fn reference_glm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str)
     if g.family.distribution == crate::project::Distribution::NegativeBinomial {
         stats.push(("theta".into(), g.theta));
     }
+    stats.extend(validation_stats(p, fit));
     let _ = writeln!(out, "sdoe${var} <- list(");
     vector(out, "  stats = ", &stats, ",\n");
     let mut rows: Vec<(String, &AnovaRow)> = vec![("Model".into(), &fit.model_row)];
@@ -1485,6 +1596,7 @@ fn mixed_response(out: &mut String, p: &Project, n: &Names, fit: &Fit, i: usize,
         args.push(format!("inverse = {inverse}"));
     }
     args.extend(goal_arg(p, fit));
+    args.extend(folds_arg(p, fit));
     out.push_str(&wrap(&format!("res_{var} <- analyse_mixed("), &args, ", ", 2, ")\n"));
 }
 
@@ -1506,6 +1618,7 @@ fn reference_mixed(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &st
         ("bic".into(), fit.bic),
     ]);
     let _ = writeln!(out, "sdoe${var} <- list(");
+    stats.extend(validation_stats(p, fit));
     vector(out, "  stats = ", &stats, ",\n");
     let mut rows: Vec<(String, &AnovaRow)> = vec![("Model".into(), &fit.model_row)];
     for r in &fit.anova {
@@ -1667,6 +1780,7 @@ pub fn script(p: &Project) -> String {
         }
         args.extend(pole_args(tr));
         args.extend(goal_arg(p, &fit));
+        args.extend(folds_arg(p, &fit));
         out.push_str(&wrap(&format!("res_{var} <- analyse("), &args, ", ", 2, ")\n"));
         fitted.push((i, fit, col_names, term_labels));
     }

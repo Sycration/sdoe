@@ -7,7 +7,7 @@
 use super::factorial::{Fraction, alias_chains, roman};
 use super::{GenRun, Generated, Opts, center_runs, designed_non_mixture, snap_discrete};
 use crate::model::terms::{Preset, Term, preset_terms};
-use crate::project::{Coded, FactorKind, Project, Role, RunStatus};
+use crate::project::{Coded, FactorKind, Project, Role};
 
 /// Largest number of generators searched for a complementary fraction
 /// (2^p alternatives, each with 2^p defining words).
@@ -17,7 +17,7 @@ const MAX_FRACTION_FACTORS: usize = 40;
 
 /// Coded points of the runs that are not excluded.
 pub fn existing_points(p: &Project) -> Vec<Vec<Option<Coded>>> {
-    p.runs.iter().filter(|r| r.status != RunStatus::Excluded).map(|r| p.coded_run(r)).collect()
+    p.runs.iter().filter(|r| r.status.is_fitted()).map(|r| p.coded_run(r)).collect()
 }
 
 /// Sign (+1 or -1) of a coded value at the low or high end of a two-level

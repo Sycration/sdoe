@@ -7,3 +7,4 @@ pub mod glm;
 pub mod mixed;
 pub mod select;
 pub mod terms;
+pub mod validate;

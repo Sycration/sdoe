@@ -308,7 +308,7 @@ The Runs page is the run sheet: one row per run, and an empty row at the end for
 | Run | Run order. | No |
 | Std | Standard order, as given by the design. | No |
 | Type | Point type: `factorial`, `axial`, `center`, `optimal`, … from a design, `added` for a run typed in or inserted, `imported` for a run from a CSV file. | No |
-| Status | Planned, Done or Excluded. | Yes |
+| Status | Planned, Done, Validation, Test or Excluded. | Yes |
 | One column per factor | Value in actual units. The header reads `Symbol: Name [units]`. | Yes |
 | One column per response | Measured value. The header reads `Name [units]`. | Yes |
 | Note | Free text. | Yes |
@@ -337,11 +337,22 @@ Typing in the empty row adds a run with the point type `added`. The Run, Std and
 
 Clearing a cell removes the value. Entering a response value sets a Planned run to Done. Clearing the response does not set it back to Planned.
 
-The status bar below the sheet shows "N of M runs done", with a progress bar. Only runs with the status Done count.
+The status bar below the sheet shows "N of M runs done", with a progress bar. Runs with the status Done, Validation or Test count.
 
 ### Excluded runs
 
-Status Excluded leaves a run out of all analyses. The row stays in the sheet and in the CSV export. In the R script the run stays in the `runs` table and is dropped from the fit by the `keep` vector. Use Exclude from analysis in the context menu, or set the Status cell, for outliers and failed runs. Set the status back to Done to include the run again.
+Status Excluded leaves a run out of all analyses. The row stays in the sheet and in the CSV export. In the R script the run stays in the `runs` table and is dropped from the fit by the `keep` vector (runs with the status Planned or Done). Use Exclude from analysis in the context menu, or set the Status cell, for outliers and failed runs. Set the status back to Done to include the run again.
+
+### Validation and test runs
+
+Status **Validation** or **Test** leaves a measured run out of the fits, like Excluded, but the fitted models predict it, and the Analysis page reports how well (see [analysis.md](analysis.md#validation-statistics)):
+
+- **Validation** runs serve to compare and choose models: the model comparison ranks the candidates by their validation error when there are validation runs ([models.md](models.md#comparing-models)).
+- **Test** runs serve to check the chosen model once at the end. A test error that is used to choose between models becomes a validation error and loses its meaning.
+
+Set the status in the Status cell, with Use for validation or Use for test in the context menu of the selected rows, or at random with **Validation split…** above the sheet. The dialog takes the percentage of validation runs (default 20) and of test runs (default 0). Of the runs with the status Done, Validation or Test, round(percentage × runs / 100) become validation and test runs at random (a fixed seed: the same project gives the same split), and the others Done. Planned and Excluded runs keep their status. A split of 0 % and 0 % sets every held-out run back to Done.
+
+Held-out runs count in the default goal limits (the observed range) and in the data plots, but not in design evaluation, augmentation or the Next run dialog, which describe the runs the models are fitted to. Leaving runs out costs degrees of freedom: in a small designed experiment the cross-validation statistics, which use every run, are often the better check.
 
 ### Buttons
 
@@ -381,7 +392,7 @@ The dialog shows the row and column counts and one line per column: the header, 
 | New noise factor | Creates a factor with the role Noise. |
 | New response | Creates a response. |
 | Run order, Standard order | Sets the order numbers of the runs. |
-| Status | Sets the status (Planned, Done or Excluded; the first letters suffice). |
+| Status | Sets the status (Planned, Done, Validation, Test or Excluded; the first letters suffice). |
 | Note | Sets the run note. |
 | Factor *symbol*: *name* | Fills an existing factor. |
 | Response *name* | Fills an existing response. |
@@ -521,7 +532,7 @@ For each response, the script prints:
 1. Statistics: runs, standard deviation, mean, coefficient of variation, R², adjusted R², predicted R², adequate precision, PRESS, AICc and BIC;
 2. the analysis of variance with partial tests per term, lack of fit and pure error where replicates exist, and the corrected total;
 3. the coefficients in coded units with standard errors, t values, p values, 95% confidence intervals and variance inflation factors;
-4. the prediction at the centre point with 95% confidence and prediction intervals. The centre point uses the first level of each categorical factor. For a response with a goal, `p_goal` is the probability that a new run at the centre point lies within the goal's limits ([optimisation.md](optimisation.md#probability-of-meeting-the-goals)). R computes it its own way: `goal_prob()` searches the axis of the transformed response for the points where the back-transformed value crosses a limit (with `uniroot()`) and sums the t probabilities between them; for a GLM, `integrate()` averages the distribution function of the family (`pbinom()`, `ppois()`, `pnbinom()`, `pgamma()`) over the normal distribution of the linear predictor.
+4. the prediction at the centre point with 95% confidence and prediction intervals. The centre point uses the first level of each categorical factor. For a response with a goal, `p_goal` is the probability that a new run at the centre point lies within the goal's limits ([optimisation.md](optimisation.md#probability-of-meeting-the-goals)). R computes it its own way: `goal_prob()` searches the axis of the transformed response for the points where the back-transformed value crosses a limit (with `uniroot()`) and sums the t probabilities between them; for a GLM, `integrate()` averages the distribution function of the family (`pbinom()`, `ppois()`, `pnbinom()`, `pgamma()`) over the normal distribution of the linear predictor. With enough runs, the statistics also hold the cross-validated errors and the errors of the validation and test runs (`cv_loo`, `cv_kfold`, `validation_rmse`, …): the function `validate()` refits the model without each fold of sdoe's fold assignment (written into the call as `folds`), with the data and options of the fit (`MASS::glm.nb()` again for a negative binomial), and predicts the runs whose status is Validation or Test with `predict()`. Only the folds come from sdoe.
 
 [Analysis](analysis.md) defines these quantities.
 

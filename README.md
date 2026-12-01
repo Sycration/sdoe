@@ -167,7 +167,9 @@ ANOVA with lack of fit, coefficients with VIF and confidence intervals,
 generalised linear models (binomial, Poisson, negative binomial, gamma; Firth
 and quasi-likelihood), mixed models for split plots and random blocks (REML
 with Satterthwaite degrees of freedom),
-diagnostics, Box-Cox, Lenth/half-normal screening, canonical analysis,
+diagnostics, Box-Cox, Lenth/half-normal screening, leave-one-out and k-fold
+cross-validation, validation and test runs, a side-by-side comparison of
+candidate models, model averaging, canonical analysis,
 profiler, contours, 3D surfaces, interaction plots, signal-to-noise analysis,
 and equations in actual or coded units as plain text, LaTeX, Excel, Python or
 C.

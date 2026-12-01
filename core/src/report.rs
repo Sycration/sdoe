@@ -241,7 +241,7 @@ pre{{background:#f5f5f5;padding:8px;overflow-x:auto}}.warn{{color:#a04000}}h2{{b
         b.push_str(&esc(&d.notes.join("\n")));
         b.push_str("</pre>");
     }
-    b.push_str(&format!("<p>{} runs, {} completed.</p>", p.runs.len(), p.runs.iter().filter(|r| r.status == crate::project::RunStatus::Done).count()));
+    b.push_str(&format!("<p>{} runs, {} completed.</p>", p.runs.len(), p.runs.iter().filter(|r| r.status == crate::project::RunStatus::Done || r.status.is_held_out()).count()));
     for r in &p.responses {
         b.push_str(&format!("<h2>Response: {}</h2>", esc(&r.name)));
         let (terms, tr) = model_for(p, r.id);
@@ -260,7 +260,9 @@ pre{{background:#f5f5f5;padding:8px;overflow-x:auto}}.warn{{color:#a04000}}h2{{b
         for w in results::warnings(p, &f) {
             b.push_str(&format!("<p class=\"warn\">{}</p>", esc(&w)));
         }
-        b.push_str(&kv(&results::stats_pairs(&f)));
+        let mut stats = results::stats_pairs(&f);
+        stats.extend(crate::model::validate::report(p, r.id, &terms, tr, &f).pairs());
+        b.push_str(&kv(&stats));
         b.push_str(if f.glm.is_some() {
             "<h3>Analysis of deviance</h3>"
         } else if f.mixed.is_some() {

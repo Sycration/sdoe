@@ -211,6 +211,21 @@ SSE = sum(e²), SST = sum((y - mean(y))²), residual df = n - p, MSE = SSE / (n 
 
 An SSE below 1e-24 times the sum of squares of the response is treated as rounding noise for AICc and BIC. Several perfect fits then tie, and the penalty term determines the order.
 
+### Validation statistics
+
+At the end of the grid, for every kind of model (normal, GLM, mixed), come the errors of predicting runs that a fit did not see, on the scale in which the response is measured (for a binomial response, the proportion):
+
+| Statistic | Definition |
+|---|---|
+| RMSE (leave-one-out) | sqrt(mean((y_i - ŷ_(-i))²)), with ŷ_(-i) the prediction of run i by the model fitted without it. For a linear model this is the back-transformed leave-one-out prediction of PRESS; for a GLM each run is refitted. With random effects the row reads **RMSE (leave one *group* out)**: the runs of a whole plot (or block) are left out together, since a run whose whole plot stays in the fit would be predicted with the help of its whole plot, and the prediction is that of a new whole plot. |
+| RMSE (5-fold) | The same with 5 folds: the runs (or whole plots) are dealt to 5 folds in a random order of a fixed seed, each fold is predicted by the model fitted to the other 4. With fewer than 5 runs or groups, each is a fold. |
+| Validation runs, Validation RMSE, Validation R² | Number of runs with the status Validation that the model can predict, the RMSE of the predictions and 1 - SSE / SST about their mean. See [setup-and-data.md](setup-and-data.md#validation-and-test-runs). |
+| Test runs, Test RMSE, Test R² | The same for runs with the status Test. |
+
+RMSE is comparable between transforms and with the residual standard deviation (for a model without a transform): a cross-validated RMSE much larger than the residual standard deviation indicates over-fitting or an influential run. The cross-validated values are left out when there are fewer than 3 runs (or groups), when a run has leverage 1 (leave-one-out), or when the fit of some fold cannot estimate every coefficient of the full fit (a fold that removes all runs that a term needs): the prediction of that fold is then not defined. A validation or test R² can be negative: the predictions are then worse than the mean of the runs.
+
+Example, `bio-bread-ccd-data.sdoe`, Loaf volume, model `A + B + C + D + E + A*B + A^2 + C^2`, 19 runs: Std. deviation 30.356, RMSE (leave-one-out) 50.133, RMSE (5-fold) 52.494. With **Validation split…** at 20 % validation and 10 % test runs, 13 runs remain for the fit: Validation runs 4, Validation RMSE 33.871, Validation R² 0.7461; Test runs 2, Test RMSE 79.509, Test R² -2.9511 (two runs are too few for an R²).
+
 Typical thresholds:
 
 | Statistic | Acceptable | Concern |
@@ -558,6 +573,7 @@ If the response has a transform, all residual plots are on the transformed scale
 | x | Actual response of each run (original scale). |
 | y | Fitted value (back-transformed to the original scale). |
 | Line | The diagonal y = x. |
+| Points **Validation**, **Test** | Runs with the status Validation or Test (other colours), at their predicted values. The fitted runs are then named **Fitted**. |
 
 Points near the line indicate a good fit. Systematic curvature around the line indicates a missing term or a wrong transform. A point far from the line is a poorly fitted run. The plot restates R²: it does not show over-fitting.
 
@@ -756,6 +772,7 @@ Controls:
 - Each plot has a value box under it. The value box holds the **current** setting of the factor in actual units (a drop-down for categorical factors). The other factors in each plot are held at their current values.
 - A click in a plot sets the current value of that factor to the clicked position.
 - **Center** resets all factors to their centre (first level for categorical factors, the centre point for mixtures).
+- **Model average** replaces the model by the average of the models of the model search with the same transform (and distribution), weighted by AICc. See [Model averaging](models.md#model-averaging). The tooltip gives the number of models.
 - The drop-down next to it chooses the band around the curves: **95% confidence band** (the default), **95% prediction band** or **No band**. A GLM has no prediction interval, so its prediction band is empty.
 
 The heading line above the plots reads

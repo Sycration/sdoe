@@ -16,6 +16,8 @@ Each response has its own model: a list of terms and a response transform. The t
 - [Response distributions (generalised linear models)](#response-distributions-generalised-linear-models)
 - [Model selection](#model-selection)
 - [Automatic model and transform search](#automatic-model-and-transform-search)
+- [Comparing models](#comparing-models)
+- [Model averaging](#model-averaging)
 - [Equations](#equations)
 - [Environmental factors in models](#environmental-factors-in-models)
 - [Conditional factors in models](#conditional-factors-in-models)
@@ -51,6 +53,7 @@ Items of the **Model** menu:
 | **Stepwise selection (AICc)** | Stepwise term selection by AICc. |
 | **Backward elimination (p > 0.10)** | Backward elimination by p-value with a threshold of 0.10. |
 | **Find best model and transform** | Automatic search over transforms and terms, ranked by predicted R² (for other distributions: over terms, ranked by AICc). |
+| **Compare models…** | Table of the current model and every candidate of the search, side by side; one of them can replace the current model. See [Comparing models](#comparing-models). |
 
 Every change refits the model at once. The fit statistics, tables, equation and plots on the page show the new model. **Edit > Undo** reverts a model change.
 
@@ -482,6 +485,52 @@ Inverse         6     0.8881                          0.9101         -97.95
 The first three candidates are close. The difference of 0.002 between `Ln` and `None` is small. Check the plots of the leading candidates (see [analysis.md](analysis.md)) before accepting a transform.
 
 The search ranks a fixed set of candidates. The result depends on the pool of terms and on the greedy path of the selection. Run **Stepwise selection (AICc)** or edit the formula afterwards to adjust the chosen model.
+
+## Comparing models
+
+**Model > Compare models…** opens a table of candidate models for the selected response: the current model and every candidate of the automatic search (all models on the stepwise paths and the backward results, of every transform, not only the best of each). It changes nothing until **Use model** is pressed.
+
+| Column | Meaning |
+|---|---|
+| `#` | Rank by the criterion of **Rank by**. |
+| Transform | Response transform. |
+| Terms | Number of terms without the intercept. |
+| Adjusted R², Predicted R² | As in the statistics grid; predicted R² on the original scale (it is not defined for GLMs and mixed models, and when a run has leverage 1: `—`). |
+| AICc, BIC | On the scale of the model. Comparable only between models with the same transform and distribution. |
+| RMSE (5-fold) | Cross-validated RMSE on the original scale ([analysis.md](analysis.md#validation-statistics)). Comparable between all candidates. |
+| Validation RMSE | RMSE of the runs with the status Validation. Only with validation runs. |
+| Model | The formula. |
+
+The current model is in bold. **Rank by** chooses the order: **Automatic** (the default) ranks by validation RMSE when there are validation runs, otherwise by 5-fold RMSE; the others rank by the column of that name (smaller RMSE, AICc, BIC first; larger R² first). Undefined values come last. Ranking by validation RMSE needs validation runs.
+
+Select a row and press **Use model** to make it the model of the response, with its transform. **Edit > Undo** restores the previous model.
+
+Example, `bio-bread-ccd-data.sdoe`, Loaf volume:
+
+```
+#  Transform    Terms  Adjusted R²  Predicted R²  AICc     BIC      RMSE (5-fold)  Model
+1  None         8      0.9306       0.8003        165.00   146.94   52.494         A + B + C + D + E + A*B + A^2 + C^2
+2  Square root  8      0.9280       0.7822        -4.94    -23.00   54.662         A + B + C + D + E + A*B + A^2 + C^2
+3  None         7      0.8926       0.7761        165.62   154.12   60.828         A + B + C + D + E + A^2 + C^2
+4  Square root  7      0.8904       0.7690        -4.64    -16.14   62.016         A + B + C + D + E + A^2 + C^2
+```
+
+The current model (row 1) also has the smallest cross-validated error. The AICc of the Square root models is not comparable with that of the untransformed ones; the 5-fold RMSE is.
+
+Cross-validated errors favour models that predict well, but with the few runs of a designed experiment the differences between the first rows are often within their noise. Prefer the simpler model when the errors are close, and check the residual plots of the chosen one.
+
+## Model averaging
+
+When several models fit about equally well, a prediction from one of them understates the uncertainty of the choice. The **Model average** check box of the [profiler](analysis.md#profiler-tab) replaces the model by an average:
+
+- The models are the current model and the candidates of the automatic search (with environment × factor interactions in the pool) that have the current transform and distribution, so that their predictions are on one scale.
+- Each model gets the Akaike weight w_i = exp(-Δ_i / 2) / Σ exp(-Δ_j / 2), with Δ_i the AICc of model i minus the smallest AICc. Models with Δ above about 10 get a negligible weight.
+- The prediction is Σ w_i ŷ_i on the scale of the models (transformed, or the link scale of a GLM), back-transformed.
+- The intervals are Burnham and Anderson's unconditional intervals: half-width Σ w_i sqrt(h_i² + z² (ŷ_i - ŷ)²), with h_i the half-width of the interval of model i (t-based) and z the normal quantile. They include the spread of the models' predictions, so they are at least as wide as the weighted intervals of the single models.
+
+Example, `bio-bread-ccd-data.sdoe`, Loaf volume at the centre: the current model predicts 2127.77 (95% CI 2091.3 to 2164.2). The average of 5 models with weights 0.537 (current model), 0.393 (without A*B), 0.067, 0.002 and 0.000 predicts 2126.51 (95% CI 2084.1 to 2168.9, 95% PI 2038.9 to 2214.1).
+
+The average applies to the profiler of the Analysis page. The optimiser, the equation and the other plots use the current model.
 
 ## Equations
 

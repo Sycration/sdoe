@@ -232,7 +232,7 @@ fn runs_sheet(p: &Project) -> Sheet {
         col("Run", "meta", "none", vec![], true, "Run order"),
         col("Std", "meta", "none", vec![], true, "Standard order"),
         col("Type", "meta", "none", vec![], false, "Point type"),
-        col("Status", "meta", "choice", vec!["Planned".into(), "Done".into(), "Excluded".into()], false, "Excluded runs are left out of all analyses"),
+        col("Status", "meta", "choice", RunStatus::ALL.iter().map(|s| s.label().to_string()).collect(), false, "Excluded runs are left out of all analyses; Validation and Test runs are left out of the fits and predicted to check them"),
     ];
     for f in &p.factors {
         let (editor, choices) = match &f.kind {
@@ -733,7 +733,7 @@ fn set_run(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), Stri
         row
     };
     if c == RUN_META - 1 {
-        p.runs[ri].status = RunStatus::from_label(t).ok_or("status must be Planned, Done or Excluded")?;
+        p.runs[ri].status = RunStatus::from_label(t).ok_or("status must be Planned, Done, Validation, Test or Excluded")?;
         return Ok(());
     }
     let k = c - RUN_META;

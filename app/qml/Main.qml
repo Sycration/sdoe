@@ -500,13 +500,15 @@ ApplicationWindow {
             if (s.evaluate) evaluatePage.configure(s.evaluate)
             if (s.sampleSize) evaluatePage.openSampleSize()
             if (s.band) { analysisPage.setBand(s.band); optimizePage.setBand(s.band) }
+            if (s.average !== undefined) analysisPage.setAverage(s.average)
+            if (s.compare) analysisPage.openCompare()
             if (s.optimize) optimizePage.optimize()
             if (s.law) optimizePage.computeLaw()
             if (s.simulate) optimizePage.configureSimulation(s.simulate)
             if (s.help !== undefined) helpWindow.openAt(s.help)
             if (s.helpLink) helpWindow.follow(s.helpLink)
             if (s.helpSearch) helpWindow.searchFor(s.helpSearch)
-            if (s.close) { evaluatePage.closeDialogs(); helpWindow.close() }
+            if (s.close) { evaluatePage.closeDialogs(); analysisPage.closeDialogs(); helpWindow.close() }
         }
 
         function next() {

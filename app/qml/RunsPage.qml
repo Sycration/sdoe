@@ -50,6 +50,14 @@ Item {
                 ToolTip.delay: 500
                 ToolTip.text: qsTr("Suggest settings for one more run given the current environmental conditions")
             }
+            Button {
+                text: qsTr("Validation split…")
+                enabled: page.state.runs > 0
+                onClicked: splitDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Hold out measured runs at random to validate and test the models")
+            }
             Item { Layout.fillWidth: true }
             Button { text: qsTr("Import…"); onClicked: page.importRequested() }
             Button { text: qsTr("Export…"); enabled: page.state.runs > 0; onClicked: page.exportRequested() }
@@ -88,4 +96,24 @@ Item {
     }
 
     NextRunDialog { id: nextRun }
+
+    // Random assignment of the measured runs to fitting, validation and test.
+    Dialog {
+        id: splitDialog
+        title: qsTr("Validation split")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        GridLayout {
+            columns: 2
+            Label { text: qsTr("Validation runs (%)") }
+            ValueField { id: valPct; Layout.preferredWidth: 80; text: "20" }
+            Label { text: qsTr("Test runs (%)") }
+            ValueField { id: testPct; Layout.preferredWidth: 80; text: "0" }
+        }
+        onAccepted: {
+            const r = Api.call("runs.validation_split", { validation: Number(valPct.text) / 100, test: Number(testPct.text) / 100 })
+            if (r) Api.message(qsTr("%1 validation and %2 test runs.").arg(r.validation).arg(r.test))
+        }
+    }
 }

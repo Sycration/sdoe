@@ -554,7 +554,7 @@ pub fn fit_summary(p: &Project, rid: u64) -> Result<Json, String> {
         "response": p.responses[ri].name,
         "formula": format_formula(p, &terms),
         "transform": tr.label(),
-        "stats": stats_pairs(&f),
+        "stats": stats_pairs(&f).into_iter().chain(crate::model::validate::report(p, rid, &terms, tr, &f).pairs()).collect::<Vec<_>>(),
         "anova": anova_table(&f),
         "coefficients": coefficient_table(&f),
         "warnings": warnings(p, &f),
@@ -589,13 +589,28 @@ fn factor_label(p: &Project, fi: usize) -> String {
     if f.units.is_empty() { format!("{}: {}", f.symbol, f.name) } else { format!("{}: {} [{}]", f.symbol, f.name, f.units) }
 }
 
+/// Predicted against actual values of the fitted runs, and of the
+/// validation and test runs (predicted by the fit).
 pub fn plot_pred_actual(p: &Project, fit: &Fit, rid: u64) -> Plot {
     let pred: Vec<f64> = fit.fitted.iter().map(|v| fit.response(*v)).collect();
     let act = fit.input.y_raw.clone();
     let mut all = pred.clone();
     all.extend(&act);
+    let mut held = Vec::new();
+    let (terms, tr) = model_for(p, rid);
+    for (name, status, color) in [("Validation", RunStatus::Validation, 1), ("Test", RunStatus::Test, 3)] {
+        let (rows, obs) = crate::model::validate::held_out_runs(p, rid, &terms, tr, status);
+        if rows.is_empty() {
+            continue;
+        }
+        let pr: Vec<f64> = rows.iter().map(|&ri| crate::model::validate::predict_run(p, fit, ri)).collect();
+        all.extend(obs.iter().chain(&pr).filter(|v| v.is_finite()));
+        let mut s = Series::new(name, "points", obs, pr, color);
+        s.ids = rows.iter().map(|&ri| p.runs[ri].run_order as i64).collect();
+        held.push(s);
+    }
     let ax = data_axis(&all, 6);
-    let mut pts = Series::new("Runs", "points", act.clone(), pred, 0);
+    let mut pts = Series::new(if held.is_empty() { "Runs" } else { "Fitted" }, "points", act.clone(), pred, 0);
     pts.ids = run_ids(p, fit);
     Plot {
         title: "Predicted vs actual".into(),
@@ -603,7 +618,7 @@ pub fn plot_pred_actual(p: &Project, fit: &Fit, rid: u64) -> Plot {
         y_label: "Predicted".into(),
         x: ax.clone(),
         y: ax.clone(),
-        series: vec![Series::new("", "line", vec![ax.min, ax.max], vec![ax.min, ax.max], -2), pts],
+        series: [Series::new("", "line", vec![ax.min, ax.max], vec![ax.min, ax.max], -2), pts].into_iter().chain(held).collect(),
         kind: "xy",
         ..Default::default()
     }
@@ -1052,8 +1067,23 @@ pub fn band_series(band: Band, xs: &[f64], lo: Vec<f64>, hi: Vec<f64>, bars: boo
 
 /// Profiler: one plot per model factor with prediction and a band, other
 /// factors at `current`. All plots share a y range.
-pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], band: Band) -> (Vec<Plot>, Json) {
-    let factors = fit.layout().factors_used();
+/// With `average`, the curves are the model average of these models and
+/// weights (`model::validate::averaging_set`), over the factors of any of
+/// them.
+pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], band: Band, average: Option<&[(Fit, f64, Vec<crate::model::terms::Term>)]>) -> (Vec<Plot>, Json) {
+    let predict = |pt: &[Option<Coded>]| match average {
+        Some(set) => crate::model::validate::average_point(set, pt, 0.05),
+        None => fit.predict_point(pt, 0.05),
+    };
+    let mut factors = fit.layout().factors_used();
+    for (f, _, _) in average.unwrap_or(&[]) {
+        for fi in f.layout().factors_used() {
+            if !factors.contains(&fi) {
+                factors.push(fi);
+            }
+        }
+    }
+    factors.sort_unstable();
     let mut plots = Vec::new();
     let mut all_y = Vec::new();
     for &fi in &factors {
@@ -1068,7 +1098,7 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], ban
             } else {
                 pt[fi] = Some(c);
             }
-            if let Some(pr) = fit.predict_point(&pt, 0.05) {
+            if let Some(pr) = predict(&pt) {
                 xs.push(actual_x(p, fi, c));
                 ys.push(pr.y);
                 let (a, b) = band.ends(&pr);
@@ -1102,8 +1132,8 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], ban
     for pl in plots.iter_mut() {
         pl.y = yax.clone();
     }
-    let pred = fit.predict_point(current, 0.05);
-    let info = match pred {
+    let pred = predict(current);
+    let mut info = match pred {
         Some(pr) => json!({
             "y": num(pr.y, 6),
             "ci": [num(pr.ci.0, 5), num(pr.ci.1, 5)],
@@ -1112,6 +1142,11 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], ban
         }),
         None => json!(null),
     };
+    if let (Some(set), Some(obj)) = (average, info.as_object_mut()) {
+        let mut ws: Vec<(String, f64)> = set.iter().map(|(_, w, t)| (format_formula(p, t), *w)).collect();
+        ws.sort_by(|a, b| b.1.total_cmp(&a.1));
+        obj.insert("average".into(), json!({ "models": set.len(), "weights": ws.iter().map(|(f, w)| json!([f, w])).collect::<Vec<_>>() }));
+    }
     (plots, info)
 }
 

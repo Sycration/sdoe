@@ -58,6 +58,8 @@ pub struct FitInput {
     pub skipped_missing_response: usize,
     pub skipped_transform: usize,
     pub excluded: usize,
+    /// Validation and test runs, left out of the fit.
+    pub held_out: usize,
 }
 
 pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transform) -> FitInput {
@@ -90,10 +92,14 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
     let transform = if family.is_normal() { transform } else { Transform::None };
     let mut weights = Vec::new();
     let mut sfam = 0;
-    let (mut smf, mut smr, mut st, mut ex) = (0, 0, 0, 0);
+    let (mut smf, mut smr, mut st, mut ex, mut held) = (0, 0, 0, 0, 0);
     for (ri, run) in p.runs.iter().enumerate() {
         if run.status == RunStatus::Excluded {
             ex += 1;
+            continue;
+        }
+        if run.status.is_held_out() {
+            held += 1;
             continue;
         }
         let Some(&yv) = run.responses.get(&response_id) else {
@@ -232,6 +238,7 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         skipped_missing_response: smr,
         skipped_transform: st,
         excluded: ex,
+        held_out: held,
     }
 }
 
@@ -998,43 +1005,46 @@ impl Fit {
         Predictive::T { loc: yt, scale: (se * se + self.run_variance()).sqrt(), df, transform: self.input.transform }
     }
 
-    /// Prediction with confidence and prediction intervals at the model row
-    /// `row`.
-    pub fn predict_row_interval(&self, row: &[f64], alpha: f64) -> Prediction {
+    /// Prediction at the model row `row` on the scale of the model
+    /// (transformed, or the link scale of a GLM) with the half-widths of its
+    /// confidence and prediction intervals there (NaN: a GLM has no
+    /// prediction interval for a single new run).
+    pub fn scale_interval(&self, row: &[f64], alpha: f64) -> (f64, f64, f64) {
         let (yt, se) = self.predict_row(row);
+        let q = |df: f64| if df > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, df) } else { f64::NAN };
         if let Some(mx) = &self.mixed {
             // Satterthwaite df for the mean and for a new run in a new group
             // (its variance adds every variance component).
             let xk: Vec<f64> = self.decomp.kept.iter().map(|&c| row[c]).collect();
-            let df_ci = mx.fit.df(&xk, false);
-            let df_pi = mx.fit.df(&xk, true);
-            let q = |df: f64| if df > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, df) } else { f64::NAN };
-            let tr = self.input.transform;
-            let back = |a: f64, b: f64| tr.inverse_interval(a, b);
-            let ci = back(yt - q(df_ci) * se, yt + q(df_ci) * se);
-            let spi = (se * se + mx.fit.sigma2 * (1.0 + mx.fit.gammas.iter().sum::<f64>())).sqrt();
-            let pi = back(yt - q(df_pi) * spi, yt + q(df_pi) * spi);
-            return Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi };
+            let spi = (se * se + self.run_variance()).sqrt();
+            return (yt, q(mx.fit.df(&xk, false)) * se, q(mx.fit.df(&xk, true)) * spi);
         }
         if let Some(g) = &self.glm {
-            // Interval on the link scale, mapped to the response scale; a
-            // GLM has no prediction interval for a single new run.
-            let q = if g.estimated {
-                if self.df_resid > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, self.df_resid) } else { f64::NAN }
-            } else {
-                stats::normal_quantile(1.0 - alpha / 2.0)
-            };
-            let (a, b) = (self.response(yt - q * se), self.response(yt + q * se));
-            return Prediction { y: self.response(yt), y_t: yt, se_fit: se, ci: (a.min(b), a.max(b)), pi: (f64::NAN, f64::NAN) };
+            let z = if g.estimated { q(self.df_resid) } else { stats::normal_quantile(1.0 - alpha / 2.0) };
+            return (yt, z * se, f64::NAN);
         }
-        let tq = if self.df_resid > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, self.df_resid) } else { f64::NAN };
-        let s = self.rmse();
-        let tr = self.input.transform;
-        let back = |a: f64, b: f64| tr.inverse_interval(a, b);
-        let ci = back(yt - tq * se, yt + tq * se);
-        let spi = (se * se + s * s).sqrt();
-        let pi = back(yt - tq * spi, yt + tq * spi);
-        Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi }
+        let tq = q(self.df_resid);
+        (yt, tq * se, tq * (se * se + self.mse).sqrt())
+    }
+
+    /// Interval on the response scale of the interval yt -+ h on the scale
+    /// of the model.
+    pub fn back_interval(&self, yt: f64, h: f64) -> (f64, f64) {
+        if self.glm.is_some() {
+            let (a, b) = (self.response(yt - h), self.response(yt + h));
+            (a.min(b), a.max(b))
+        } else {
+            self.input.transform.inverse_interval(yt - h, yt + h)
+        }
+    }
+
+    /// Prediction with confidence and prediction intervals at the model row
+    /// `row`.
+    pub fn predict_row_interval(&self, row: &[f64], alpha: f64) -> Prediction {
+        let se = self.predict_row(row).1;
+        let (yt, hc, hp) = self.scale_interval(row, alpha);
+        let pi = if hp.is_nan() { (f64::NAN, f64::NAN) } else { self.back_interval(yt, hp) };
+        Prediction { y: self.response(yt), y_t: yt, se_fit: se, ci: self.back_interval(yt, hc), pi }
     }
 
     /// Internally studentised residuals.

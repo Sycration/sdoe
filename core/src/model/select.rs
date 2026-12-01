@@ -296,19 +296,17 @@ pub struct AutoCandidate {
     pub aicc: f64,
 }
 
-/// Searches transforms x hierarchical stepwise models and ranks the results
-/// by predicted R^2 on the original response scale.
-pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Result<Vec<AutoCandidate>, String> {
-    // the runs the fit uses: not excluded, finite response, all factors present
+/// Transforms the search tries for a response, and whether its models are
+/// GLMs or mixed models (no transforms; no predicted R²).
+fn search_transforms(p: &Project, response_id: u64) -> Result<(Vec<Transform>, bool, usize), String> {
     let start = preset_terms(p, Preset::Linear, false);
-    let ys: Vec<f64> = gather(p, response_id, &start, Transform::None).y_raw;
+    let inp = gather(p, response_id, &start, Transform::None);
+    let ys = inp.y_raw;
     if ys.is_empty() {
         return Err("no data for this response".into());
     }
     let ymin = ys.iter().cloned().fold(f64::INFINITY, f64::min);
-    // GLMs and mixed models have no predicted R²: no transforms, ranking by
-    // AICc.
-    let glm = p.models.get(&response_id).is_some_and(|m| !m.family.is_normal()) || !gather(p, response_id, &start, Transform::None).groups.is_empty();
+    let glm = p.models.get(&response_id).is_some_and(|m| !m.family.is_normal()) || !inp.groups.is_empty();
     let mut transforms = vec![Transform::None];
     if glm {
         // Transforms apply to the normal distribution only.
@@ -317,35 +315,61 @@ pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Resu
     } else if ymin >= 0.0 {
         transforms.push(Transform::Sqrt);
     }
-    let n = ys.len();
+    Ok((transforms, glm, ys.len()))
+}
+
+/// Candidate models of one transform: every model on the stepwise AICc path
+/// from the linear terms (the AICc minimum alone drops real effects in small
+/// designs, where the small-sample penalty is large) and backward
+/// elimination by p-value from the linear terms, without repeats. Also
+/// returns the AICc minimum.
+fn transform_candidates(p: &Project, response_id: u64, tr: Transform, env_interactions: bool, n: usize) -> (Vec<Vec<Term>>, Option<Vec<Term>>) {
+    let start = preset_terms(p, Preset::Linear, false);
     let mut pool = preset_terms(p, Preset::Quadratic, env_interactions);
     let cubic = preset_terms(p, Preset::Cubic, env_interactions);
     if n >= 2 * cubic.len() + 4 {
         pool = cubic;
     }
-    // Candidates per transform: every model on the stepwise AICc path (the
-    // AICc minimum alone drops real effects in small designs, where the
-    // small-sample penalty is large), and backward elimination by p-value
-    // from the main effects. The best candidate of each transform by
-    // predicted R² is kept.
+    let mut models: Vec<Vec<Term>> = Vec::new();
+    let mut aicc_final: Option<Vec<Term>> = None;
+    if let Ok((path, _)) = stepwise_aicc_path(p, response_id, &pool, tr, &start) {
+        aicc_final = path.last().cloned();
+        models.extend(path);
+    }
+    if let Ok((terms, _)) = backward_p(p, response_id, &start, tr, 0.10) {
+        models.push(terms);
+    }
+    let mut seen: Vec<Vec<Term>> = Vec::new();
+    for m in models {
+        if !seen.contains(&m) {
+            seen.push(m);
+        }
+    }
+    (seen, aicc_final)
+}
+
+/// Every candidate model of the automatic search, by transform.
+pub fn search_models(p: &Project, response_id: u64, env_interactions: bool) -> Result<Vec<(Transform, Vec<Term>)>, String> {
+    let (transforms, _, n) = search_transforms(p, response_id)?;
     let mut out = Vec::new();
     for tr in transforms {
-        let mut models: Vec<Vec<Term>> = Vec::new();
-        let mut aicc_final: Option<Vec<Term>> = None;
-        if let Ok((path, _)) = stepwise_aicc_path(p, response_id, &pool, tr, &start) {
-            aicc_final = path.last().cloned();
-            models.extend(path);
-        }
-        if let Ok((terms, _)) = backward_p(p, response_id, &start, tr, 0.10) {
-            models.push(terms);
-        }
+        out.extend(transform_candidates(p, response_id, tr, env_interactions, n).0.into_iter().map(|t| (tr, t)));
+    }
+    Ok(out)
+}
+
+/// Searches transforms x hierarchical stepwise models and ranks the results
+/// by predicted R^2 on the original response scale.
+pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Result<Vec<AutoCandidate>, String> {
+    // GLMs and mixed models have no predicted R²: no transforms, ranking by
+    // AICc.
+    let (transforms, glm, n) = search_transforms(p, response_id)?;
+    // The best candidate of each transform by predicted R² is kept.
+    let mut out = Vec::new();
+    for tr in transforms {
+        let (models, aicc_final) = transform_candidates(p, response_id, tr, env_interactions, n);
         let mut best: Option<AutoCandidate> = None;
-        let mut seen: Vec<Vec<Term>> = Vec::new();
         for terms in models {
-            if seen.contains(&terms) {
-                continue;
-            }
-            seen.push(terms.clone());
             let inp = gather(p, response_id, &terms, tr);
             let Ok(f) = super::fit::fit(inp) else { continue };
             // Models other than the AICc minimum need 3 residual df (and a

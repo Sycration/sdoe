@@ -92,9 +92,18 @@ for (const [method, params] of sources) {
     const methods = run("design.methods").result;
     const first = (methods.methods ?? methods)[0];
     if (first?.key ?? first?.id) run("design.preview", { method: first.key ?? first.id, options: {} });
-    if (responses.length) run("model.auto", { response: responses[0].id });
+    if (responses.length) {
+        run("model.compare", { response: responses[0].id });
+        run("analysis.plot", { response: responses[0].id, kind: "profiler", average: true });
+        run("model.auto", { response: responses[0].id });
+    }
     run("evaluate.run", { preset: "2fi", half_width: 1 });
     if (params.name === "reactor") run("evaluate.sample_size", { preset: "linear", half_width: 2 });
+    if (responses.length) {
+        run("runs.validation_split", { validation: 0.2, test: 0.1 });
+        run("analysis.fit", { response: responses[0].id });
+        run("analysis.plot", { response: responses[0].id, kind: "pred_actual" });
+    }
     run("project.save");
 }
 const failed = replies.filter((r) => !JSON.parse(r).ok).length;

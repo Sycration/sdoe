@@ -32,7 +32,7 @@ pub fn default_terms(p: &Project) -> Vec<Term> {
             return t;
         }
     }
-    let n = p.runs.iter().filter(|r| r.status != RunStatus::Excluded).count();
+    let n = p.runs.iter().filter(|r| r.status.is_fitted()).count();
     for preset in [Preset::Quadratic, Preset::Interactions, Preset::Linear] {
         let t = preset_terms(p, preset, false);
         if n >= t.len() + 4 || preset == Preset::Linear {

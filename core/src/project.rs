@@ -251,19 +251,39 @@ pub enum RunStatus {
     Planned,
     Done,
     Excluded,
+    /// Measured, left out of the fits and used to validate them (to
+    /// compare models).
+    Validation,
+    /// Measured, left out of the fits and used to test the chosen model.
+    Test,
 }
 
 impl RunStatus {
+    pub const ALL: [RunStatus; 5] = [RunStatus::Planned, RunStatus::Done, RunStatus::Validation, RunStatus::Test, RunStatus::Excluded];
+
     pub fn label(self) -> &'static str {
         match self {
             RunStatus::Planned => "Planned",
             RunStatus::Done => "Done",
             RunStatus::Excluded => "Excluded",
+            RunStatus::Validation => "Validation",
+            RunStatus::Test => "Test",
         }
     }
+
+    /// Runs that the models are fitted to (and that designs build on).
+    pub fn is_fitted(self) -> bool {
+        matches!(self, RunStatus::Planned | RunStatus::Done)
+    }
+
+    /// Measured runs left out of the fits to validate or test them.
+    pub fn is_held_out(self) -> bool {
+        matches!(self, RunStatus::Validation | RunStatus::Test)
+    }
+
     pub fn from_label(s: &str) -> Option<RunStatus> {
         let s = s.trim().to_ascii_lowercase();
-        [RunStatus::Planned, RunStatus::Done, RunStatus::Excluded]
+        RunStatus::ALL
             .into_iter()
             .find(|r| !s.is_empty() && r.label().to_ascii_lowercase().starts_with(&s))
     }

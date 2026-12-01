@@ -492,6 +492,8 @@ Item {
         MenuSeparator { visible: root.sheet === "runs"; height: visible ? implicitHeight : 0 }
         MenuItem { text: qsTr("Mark planned"); visible: root.sheet === "runs"; height: visible ? implicitHeight : 0; onTriggered: root.setStatus("Planned") }
         MenuItem { text: qsTr("Mark done"); visible: root.sheet === "runs"; height: visible ? implicitHeight : 0; onTriggered: root.setStatus("Done") }
+        MenuItem { text: qsTr("Use for validation"); visible: root.sheet === "runs"; height: visible ? implicitHeight : 0; onTriggered: root.setStatus("Validation") }
+        MenuItem { text: qsTr("Use for test"); visible: root.sheet === "runs"; height: visible ? implicitHeight : 0; onTriggered: root.setStatus("Test") }
         MenuItem { text: qsTr("Exclude from analysis"); visible: root.sheet === "runs"; height: visible ? implicitHeight : 0; onTriggered: root.setStatus("Excluded") }
     }
 }

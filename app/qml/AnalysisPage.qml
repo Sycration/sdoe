@@ -131,6 +131,17 @@ Item {
         })
     }
 
+    function closeDialogs() { compareDialog.close() }
+
+    // Opens the model comparison (screenshot tours).
+    function openCompare() { compareDialog.show(page.rid, page.envInteractions) }
+
+    // Model averaging in the profiler (screenshot tours).
+    function setAverage(on) {
+        profAverage.checked = on
+        refreshPlots()
+    }
+
     // Band of the profiler: "ci", "pi" or "none" (screenshot tours).
     function setBand(b) {
         profBand.currentIndex = Math.max(0, ["ci", "pi", "none"].indexOf(b))
@@ -155,7 +166,7 @@ Item {
         } else if (t === 2) {
             if (!page.fit) return
             const g = page.gen
-            Api.fetchLatest("plot:profiler", "analysis.plot", { response: page.rid, kind: "profiler", values: page.current, band: profBand.band }, r => {
+            Api.fetchLatest("plot:profiler", "analysis.plot", { response: page.rid, kind: "profiler", values: page.current, band: profBand.band, average: profAverage.checked }, r => {
                 if (g !== page.gen) return
                 profiler.model = r.ok ? r.result.plots : []
                 profiler.prediction = r.ok ? r.result.prediction : null
@@ -293,6 +304,10 @@ Item {
                     MenuItem {
                         text: qsTr("Find best model and transform")
                         onTriggered: Api.run("model.auto", { response: page.rid, env_interactions: page.envInteractions }, r => { page.autoTable = r.table })
+                    }
+                    MenuItem {
+                        text: qsTr("Compare models…")
+                        onTriggered: compareDialog.show(page.rid, page.envInteractions)
                     }
                 }
             }
@@ -585,25 +600,42 @@ Item {
 
                     ColumnLayout {
                         spacing: 4
-                        RowLayout {
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
                             Label {
                                 text: profiler.prediction ? qsTr("Prediction %1").arg(profiler.prediction.y) : ""
                                 font.bold: true
                                 font.pointSize: Qt.application.font.pointSize * 1.2
                             }
                             Label {
+                                height: parent.children[0].height
+                                verticalAlignment: Text.AlignVCenter
                                 text: !profiler.prediction ? "" : profiler.prediction.pi[0] === ""
                                     ? qsTr("95% CI %1 to %2").arg(profiler.prediction.ci[0]).arg(profiler.prediction.ci[1])
                                     : qsTr("95% CI %1 to %2   95% PI %3 to %4").arg(profiler.prediction.ci[0]).arg(profiler.prediction.ci[1]).arg(profiler.prediction.pi[0]).arg(profiler.prediction.pi[1])
                                 color: Theme.muted
                             }
-                            Item { Layout.fillWidth: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            CheckBox {
+                                id: profAverage
+                                text: qsTr("Model average")
+                                onToggled: page.refreshPlots()
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 600
+                                ToolTip.text: profiler.prediction && profiler.prediction.average
+                                              ? qsTr("Weighted by AICc over %1 models with the same transform").arg(profiler.prediction.average.models)
+                                              : qsTr("Average the models of the model search, weighted by AICc")
+                            }
                             FitComboBox {
                                 id: profBand
                                 readonly property string band: ["ci", "pi", "none"][currentIndex]
                                 model: [qsTr("95% confidence band"), qsTr("95% prediction band"), qsTr("No band")]
                                 onActivated: page.refreshPlots()
                             }
+                            Item { Layout.fillWidth: true }
                             Button {
                                 text: qsTr("Center")
                                 onClicked: {
@@ -741,4 +773,6 @@ Item {
             }
         }
     }
+
+    CompareDialog { id: compareDialog }
 }

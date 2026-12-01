@@ -476,6 +476,21 @@ impl Engine {
                     Ok(json!(null))
                 })
             }
+            "runs.validation_split" => {
+                let frac = |key: &str| -> Result<f64, String> {
+                    let v = opt_f64(a, key, 0.0);
+                    if (0.0..1.0).contains(&v) { Ok(v) } else { Err(format!("{key} must be a fraction from 0 to below 1")) }
+                };
+                let (fv, ft) = (frac("validation")?, frac("test")?);
+                if fv + ft >= 1.0 {
+                    return Err("the validation and test fractions leave no runs to fit".into());
+                }
+                let seed = a.get("seed").and_then(|v| v.as_u64()).unwrap_or(1);
+                self.mutate(|p| {
+                    let changed = validation_split(p, fv, ft, seed);
+                    Ok(json!({ "validation": changed.0, "test": changed.1 }))
+                })
+            }
             "runs.set_status" => {
                 let st = RunStatus::from_label(arg_str(a, "status")?).ok_or("bad status")?;
                 let rows = arg_rows(a, "rows")?;
@@ -709,6 +724,7 @@ impl Engine {
                     Ok(json!({ "steps": steps, "formula": format_formula(p, &terms) }))
                 })
             }
+            "model.compare" => self.model_compare(a),
             "model.auto" => {
                 let rid = arg_response(&self.project, a, "response")?;
                 let env = opt_bool(a, "env_interactions", true);
@@ -821,7 +837,7 @@ impl Engine {
 
     fn state(&self) -> Json {
         let p = &self.project;
-        let done = p.runs.iter().filter(|r| r.status == RunStatus::Done).count();
+        let done = p.runs.iter().filter(|r| r.status == RunStatus::Done || r.status.is_held_out()).count();
         json!({
             "title": p.title,
             "notes": p.notes,
@@ -945,7 +961,8 @@ impl Engine {
             "contour" => results::contour(p, &f, rid, factor("x")?, factor("y")?, &current)?,
             "surface" => results::surface(p, &f, rid, factor("x")?, factor("y")?, &current, opt_f64(a, "azimuth", 35.0), opt_f64(a, "elevation", 30.0))?,
             "profiler" => {
-                let (plots, info) = results::profiler(p, &f, rid, &current, results::Band::parse(opt_str(a, "band", "ci"))?);
+                let set = if opt_bool(a, "average", false) { Some(crate::model::validate::averaging_set(p, rid)?) } else { None };
+                let (plots, info) = results::profiler(p, &f, rid, &current, results::Band::parse(opt_str(a, "band", "ci"))?, set.as_deref());
                 return Ok(json!({ "plots": plots, "prediction": info }));
             }
             _ => return Err(format!("unknown plot '{kind}'")),
@@ -969,7 +986,7 @@ impl Engine {
                 Value::Num(x) => (*x as i64).unsigned_abs() as usize + 1_000_000,
             })
         };
-        let active: Vec<&Run> = p.runs.iter().filter(|r| r.status != RunStatus::Excluded).collect();
+        let active: Vec<&Run> = p.runs.iter().filter(|r| r.status.is_fitted()).collect();
         let mut groups: Option<Vec<usize>> = None;
         let points: Vec<Vec<Option<Coded>>> = if preview {
             let g = self.preview.as_ref().ok_or("no design preview")?;
@@ -1328,6 +1345,63 @@ impl Engine {
             .collect();
         let simulation = json!({ "factors": variation, "coefficients": sim.coefficients, "error": sim.error, "runs": sim.runs });
         json!({ "env": env, "fixed": fixed, "goals": goals, "simulation": simulation })
+    }
+
+    /// Table of candidate models for a response, ranked by `rank`.
+    fn model_compare(&self, a: &Map<String, Json>) -> R {
+        use crate::model::validate::{self, FOLDS};
+        let p = &self.project;
+        let rid = arg_response(p, a, "response")?;
+        let cands = validate::compare(p, rid, opt_bool(a, "env_interactions", true))?;
+        let has_val = cands.iter().any(|c| c.validation.is_some());
+        let rank = match opt_str(a, "rank", "auto") {
+            "auto" => if has_val { "validation" } else { "cv" },
+            r @ ("cv" | "validation" | "aicc" | "bic" | "adj_r2" | "pred_r2") => r,
+            r => return Err(format!("unknown rank '{r}' (auto, cv, validation, aicc, bic, adj_r2, pred_r2)")),
+        };
+        if rank == "validation" && !has_val {
+            return Err("no validation runs (set the status of some runs to Validation)".into());
+        }
+        let pred_r2 = |c: &validate::Candidate| if c.fit.glm.is_some() || c.fit.mixed.is_some() { f64::NAN } else { c.fit.pred_r2_original() };
+        // Smaller is better; NaN last.
+        let key = |c: &validate::Candidate| {
+            let v = match rank {
+                "cv" => c.kfold.map_or(f64::NAN, |s| s.rmse),
+                "validation" => c.validation.map_or(f64::NAN, |s| s.rmse),
+                "aicc" => c.fit.aicc,
+                "bic" => c.fit.bic,
+                "adj_r2" => -c.fit.adj_r2,
+                _ => -pred_r2(c),
+            };
+            if v.is_nan() { f64::INFINITY } else { v }
+        };
+        let mut order: Vec<usize> = (0..cands.len()).collect();
+        order.sort_by(|&i, &j| key(&cands[i]).total_cmp(&key(&cands[j])));
+        let mut cols = vec!["#".to_string(), "Transform".into(), "Terms".into(), "Adjusted R²".into(), "Predicted R²".into(), "AICc".into(), "BIC".into(), format!("RMSE ({FOLDS}-fold)")];
+        if has_val {
+            cols.push("Validation RMSE".into());
+        }
+        cols.push("Model".into());
+        let refs: Vec<&str> = cols.iter().map(String::as_str).collect();
+        let mut numeric = vec![true; cols.len()];
+        numeric[1] = false;
+        *numeric.last_mut().unwrap() = false;
+        let mut t = Table::new(&refs, &numeric);
+        let fx = |v: f64, d: usize| if v.is_finite() { format::fixed(v, d) } else { "—".to_string() };
+        let mut out = Vec::new();
+        for (pos, &i) in order.iter().enumerate() {
+            let c = &cands[i];
+            let formula = format_formula(p, &c.terms);
+            let mut row = vec![(pos + 1).to_string(), c.transform.label(), c.terms.len().to_string(), fx(c.fit.adj_r2, 4), fx(pred_r2(c), 4), fx(c.fit.aicc, 2), fx(c.fit.bic, 2), c.kfold.map_or("—".into(), |s| num(s.rmse, 5))];
+            if has_val {
+                row.push(c.validation.map_or("—".into(), |s| num(s.rmse, 5)));
+            }
+            row.push(formula.clone());
+            // The current model is bold.
+            t.push(row, &pos.to_string(), if c.current { "strong" } else { "" });
+            out.push(json!({ "formula": formula, "transform": c.transform.label(), "current": c.current }));
+        }
+        Ok(json!({ "table": t, "candidates": out, "rank": rank }))
     }
 
     /// Monte Carlo simulation around a setting. The settings in the
@@ -1806,6 +1880,28 @@ fn parse_opt_settings(p: &Project, a: &Map<String, Json>) -> Result<OptimizeSett
         }
     }
     Ok(s)
+}
+
+/// Sets the status of measured runs (Done, Validation or Test) at random:
+/// round(fraction x runs) of them Validation and Test, the others Done.
+/// Planned and excluded runs keep their status. Returns the numbers of
+/// validation and test runs.
+pub fn validation_split(p: &mut Project, validation: f64, test: f64, seed: u64) -> (usize, usize) {
+    let mut idx: Vec<usize> = (0..p.runs.len()).filter(|&i| p.runs[i].status == RunStatus::Done || p.runs[i].status.is_held_out()).collect();
+    let n = idx.len();
+    let nv = (validation * n as f64).round() as usize;
+    let nt = ((test * n as f64).round() as usize).min(n - nv.min(n));
+    Rng::new(seed).shuffle(&mut idx);
+    for (k, &i) in idx.iter().enumerate() {
+        p.runs[i].status = if k < nv {
+            RunStatus::Validation
+        } else if k < nv + nt {
+            RunStatus::Test
+        } else {
+            RunStatus::Done
+        };
+    }
+    (nv.min(n), nt)
 }
 
 /// Random run order, randomised within blocks; the runs of a whole plot

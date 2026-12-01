@@ -7,7 +7,7 @@ use super::{GenRun, Generated, Opts, designed, env_factors, level_grid};
 use crate::linalg::{Mat, chol_logdet, cholesky, dot, inverse_spd};
 use crate::constraint::CodedConstraints;
 use crate::model::terms::{ColPart, ModelLayout, Preset, Term, parse_formula, preset_terms};
-use crate::project::{Coded, FactorKind, Project, Role, RunStatus, Value};
+use crate::project::{Coded, FactorKind, Project, Role, Value};
 use crate::rng::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -816,7 +816,7 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     let mut skipped = 0;
     if augment {
         for r in &p.runs {
-            if r.status == RunStatus::Excluded {
+            if !r.status.is_fitted() {
                 continue;
             }
             let pt = p.coded_run(r);
@@ -952,7 +952,7 @@ pub fn next_run(p: &Project, terms: &[Term], env_now: &[Option<Coded>]) -> Resul
     let mut m = Mat::zeros(pc, pc);
     let mut count = 0;
     for r in &p.runs {
-        if r.status == RunStatus::Excluded {
+        if !r.status.is_fitted() {
             continue;
         }
         if let Some(row) = layout.row(&p.coded_run(r)) {
