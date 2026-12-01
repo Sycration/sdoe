@@ -495,17 +495,20 @@ Item {
             }
 
             ColumnLayout {
+                id: plotPane
                 SplitView.fillWidth: true
                 spacing: 4
                 clip: true
                 TabBar {
                     id: tabs
-                    // Tabs as wide as their text, or an equal share of a bar
-                    // narrower than that (the text is then elided); without a
-                    // minimum width the layout keeps the bar inside the pane.
-                    readonly property real share: width / Math.max(1, count)
+                    // Tabs as wide as their text, or an equal share of a pane
+                    // narrower than that (the text is then elided). The share
+                    // and the bar's width come from the pane, not from the
+                    // tabs, so they do not depend on each other.
+                    readonly property real share: plotPane.width / Math.max(1, count)
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                    Layout.preferredWidth: 0
                     onCurrentIndexChanged: page.refreshPlots()
                     TabButton { text: qsTr("Diagnostics"); width: Math.min(implicitWidth, tabs.share) }
                     TabButton { text: qsTr("Effects"); width: Math.min(implicitWidth, tabs.share) }
