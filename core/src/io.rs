@@ -36,6 +36,8 @@ pub fn load_project(text: &str) -> Result<Project, String> {
     }
     let mut p = p;
     validate_project(&mut p)?;
+    // Older versions differ only by fields that take their defaults.
+    p.format = FORMAT_VERSION;
     Ok(p)
 }
 
@@ -165,6 +167,21 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
         if run.responses.values().any(|v| !v.is_finite()) {
             return Err("a run response is not a finite number".into());
         }
+    }
+    for (rid, m) in &p.models {
+        let name = p.responses.iter().find(|r| r.id == *rid).map(|r| r.name.clone()).unwrap_or_else(|| rid.to_string());
+        m.family.check().map_err(|e| format!("the model of response '{name}': {e}"))?;
+        if let Some(t) = m.family.trials {
+            if t == *rid || !rids.contains(&t) {
+                return Err(format!("the model of response '{name}' takes its trials from a response that does not exist"));
+            }
+        }
+        if !m.family.is_normal() && m.transform != Transform::None {
+            return Err(format!("the model of response '{name}' has a transform and a non-normal distribution"));
+        }
+    }
+    for (i, c) in p.constraints.iter().enumerate() {
+        crate::constraint::check(p, c).map_err(|e| format!("constraint {}: {e}", i + 1))?;
     }
     if let Some(d) = &p.design {
         for t in &d.model {

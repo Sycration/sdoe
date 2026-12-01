@@ -48,6 +48,13 @@ fn main() {
         let p = project(conts(5));
         ok(engine(&p).call("design.preview", &json!({"method": "optimal", "options": {"model": "quadratic", "runs": 30, "criterion": "I"}}).to_string()))
     });
+    let p5 = project(conts(5));
+    time("sample size 5f quadratic", 3, || {
+        ok(engine(&p5).call("evaluate.sample_size", &json!({"preset": "quadratic"}).to_string()))
+    });
+    time("sample size 5f quadratic half-width", 3, || {
+        ok(engine(&p5).call("evaluate.sample_size", &json!({"preset": "quadratic", "half_width": 1}).to_string()))
+    });
     let p27 = project(conts(27));
     time("fractional res III 27 factors", 3, || {
         ok(engine(&p27).call("design.preview", &json!({"method": "fractional_factorial", "options": {"resolution": 3}}).to_string()))

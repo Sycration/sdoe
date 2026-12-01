@@ -1,7 +1,8 @@
 //! Design evaluation: efficiencies, prediction variance, correlations,
-//! variance inflation and power.
+//! variance inflation, power (see `power`) and replication.
 
 use super::optimal::Region;
+use super::power::{TermPower, term_powers};
 use super::{designed, env_factors};
 use crate::linalg::{LsqDecomp, Mat, inverse_spd};
 use crate::model::fit::ALIAS_TOL;
@@ -9,6 +10,73 @@ use crate::model::terms::{ColPart, ModelLayout, Term};
 use crate::project::{Coded, Project, Role};
 use crate::rng::Rng;
 use crate::stats;
+
+/// Settings of the power and precision results of an evaluation.
+#[derive(Clone, Copy, Debug)]
+pub struct EvalOptions {
+    /// Effect size to detect, in units of the error standard deviation.
+    pub snr: f64,
+    /// Significance level of the tests.
+    pub alpha: f64,
+    /// Target power for the detectable effect and the sample size.
+    pub target: f64,
+    /// Target half-width of the confidence interval of a predicted mean, in
+    /// units of the error standard deviation.
+    pub half_width: Option<f64>,
+    /// Target fraction of the design space for the half-width.
+    pub fds_target: f64,
+    /// Distribution of the response for power: None for the normal
+    /// distribution. With a GLM, `snr` and `half_width` are on the link
+    /// scale.
+    pub glm: Option<GlmPower>,
+}
+
+/// Response distribution assumed for power: the model information is that
+/// of the least-squares design times the working weight at the baseline
+/// mean, the same for every run (effects small compared with the baseline).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlmPower {
+    pub distribution: crate::project::Distribution,
+    pub link: crate::project::Link,
+    /// Baseline mean: a probability for the binomial, a mean count or value
+    /// otherwise.
+    pub baseline: f64,
+    /// Binomial: trials per run.
+    pub trials: f64,
+    /// Negative binomial: shape theta.
+    pub theta: f64,
+    /// Gamma: coefficient of variation (the dispersion is its square).
+    pub cv: f64,
+}
+
+impl GlmPower {
+    /// Working weight of one run at the baseline mean.
+    pub fn weight(&self) -> f64 {
+        use crate::project::Distribution as D;
+        let mu = self.baseline;
+        let eta = crate::model::glm::linkfun(self.link, mu);
+        let h = 1e-6 * eta.abs().max(1.0);
+        let me = (crate::model::glm::linkinv(self.link, eta + h) - crate::model::glm::linkinv(self.link, eta - h)) / (2.0 * h);
+        match self.distribution {
+            D::Binomial => self.trials * me * me / (mu * (1.0 - mu)),
+            D::Poisson => me * me / mu,
+            D::NegativeBinomial => me * me / (mu + mu * mu / self.theta),
+            D::Gamma => me * me / (self.cv * self.cv * mu * mu),
+            D::Normal => 1.0,
+        }
+    }
+
+    /// Tests use the chi-square distribution (fixed dispersion), not F.
+    pub fn chi_square(&self) -> bool {
+        self.distribution != crate::project::Distribution::Gamma
+    }
+}
+
+impl Default for EvalOptions {
+    fn default() -> Self {
+        EvalOptions { snr: 2.0, alpha: 0.05, target: 0.8, half_width: None, fds_target: 0.8, glm: None }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Evaluation {
@@ -24,9 +92,19 @@ pub struct Evaluation {
     /// Standard error of each kept coefficient in units of sigma.
     pub se_unit: Vec<f64>,
     pub vif: Vec<f64>,
-    pub power: Vec<f64>,
-    /// Labels of the kept columns (aligned with se_unit, vif, power).
+    /// Labels of the kept columns (aligned with se_unit and vif).
     pub kept_labels: Vec<String>,
+    /// Power and detectable effect of each tested term.
+    pub term_power: Vec<TermPower>,
+    /// Degrees of freedom from replicated runs, and the rest of the residual
+    /// degrees of freedom (lack of fit).
+    pub pure_error_df: f64,
+    pub lack_of_fit_df: f64,
+    /// Fraction of the design space where the confidence interval of the
+    /// predicted mean is at most the target half-width, and the scaled
+    /// prediction variance at that half-width; NaN without a target.
+    pub fds_fraction: f64,
+    pub spv_limit: f64,
     /// Correlation matrix of the non-intercept model columns.
     pub corr_labels: Vec<String>,
     pub corr: Mat,
@@ -36,9 +114,11 @@ pub struct Evaluation {
     pub df_resid: f64,
 }
 
-pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr: f64, alpha: f64) -> Result<Evaluation, String> {
+/// Evaluates a set of runs (coded points) for a model.
+pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], o: &EvalOptions) -> Result<Evaluation, String> {
     let layout = ModelLayout::new(p, terms);
-    let rows: Vec<Vec<f64>> = points.iter().filter_map(|pt| layout.row(pt)).collect();
+    let counted: Vec<(&Vec<Option<Coded>>, Vec<f64>)> = points.iter().filter_map(|pt| layout.row(pt).map(|r| (pt, r))).collect();
+    let rows: Vec<Vec<f64>> = counted.iter().map(|(_, r)| r.clone()).collect();
     let n = rows.len();
     let pc = layout.ncols();
     let mut warnings = Vec::new();
@@ -73,24 +153,27 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
     let se_unit: Vec<f64> = (0..r).map(|i| ginv[(i, i)].sqrt()).collect();
     let df_resid = n as f64 - r as f64;
 
-    // Power to detect a coefficient change of snr/2 sigma (an effect of snr
-    // sigma across the coded range for numeric terms).
-    let power: Vec<f64> = d
-        .kept
-        .iter()
-        .enumerate()
-        .map(|(i, _)| {
-            if df_resid <= 0.0 {
-                return f64::NAN;
-            }
-            // Every column, including each effect-coded categorical column,
-            // takes the coefficient snr / 2 (docs/designs.md, "Power").
-            let beta = snr / 2.0;
-            let lambda = beta * beta / ginv[(i, i)];
-            let fcrit = stats::f_quantile(1.0 - alpha, 1.0, df_resid);
-            stats::noncentral_f_sf(fcrit, 1.0, df_resid, lambda)
-        })
-        .collect();
+    let term_power = term_powers(&layout, &d.kept, &ginv, df_resid, o);
+
+    // Replicated runs: equal settings of every factor, as for the lack-of-fit
+    // test of the analysis.
+    let conds = crate::condition::coded_conditions(p);
+    let mut groups: std::collections::HashSet<Vec<i64>> = std::collections::HashSet::new();
+    for (pt, _) in &counted {
+        groups.insert(crate::model::fit::point_key(pt, &crate::condition::activity(&conds, pt)));
+    }
+    let pure_error_df = (n - groups.len()) as f64;
+    let lack_of_fit_df = df_resid - pure_error_df;
+    if df_resid > 0.0 {
+        if pure_error_df == 0.0 {
+            warnings.push("No replicated runs: the error estimate comes from the residual alone, which contains any lack of fit, and lack of fit cannot be tested.".into());
+        } else if lack_of_fit_df > 0.0 && pure_error_df < 4.0 {
+            warnings.push(format!(
+                "Only {} pure-error df from replicated runs: a lack-of-fit test has little power.",
+                pure_error_df
+            ));
+        }
+    }
 
     // Variance inflation from centred columns.
     let pred: Vec<usize> = (0..r).filter(|&i| layout.columns[d.kept[i]].term.is_some()).collect();
@@ -160,7 +243,14 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
         let mut base = vec![None; p.factors.len()];
         let used = layout.factors_used();
         let mut sampled: Vec<(f64, Vec<Option<Coded>>)> = Vec::new();
-        for _ in 0..2000 {
+        // With constraints, points outside the feasible region are drawn
+        // again, so the samples cover the feasible region uniformly.
+        let mut attempts = 0;
+        while sampled.len() < 2000 && attempts < 200_000 {
+            attempts += 1;
+            if region.cons.is_empty() && attempts > 2000 {
+                break;
+            }
             let mut pt = region.random_point(&mut rng, &base);
             for (f, fac) in p.factors.iter().enumerate() {
                 if !used.contains(&f) {
@@ -176,6 +266,10 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
                 if matches!(fac.kind, crate::project::FactorKind::Continuous { .. }) && region.grid[f].len() > 0 {
                     pt[f] = Some(Coded::Num(rng.uniform() * 2.0 - 1.0));
                 }
+            }
+            if !region.feasible(&pt) {
+                base = vec![None; p.factors.len()];
+                continue;
             }
             if let Some(row) = layout.row(&pt) {
                 let v = n as f64 * ginv.quad_form(&row);
@@ -214,6 +308,20 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
     if df_resid <= 0.0 {
         warnings.push("No residual degrees of freedom: the design cannot estimate error for this model.".into());
     }
+    // Precision: the half-width t(1 - alpha/2, df) sigma sqrt(x'M^-1 x) is at
+    // most d where the scaled prediction variance n x'M^-1 x is at most
+    // n (d / t)^2.
+    // A GLM: half-width on the link scale, variance x'M^-1 x / w, and the
+    // normal quantile with a fixed dispersion.
+    let (w, chi2) = o.glm.map(|g| (g.weight(), g.chi_square())).unwrap_or((1.0, false));
+    let (fds_fraction, spv_limit) = match o.half_width {
+        Some(hw) if (df_resid > 0.0 || chi2) && !fds.is_empty() => {
+            let t = if chi2 { stats::normal_quantile(1.0 - o.alpha / 2.0) } else { stats::t_quantile(1.0 - o.alpha / 2.0, df_resid) };
+            let limit = n as f64 * w * (hw / t).powi(2);
+            (fds.iter().filter(|&&v| v <= limit).count() as f64 / fds.len() as f64, limit)
+        }
+        _ => (f64::NAN, f64::NAN),
+    };
     Ok(Evaluation {
         n,
         p: pc,
@@ -226,8 +334,12 @@ pub fn evaluate(p: &Project, points: &[Vec<Option<Coded>>], terms: &[Term], snr:
         g_eff,
         se_unit,
         vif,
-        power,
         kept_labels,
+        term_power,
+        pure_error_df,
+        lack_of_fit_df,
+        fds_fraction,
+        spv_limit,
         corr_labels,
         corr,
         fds,
@@ -295,6 +407,16 @@ fn range_warnings(p: &Project, points: &[Vec<Option<Coded>>]) -> Vec<String> {
             list(&mix_bad)
         ));
     }
+    let cc = crate::constraint::CodedConstraints::new(p);
+    if !cc.is_empty() {
+        let broken: Vec<usize> = points.iter().enumerate().filter(|(_, pt)| !cc.feasible(pt)).map(|(i, _)| i + 1).collect();
+        if !broken.is_empty() {
+            w.push(format!(
+                "Runs that break the constraints (row {}): the prediction variance covers the constrained region only.",
+                list(&broken)
+            ));
+        }
+    }
     w
 }
 
@@ -310,7 +432,7 @@ fn max_prediction_variance(
     region: &Region,
     mut starts: Vec<(f64, Vec<Option<Coded>>)>,
 ) -> f64 {
-    let score = |pt: &[Option<Coded>]| layout.row(pt).map(|row| n as f64 * ginv.quad_form(&row));
+    let score = |pt: &[Option<Coded>]| if region.feasible(pt) { layout.row(pt).map(|row| n as f64 * ginv.quad_form(&row)) } else { None };
     starts.sort_by(|a, b| b.0.total_cmp(&a.0));
     let Some(template) = starts.first().map(|s| s.1.clone()) else { return f64::NAN };
     let numeric: Vec<usize> = (0..coords.len()).filter(|&f| coords[f].len() > 1 && matches!(coords[f][0], Coded::Num(_))).collect();
@@ -327,7 +449,7 @@ fn max_prediction_variance(
         }
         starts.sort_by(|a, b| b.0.total_cmp(&a.0));
     }
-    let mix_cands = if region.mixture.is_empty() { vec![] } else { region.mixture_candidates() };
+    let mix_cands = region.joint_candidates();
     let mut best = starts.first().map(|s| s.0).unwrap_or(f64::NAN);
     for (mut cur, mut pt) in starts.into_iter().take(10) {
         for _ in 0..20 {
@@ -346,17 +468,15 @@ fn max_prediction_variance(
                 }
             }
             for z in &mix_cands {
-                let old: Vec<Option<Coded>> = region.mixture.iter().map(|&f| pt[f]).collect();
-                for (k, &f) in region.mixture.iter().enumerate() {
-                    pt[f] = Some(Coded::Num(z[k]));
-                }
+                let old: Vec<Option<Coded>> = region.joint.iter().map(|&f| pt[f]).collect();
+                region.set_joint(&mut pt, z);
                 match score(&pt) {
                     Some(v) if v > cur + 1e-12 => {
                         cur = v;
                         improved = true;
                     }
                     _ => {
-                        for (k, &f) in region.mixture.iter().enumerate() {
+                        for (k, &f) in region.joint.iter().enumerate() {
                             pt[f] = old[k];
                         }
                     }

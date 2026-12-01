@@ -21,11 +21,19 @@ pub fn fit_for(p: &Project, rid: u64) -> Result<Fit, String> {
 }
 
 pub fn coefficient_table(fit: &Fit) -> Table {
+    // A GLM with a fixed dispersion has z statistics and normal intervals.
+    let z = fit.glm.as_ref().is_some_and(|g| !g.estimated);
     let mut t = Table::new(
-        &["Term", "Coefficient", "Std. error", "t", "p", "95% CI low", "95% CI high", "VIF"],
+        &["Term", "Coefficient", "Std. error", if z { "z" } else { "t" }, "p", "95% CI low", "95% CI high", "VIF"],
         &[false, true, true, true, true, true, true, true],
     );
-    let tq = if fit.df_resid > 0.0 { stats::t_quantile(0.975, fit.df_resid) } else { f64::NAN };
+    let tq = if z {
+        stats::normal_quantile(0.975)
+    } else if fit.df_resid > 0.0 {
+        stats::t_quantile(0.975, fit.df_resid)
+    } else {
+        f64::NAN
+    };
     let layout = fit.layout();
     let mut seen_terms = std::collections::HashSet::new();
     for (ci, col) in layout.columns.iter().enumerate() {
@@ -68,6 +76,9 @@ pub fn coefficient_table(fit: &Fit) -> Table {
 }
 
 pub fn anova_table(fit: &Fit) -> Table {
+    if let Some(g) = &fit.glm {
+        return deviance_table(fit, g);
+    }
     let mut t = Table::new(&["Source", "Sum of squares", "df", "Mean square", "F", "p"], &[false, true, true, true, true, true]);
     let row = |r: &crate::model::fit::AnovaRow| {
         vec![
@@ -103,10 +114,56 @@ pub fn anova_table(fit: &Fit) -> Table {
     t
 }
 
+/// Analysis of deviance of a GLM: the model against the null model, each
+/// term against the model without it (likelihood ratio chi-square, or F
+/// with an estimated dispersion), the residual and the null deviance.
+fn deviance_table(fit: &Fit, g: &crate::model::fit::GlmInfo) -> Table {
+    let stat = if g.estimated { "F" } else { "Chi-square" };
+    let mut t = Table::new(&["Source", "Deviance", "df", stat, "p"], &[false, true, true, true, true]);
+    let row = |r: &crate::model::fit::AnovaRow| {
+        vec![
+            r.source.clone(),
+            if r.df == 0.0 { "0".into() } else { num(r.ss, 6) },
+            num(r.df, 4),
+            if r.f.is_nan() { String::new() } else { format::fixed(r.f, 3) },
+            pval(r.p),
+        ]
+    };
+    t.push(row(&fit.model_row), "", "strong");
+    let layout = fit.layout();
+    for r in &fit.anova {
+        let em = if r.p < 0.05 { "good" } else if r.p > 0.10 { "muted" } else { "" };
+        let tag = r.term.map(|ti| layout.term_labels[ti].clone()).unwrap_or_default();
+        t.push(row(r), &tag, em);
+    }
+    t.push(row(&fit.resid_row), "", "");
+    t.push(vec!["Null".into(), num(g.null_deviance, 6), num(fit.n as f64 - 1.0, 4), String::new(), String::new()], "", "strong");
+    t
+}
+
 /// Fit statistics. With a transform, all but the last pair are on the
 /// transformed scale; the last pair is the predicted R² on the original
 /// scale, as in the automatic model search.
 pub fn stats_pairs(fit: &Fit) -> Vec<(String, String)> {
+    if let Some(g) = &fit.glm {
+        let mut v = vec![
+            ("Runs used".into(), fit.n.to_string()),
+            ("Distribution".into(), format!("{}, {} link{}", g.family.distribution.label(), g.family.link().label().to_lowercase(), if g.family.firth { ", Firth" } else if g.family.quasi { ", quasi-likelihood" } else { "" })),
+            ("Mean".into(), num(fit.mean_y, 5)),
+            ("Deviance".into(), num(fit.sse, 6)),
+            ("Null deviance".into(), num(g.null_deviance, 6)),
+            ("Dispersion".into(), num(fit.mse, 5)),
+            ("Deviance R²".into(), format::fixed(fit.r2, 4)),
+            ("Adjusted deviance R²".into(), format::fixed(fit.adj_r2, 4)),
+            ("Pearson chi-square".into(), num(g.pearson_chi2, 6)),
+            ("AICc".into(), format::fixed(fit.aicc, 2)),
+            ("BIC".into(), format::fixed(fit.bic, 2)),
+        ];
+        if g.family.distribution == crate::project::Distribution::NegativeBinomial {
+            v.insert(6, ("Theta".into(), num(g.theta, 5)));
+        }
+        return v;
+    }
     let mut v = vec![
         ("Runs used".into(), fit.n.to_string()),
         ("Std. deviation".into(), num(fit.rmse(), 5)),
@@ -198,6 +255,33 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
     if inp.skipped_transform > 0 {
         w.push(format!("{} runs have values the transform cannot handle (e.g. ln of 0).", inp.skipped_transform));
     }
+    if inp.skipped_family > 0 {
+        w.push(format!(
+            "{} runs have values the {} distribution cannot take ({}) and are left out.",
+            inp.skipped_family,
+            inp.family.distribution.label().to_lowercase(),
+            match inp.family.distribution {
+                crate::project::Distribution::Binomial if inp.family.trials.is_some() => "successes from 0 to the trials, trials above 0",
+                crate::project::Distribution::Binomial => "values from 0 to 1, or set the trials",
+                crate::project::Distribution::Gamma => "values above 0",
+                _ => "counts of 0 or more",
+            }
+        ));
+    }
+    if let Some(g) = &fit.glm {
+        if g.separated {
+            w.push("Some fitted probabilities are 0 or 1 (complete or quasi-complete separation): coefficients and standard errors grow without bound and their tests are not valid; use the Firth correction or remove terms.".into());
+        } else if !g.converged {
+            w.push(format!("The fit did not converge in {} iterations; the estimates may be inaccurate.", g.iterations));
+        }
+        if !g.estimated && fit.df_resid > 0.0 && g.pearson_chi2 / fit.df_resid > 2.0 && !g.family.firth {
+            w.push(format!(
+                "Overdispersion: the Pearson chi-square is {} times its residual df; the tests assume less variation. Consider an estimated dispersion{}.",
+                format::fixed(g.pearson_chi2 / fit.df_resid, 2),
+                if g.family.distribution == crate::project::Distribution::Poisson { " or the negative binomial distribution" } else { "" }
+            ));
+        }
+    }
     let aliased: Vec<String> = fit
         .layout()
         .columns
@@ -212,7 +296,7 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
     if fit.df_resid <= 0.0 {
         w.push("No residual degrees of freedom: p-values need replicates or fewer terms (see the half-normal plot).".into());
     }
-    if fit.df_resid > 0.0 && fit.press.is_nan() {
+    if fit.glm.is_none() && fit.df_resid > 0.0 && fit.press.is_nan() {
         let full: Vec<String> = fit
             .leverage
             .iter()
@@ -256,7 +340,8 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
         w.push(h);
     }
     if !outliers.is_empty() {
-        w.push(format!("Possible outliers (|externally studentized residual| > {OUTLIER_LIMIT}) at run {}.", outliers.join(", ")));
+        let kind = if fit.glm.is_some() { "likelihood residual" } else { "externally studentized residual" };
+        w.push(format!("Possible outliers (|{kind}| > {OUTLIER_LIMIT}) at run {}.", outliers.join(", ")));
     }
     w
 }
@@ -344,6 +429,21 @@ pub fn fit_summary(p: &Project, rid: u64) -> Result<Json, String> {
     let (terms, tr) = model_for(p, rid);
     let f = fit(gather(p, rid, &terms, tr))?;
     let screen = effects::screen(&f, 0.05);
+    // Significant main effects and two-factor interactions of first-order
+    // terms, for the fold-over suggestion.
+    let layout = f.layout();
+    let significant: Vec<Vec<usize>> = screen
+        .effects
+        .iter()
+        .filter(|e| e.t.abs() > screen.t_crit)
+        .filter_map(|e| {
+            let t = &layout.terms[layout.columns[e.column].term?];
+            (t.0.len() <= 2 && t.0.iter().all(|&(_, pw)| pw == 1)).then(|| t.factors().collect())
+        })
+        .collect();
+    let points: Vec<_> = f.input.rows.iter().map(|&r| p.coded_run(&p.runs[r])).collect();
+    let suggestion = crate::design::augment::suggest_foldover(p, &points, &significant)
+        .map(|s| json!({ "text": s.text, "method": "foldover", "options": { "factor": s.factor } }));
     Ok(json!({
         "response": p.responses[ri].name,
         "formula": format_formula(p, &terms),
@@ -355,6 +455,7 @@ pub fn fit_summary(p: &Project, rid: u64) -> Result<Json, String> {
         "canonical": canonical(p, &f),
         "lenth": { "pse": screen.pse, "me": screen.me, "sme": screen.sme, "used": screen.uses_lenth },
         "df_resid": f.df_resid,
+        "suggestion": suggestion,
     }))
 }
 
@@ -379,8 +480,7 @@ fn factor_label(p: &Project, fi: usize) -> String {
 }
 
 pub fn plot_pred_actual(p: &Project, fit: &Fit, rid: u64) -> Plot {
-    let tr = fit.input.transform;
-    let pred: Vec<f64> = fit.fitted.iter().map(|v| tr.inverse(*v)).collect();
+    let pred: Vec<f64> = fit.fitted.iter().map(|v| fit.response(*v)).collect();
     let act = fit.input.y_raw.clone();
     let mut all = pred.clone();
     all.extend(&act);
@@ -399,6 +499,11 @@ pub fn plot_pred_actual(p: &Project, fit: &Fit, rid: u64) -> Plot {
     }
 }
 
+/// Axis label of the residual plots: R's likelihood residuals for a GLM.
+fn resid_label(fit: &Fit) -> String {
+    if fit.glm.is_some() { "Likelihood residual".into() } else { "Ext. studentized residual".into() }
+}
+
 pub fn plot_resid_fitted(p: &Project, fit: &Fit) -> Plot {
     let r = fit.ext_studentized();
     let xs = fit.fitted.clone();
@@ -412,8 +517,14 @@ pub fn plot_resid_fitted(p: &Project, fit: &Fit) -> Plot {
     s.push(pts);
     Plot {
         title: "Residuals vs predicted".into(),
-        x_label: if fit.input.transform == crate::project::Transform::None { "Predicted".into() } else { "Predicted (transformed)".into() },
-        y_label: "Ext. studentized residual".into(),
+        x_label: if fit.glm.is_some() {
+            "Linear predictor".into()
+        } else if fit.input.transform == crate::project::Transform::None {
+            "Predicted".into()
+        } else {
+            "Predicted (transformed)".into()
+        },
+        y_label: resid_label(fit),
         x: data_axis(&xs, 6),
         y: nice_axis(-lim, lim, 7, true),
         series: s,
@@ -435,7 +546,7 @@ pub fn plot_resid_normal(p: &Project, fit: &Fit) -> Plot {
     let line = Series::new("", "line", vec![ax.min, ax.max], vec![ax.min, ax.max], -2);
     Plot {
         title: "Normal plot of residuals".into(),
-        x_label: "Ext. studentized residual".into(),
+        x_label: resid_label(fit),
         y_label: "Normal quantile".into(),
         x: ax,
         y: data_axis(&q, 6),
@@ -461,7 +572,7 @@ pub fn plot_resid_order(p: &Project, fit: &Fit) -> Plot {
     Plot {
         title: "Residuals vs run order".into(),
         x_label: "Run".into(),
-        y_label: "Ext. studentized residual".into(),
+        y_label: resid_label(fit),
         x: data_axis(&ox, 8),
         y: nice_axis(-lim, lim, 7, true),
         series: vec![Series::new("", "line", ox, oy, -1), Series::new("", "hline", vec![], vec![0.0], -1), h, pts],
@@ -494,6 +605,9 @@ pub fn plot_cooks(p: &Project, fit: &Fit) -> Plot {
 }
 
 pub fn plot_boxcox(fit: &Fit) -> Result<Plot, String> {
+    if fit.glm.is_some() {
+        return Err("the Box-Cox plot applies to responses with the normal distribution".into());
+    }
     let bc = effects::box_cox(fit, 0.05)?;
     let mut s = vec![Series::new("ln(SSE)", "line", bc.lambdas.clone(), bc.ln_sse.clone(), 0)];
     let mut thr = Series::new("", "hline", vec![], vec![bc.threshold], -2);

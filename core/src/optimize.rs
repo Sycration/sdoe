@@ -124,7 +124,14 @@ pub fn response_models(p: &Project) -> (Vec<RespModel>, Vec<String>) {
             problems.push(format!("{} has no fitted model", r.name));
             continue;
         };
-        let (dlo, dhi) = response_range(p, r.id).unwrap_or((0.0, 1.0));
+        // The default limits are the observed range of the modelled
+        // response: for a binomial GLM, the proportions of successes.
+        let (dlo, dhi) = if fit.glm.is_some() && !fit.input.y_raw.is_empty() {
+            let v = &fit.input.y_raw;
+            (v.iter().cloned().fold(f64::INFINITY, f64::min), v.iter().cloned().fold(f64::NEG_INFINITY, f64::max))
+        } else {
+            response_range(p, r.id).unwrap_or((0.0, 1.0))
+        };
         let lower = r.lower.unwrap_or(dlo);
         let upper = r.upper.unwrap_or(dhi);
         let target = r.target.unwrap_or((lower + upper) / 2.0);
@@ -157,6 +164,8 @@ pub struct Problem<'a> {
     pub mix_sum: f64,
     /// Block level combinations; predictions average the model row over them.
     blocks: Vec<Vec<(usize, Coded)>>,
+    /// Constraints of the region; the search stays inside it.
+    pub cons: crate::constraint::CodedConstraints,
 }
 
 /// Levels of the discrete and categorical decision factors for one search.
@@ -365,7 +374,8 @@ impl<'a> Problem<'a> {
                     .collect();
             }
         }
-        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, mix_sum: mix_sum.max(0.0), blocks })
+        let cons = crate::constraint::CodedConstraints::new(p);
+        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, mix_sum: mix_sum.max(0.0), blocks, cons })
     }
 
     /// Prediction of one response on the original scale. With block factors
@@ -396,7 +406,7 @@ impl<'a> Problem<'a> {
             }
             acc.map(|a| a.into_iter().map(|v| v / self.blocks.len() as f64).collect())
         };
-        row.map(|row| m.fit.input.transform.inverse(m.fit.predict_row(&row).0)).unwrap_or(f64::NAN)
+        row.map(|row| m.fit.response(m.fit.predict_row(&row).0)).unwrap_or(f64::NAN)
     }
 
     pub fn evaluate(&self, pt: &[Option<Coded>]) -> Evaluation {
@@ -444,7 +454,13 @@ impl<'a> Problem<'a> {
         Evaluation { d: dsum / wsum, soft: softsum / wsum, responses }
     }
 
+    /// Search score: [`rank`] inside the constrained region, and below
+    /// every feasible point (-1 minus the size of the violation) outside it,
+    /// so that the search moves into the region and stays there.
     fn score(&self, pt: &[Option<Coded>]) -> f64 {
+        if !self.cons.is_empty() && !self.cons.feasible(pt) {
+            return -1.0 - self.cons.violation(pt);
+        }
         let e = self.evaluate(pt);
         rank(e.d, e.soft)
     }
@@ -690,7 +706,9 @@ impl<'a> Problem<'a> {
                         break;
                     }
                 }
-                found.push((pt, s));
+                if self.cons.feasible(&pt) {
+                    found.push((pt, s));
+                }
             }
         }
         // Scores that differ only by rounding (plateaus where every goal is

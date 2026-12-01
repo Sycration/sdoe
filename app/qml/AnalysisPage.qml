@@ -6,6 +6,8 @@ import Sdoe
 // Model building and analysis for one response.
 Item {
     id: page
+    // Asks for a design preview of `method` with `options` on the Design page.
+    signal designRequested(string method, var options)
     property var responses: []
     property var factors: []
     property string rid: ""
@@ -101,6 +103,9 @@ Item {
             if (!formula.activeFocus) formula.text = page.model.formula
             const ti = page.model.transforms.indexOf(page.model.transform)
             if (ti >= 0) transform.currentIndex = ti
+            distribution.currentIndex = Math.max(0, page.model.distributions.indexOf(page.model.distribution))
+            link.currentIndex = Math.max(0, page.model.links.indexOf(page.model.link))
+            trials.currentIndex = 1 + page.model.trial_choices.findIndex(c => c[0] === page.model.trials)
         } else if (!formula.activeFocus) {
             formula.text = ""
         }
@@ -287,7 +292,58 @@ Item {
                 ToolTip.text: qsTr("Adds lower-order terms implied by the formula (A*B adds A and B)")
             }
             FitComboBox {
+                id: distribution
+                Layout.preferredWidth: 150
+                model: page.model ? page.model.distributions : []
+                currentIndex: page.model ? Math.max(0, page.model.distributions.indexOf(page.model.distribution)) : 0
+                onActivated: Api.call("model.set", { response: page.rid, distribution: currentText })
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Distribution of the response")
+            }
+            FitComboBox {
+                id: link
+                visible: !!page.model && page.model.links.length > 1
+                Layout.preferredWidth: 170
+                model: page.model ? page.model.links : []
+                currentIndex: page.model ? Math.max(0, page.model.links.indexOf(page.model.link)) : 0
+                onActivated: Api.call("model.set", { response: page.rid, link: currentText })
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Link function")
+            }
+            FitComboBox {
+                id: trials
+                visible: !!page.model && page.model.distribution === "Binomial"
+                Layout.preferredWidth: 170
+                model: page.model ? [qsTr("1 trial per run")].concat(page.model.trial_choices.map(c => c[1])) : []
+                currentIndex: page.model ? 1 + page.model.trial_choices.findIndex(c => c[0] === page.model.trials) : 0
+                onActivated: Api.call("model.set", { response: page.rid, trials: currentIndex === 0 ? "" : page.model.trial_choices[currentIndex - 1][0] })
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Response that holds the number of trials of each run; the response counts the successes")
+            }
+            CheckBox {
+                visible: !!page.model && (page.model.distribution === "Binomial" || page.model.distribution === "Poisson")
+                text: qsTr("Estimated dispersion")
+                checked: !!page.model && page.model.quasi
+                onToggled: if (Api.call("model.set", { response: page.rid, quasi: checked }) === undefined) checked = !checked
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Quasi-likelihood: the dispersion is estimated from the data, for counts or proportions with more variation than the distribution allows")
+            }
+            CheckBox {
+                visible: !!page.model && ((page.model.distribution === "Binomial" && page.model.link === "Logit") || page.model.distribution === "Poisson")
+                text: qsTr("Firth")
+                checked: !!page.model && page.model.firth
+                onToggled: if (Api.call("model.set", { response: page.rid, firth: checked }) === undefined) checked = !checked
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Firth's bias-reducing correction; gives finite estimates under separation")
+            }
+            FitComboBox {
                 id: transform
+                visible: !page.model || page.model.distribution === "Normal"
                 Layout.preferredWidth: 130
                 model: page.model ? page.model.transforms : []
                 currentIndex: page.model ? Math.max(0, page.model.transforms.indexOf(page.model.transform)) : 0
@@ -329,6 +385,19 @@ Item {
                             text: "⚠ " + modelData
                             color: Theme.warn
                             wrapMode: Text.WordWrap
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !!(page.fit && page.fit.suggestion)
+                        Label {
+                            Layout.fillWidth: true
+                            text: page.fit && page.fit.suggestion ? page.fit.suggestion.text : ""
+                            wrapMode: Text.WordWrap
+                        }
+                        Button {
+                            text: qsTr("Preview fold-over")
+                            onClicked: page.designRequested(page.fit.suggestion.method, page.fit.suggestion.options)
                         }
                     }
                     GridLayout {
@@ -465,7 +534,9 @@ Item {
                                 font.pointSize: Qt.application.font.pointSize * 1.2
                             }
                             Label {
-                                text: profiler.prediction ? qsTr("95% CI %1 to %2   95% PI %3 to %4").arg(profiler.prediction.ci[0]).arg(profiler.prediction.ci[1]).arg(profiler.prediction.pi[0]).arg(profiler.prediction.pi[1]) : ""
+                                text: !profiler.prediction ? "" : profiler.prediction.pi[0] === ""
+                                    ? qsTr("95% CI %1 to %2").arg(profiler.prediction.ci[0]).arg(profiler.prediction.ci[1])
+                                    : qsTr("95% CI %1 to %2   95% PI %3 to %4").arg(profiler.prediction.ci[0]).arg(profiler.prediction.ci[1]).arg(profiler.prediction.pi[0]).arg(profiler.prediction.pi[1])
                                 color: Theme.muted
                             }
                             Item { Layout.fillWidth: true }

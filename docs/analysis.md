@@ -16,6 +16,7 @@ Related documents:
 2. [Worked example](#worked-example)
 3. [Fit statistics](#fit-statistics)
 4. [ANOVA table](#anova-table)
+   - [Generalised linear models](#generalised-linear-models)
 5. [Coefficient table](#coefficient-table)
 6. [Warnings and highlighting](#warnings-and-highlighting)
 7. [Canonical analysis](#canonical-analysis)
@@ -304,6 +305,59 @@ Pitfalls:
 - Replicates that are not independent (repeated measurements of one run) understate the pure error.
 - A model that omits a factor treats runs that differ only in that factor as non-replicates, so they do not contribute to pure error.
 
+## Generalised linear models
+
+With a distribution other than normal ([models](models.md#response-distributions-generalised-linear-models)), the page shows the results of a generalised linear model. They differ from least squares as follows.
+
+**Fit statistics.**
+
+| Statistic | Meaning |
+|---|---|
+| Runs used | Runs in the fit. |
+| Distribution | Distribution and link, with `Firth` or `quasi-likelihood` when set. |
+| Mean | Mean of the response (of the proportions for the binomial). |
+| Deviance | 2 × (log-likelihood of the saturated model − log-likelihood of the model), weighted by the trials for the binomial. The least-squares counterpart is the residual sum of squares. |
+| Null deviance | Deviance of the model with the intercept only. |
+| Theta | Negative binomial only: the shape θ (variance mean + mean² / θ). |
+| Dispersion | 1 for the binomial, Poisson and negative binomial; for the gamma and with an estimated dispersion, the Pearson chi-square divided by the residual df. |
+| Deviance R² | 1 − deviance / null deviance. |
+| Adjusted deviance R² | 1 − (deviance / residual df) / (null deviance / (n − 1)). |
+| Pearson chi-square | Sum of the squared Pearson residuals (y − mean) / sqrt(variance). Near the residual df when the distribution fits; far above it with overdispersion. |
+| AICc, BIC | From the log-likelihood with all constants. The parameters are the coefficients, plus θ (negative binomial) or the dispersion (gamma). Blank with an estimated dispersion. |
+
+Predicted R², PRESS, C.V. and adequate precision do not apply and are not shown.
+
+**Analysis of deviance** (in place of the ANOVA table). Columns: Source, Deviance, df, Chi-square (or F), p.
+
+- **Model**: the null deviance minus the deviance, with df = coefficients − 1.
+- **Term rows**: partial tests. Each term is removed and the model refitted; the deviance rises by the value shown. With a fixed dispersion the rise is a likelihood-ratio chi-square statistic with the df of the term. With an estimated dispersion (gamma, quasi-likelihood), F = (rise / df) / (deviance / residual df), as R's `drop1(test = "F")`. The negative binomial holds θ at its estimate for these refits.
+- **Residual**: the deviance and the residual df. **Null**: the null deviance with n − 1 df.
+- There is no lack-of-fit test.
+
+**Coefficient table.** The coefficients are on the link scale (for the logit link, log odds ratios per coded unit). The standard errors come from the information matrix, multiplied by the root of the dispersion. The column **z** (fixed dispersion: normal p-values and 95% intervals with the normal quantile 1.96) becomes **t** with an estimated dispersion (t with the residual df). The intervals are Wald intervals.
+
+**Warnings** specific to GLMs: values the distribution cannot take; complete or quasi-complete separation (fitted probabilities numerically 0 or 1: use **Firth** or remove terms); a fit that did not converge; overdispersion (Pearson chi-square above 2 times the residual df).
+
+**Diagnostics.** The residual plots use R's likelihood residuals (`rstudent.glm`), divided by the root of the dispersion when it is estimated, against the linear predictor or the run order; outliers are flagged at |residual| > 3.5. Cook's distance uses the Pearson residuals, (r / (1 − h))² h / (dispersion × p), with the leverage h of the weighted fit. Predicted vs actual compares the fitted means with the observed values (proportions for the binomial). The Box-Cox plot applies to the normal distribution only.
+
+**Example.** `bio-germination-binomial-data.sdoe`, response `Germinated` (binomial, logit link, trials `Seeds sown`):
+
+```
+Deviance 9.55811   Null deviance 136.932   Deviance R² 0.9302   Pearson chi-square 9.40032   AICc 104.04
+
+Source     Deviance   df   Chi-square   p
+Model       127.374    5      127.374   < 0.0001
+A           13.7967    1       13.797   0.0002
+B           39.9315    1       39.932   < 0.0001
+C           10.6434    1       10.643   0.0011
+B*C         5.77364    1        5.774   0.0163
+A^2         56.6172    1       56.617   < 0.0001
+Residual    9.55811   12
+Null        136.932   17
+```
+
+The Pearson chi-square (9.4) is close to its 12 residual df: no sign of overdispersion. The R script repeats these numbers with `glm()` ([R script](setup-and-data.md#r-script)).
+
 ## Coefficient table
 
 The table is titled **Coefficients (coded units)**. One row per model column; the intercept is first.
@@ -383,6 +437,8 @@ Warnings appear at the top of the left pane. The exact triggers:
 | X has VIF v: its estimate is correlated with other terms. | VIF > 10 for a term column. |
 | Possible outliers (\|externally studentized residual\| > 3.5) at run N. | Absolute externally studentised residual > 3.5. The run numbers are run orders. |
 | Environment × factor interactions are significant ... | See [below](#environment-x-factor-interaction-note). |
+
+**Fold-over suggestion.** When the runs used in the fit form a regular two-level fraction and significant effects are aliased, a line below the warnings names the aliases and the fold-over that separates them, with a button **Preview fold-over** that opens the Design page with that preview (see [Fold-over](designs.md#fold-over)). Significant effects are the main effects and two-factor interactions whose standardised effect exceeds the reference line of the [Pareto chart](#pareto-chart-of-standardised-effects) (t at α = 0.05, or Lenth's margin of error without residual df). Their aliases are the main effects and two-factor interactions they are confounded with. The program tries the fold-over on all factors and on each single factor, and suggests the one that separates the most aliases, then the one whose combined design has the highest resolution. For example, in a 2^(4-1) fraction with D = ABC and a significant A\*B effect, the line reads *Significant effects are aliased in this fraction (A\*B = C\*D). A fold-over on A separates them.* (with the name of factor A); the fold-over gives the full 2^4 factorial.
 
 ## Canonical analysis
 

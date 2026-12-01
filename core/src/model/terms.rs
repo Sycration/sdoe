@@ -557,16 +557,46 @@ pub fn preset_terms(p: &Project, preset: Preset, env_interactions: bool) -> Vec<
             }
         }
     }
-    // Interactions of a conditional factor with a parent that takes a single
-    // value wherever the factor applies duplicate its main effect.
+    // A term in which a factor applies only where a discrete or categorical
+    // ancestor takes s values, with that ancestor to a power of s or more,
+    // repeats lower-order terms (a polynomial of degree s or more on s
+    // points); s = 1 is the interaction with an ancestor that takes a single
+    // value wherever the factor applies.
     let conds = coded_conditions(p);
     if crate::condition::any(&conds) {
         terms.retain(|t| {
-            t.0.len() < 2 || !t.factors().any(|f| crate::condition::fixed_ancestors(&conds, f).iter().any(|&a| t.power_of(a) > 0))
+            t.0.len() < 2
+                || !t.0.iter().any(|&(f, _)| {
+                    t.0.iter().any(|&(a, k)| a != f && allowed_values(p, &conds, f, a).is_some_and(|s| k as usize >= s))
+                })
         });
     }
     sort_terms(&mut terms);
     terms
+}
+
+/// Number of values of the discrete or categorical factor `a` at which
+/// factor `f` can apply, when the conditions of `f` or of its ancestors
+/// restrict `a`; None for a continuous `a` or without such a condition.
+pub fn allowed_values(p: &Project, conds: &[Option<CodedCond>], f: usize, a: usize) -> Option<usize> {
+    if !matches!(p.factors[a].kind, FactorKind::Discrete { .. } | FactorKind::Categorical { .. }) {
+        return None;
+    }
+    let grid = crate::design::level_grid(p, a, 0);
+    let mut allowed: Vec<bool> = vec![true; grid.len()];
+    let mut restricted = false;
+    let mut cur = f;
+    for _ in 0..conds.len() {
+        let Some(c) = conds.get(cur).and_then(Option::as_ref) else { break };
+        if c.parent == a {
+            restricted = true;
+            for (i, v) in grid.iter().enumerate() {
+                allowed[i] &= c.holds(*v);
+            }
+        }
+        cur = c.parent;
+    }
+    restricted.then(|| allowed.iter().filter(|&&b| b).count())
 }
 
 pub fn combinations(items: &[usize], k: usize) -> Vec<Vec<usize>> {
@@ -606,9 +636,24 @@ pub struct Column {
     pub parts: Vec<ColPart>,
 }
 
+/// Columns of a categorical factor in a term with a conditional factor that
+/// applies only on some of its levels: where the conditional factor applies,
+/// the factor takes only the levels of `allowed`, and the term keeps the
+/// columns of `levels` (the allowed levels except the last one).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Restriction {
+    pub factor: usize,
+    pub allowed: Vec<usize>,
+    pub levels: Vec<usize>,
+    /// Factors of the term whose conditions restrict the levels.
+    pub by: Vec<usize>,
+}
+
 #[derive(Clone, Debug)]
 pub struct ModelLayout {
     pub terms: Vec<Term>,
+    /// Per term: the categorical factors with restricted columns.
+    pub restricted: Vec<Vec<Restriction>>,
     pub term_labels: Vec<String>,
     pub intercept: bool,
     pub columns: Vec<Column>,
@@ -624,6 +669,8 @@ pub struct ModelLayout {
 impl ModelLayout {
     pub fn new(p: &Project, terms: &[Term]) -> ModelLayout {
         let intercept = has_intercept(p, terms);
+        let all_conds = coded_conditions(p);
+        let restricted: Vec<Vec<Restriction>> = terms.iter().map(|t| restrictions(p, &all_conds, terms, intercept, t)).collect();
         let mut columns = Vec::new();
         if intercept {
             columns.push(Column { term: None, label: "Intercept".into(), parts: vec![] });
@@ -637,9 +684,11 @@ impl ModelLayout {
                 let opts: Vec<(ColPart, String)> = match &fac.kind {
                     FactorKind::Categorical { levels } => {
                         let k = levels.len();
-                        (0..k.saturating_sub(1))
-                            .map(|l| (ColPart::Cat { factor: f, level: l, k }, format!("{}[{}]", fac.symbol, levels[l])))
-                            .collect()
+                        let kept: Vec<usize> = match restricted[ti].iter().find(|r| r.factor == f) {
+                            Some(r) => r.levels.clone(),
+                            None => (0..k.saturating_sub(1)).collect(),
+                        };
+                        kept.into_iter().map(|l| (ColPart::Cat { factor: f, level: l, k }, format!("{}[{}]", fac.symbol, levels[l]))).collect()
                     }
                     _ => {
                         let lab = if pw > 1 { format!("{}^{}", fac.symbol, pw) } else { fac.symbol.clone() };
@@ -663,12 +712,11 @@ impl ModelLayout {
             }
         }
         let term_labels = terms.iter().map(|t| term_label(p, t)).collect();
-        let conds = coded_conditions(p);
-        let conds = if crate::condition::any(&conds) { conds } else { Vec::new() };
+        let conds = if crate::condition::any(&all_conds) { all_conds } else { Vec::new() };
         let mixture_linear =
             (0..terms.len()).filter(|&ti| terms[ti].0.len() == 1 && terms[ti].0[0].1 == 1 && p.factors[terms[ti].0[0].0].is_mixture()).collect();
         let mixture = p.factors.iter().map(|f| f.is_mixture()).collect();
-        ModelLayout { terms: terms.to_vec(), term_labels, intercept, columns, conds, mixture_linear, mixture }
+        ModelLayout { terms: terms.to_vec(), restricted, term_labels, intercept, columns, conds, mixture_linear, mixture }
     }
 
     pub fn ncols(&self) -> usize {
@@ -734,6 +782,56 @@ impl ModelLayout {
     pub fn term_columns(&self, ti: usize) -> Vec<usize> {
         self.columns.iter().enumerate().filter(|(_, c)| c.term == Some(ti)).map(|(i, _)| i).collect()
     }
+}
+
+/// Restricted categorical factors of term `t`. A categorical factor G is
+/// restricted when another factor F of the term applies only where G takes
+/// some of its levels (the condition of F, or of an ancestor of F, on G).
+/// Where F does not apply every column of the term is 0, so the columns of G
+/// matter only on the allowed levels S. There, the term's columns together
+/// with the term without G (in the model by hierarchy) span |S| functions
+/// of G, so the term keeps |S| - 1 columns: those of the allowed levels
+/// except the last one. In effect coding these are independent of each
+/// other and of the term without G, so the model has no aliased columns.
+/// Not restricted: a single allowed level (the presets leave such terms
+/// out), or a model without the term without G.
+fn restrictions(p: &Project, conds: &[Option<CodedCond>], terms: &[Term], intercept: bool, t: &Term) -> Vec<Restriction> {
+    let mut out = Vec::new();
+    for &(g, _) in &t.0 {
+        let k = p.factors[g].level_count();
+        if !p.factors[g].is_categorical() || k < 2 {
+            continue;
+        }
+        let mut allowed: Vec<usize> = (0..k).collect();
+        let mut by = Vec::new();
+        for &(f, _) in t.0.iter().filter(|&&(f, _)| f != g) {
+            let mut cur = f;
+            for _ in 0..conds.len() {
+                let Some(c) = conds.get(cur).and_then(Option::as_ref) else { break };
+                if c.parent == g
+                    && let Some(set) = c.level_set()
+                {
+                    allowed.retain(|l| set.contains(l));
+                    if !by.contains(&f) {
+                        by.push(f);
+                    }
+                }
+                cur = c.parent;
+            }
+        }
+        if by.is_empty() || allowed.len() < 2 || allowed.len() == k {
+            continue;
+        }
+        let without = Term(t.0.iter().copied().filter(|&(f, _)| f != g).collect());
+        let lower_present = if without.is_intercept() { intercept } else { terms.contains(&without) };
+        if !lower_present {
+            continue;
+        }
+        let levels = allowed[..allowed.len() - 1].to_vec();
+        by.sort_unstable();
+        out.push(Restriction { factor: g, allowed, levels, by });
+    }
+    out
 }
 
 pub fn term_label_from_layout(layout: &ModelLayout, ti: usize) -> String {

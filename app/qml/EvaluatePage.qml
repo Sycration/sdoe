@@ -10,13 +10,31 @@ Item {
     property int seenRevision: -1
     property int seenPreview: -1
 
-    function evaluate() {
-        if (!snr.valid) return
-        const p = { source: source.currentIndex === 0 ? "runs" : "preview", snr: snr.text }
+    // Parameters of evaluate.run and evaluate.sample_size from the controls.
+    function params() {
+        const p = { source: source.currentIndex === 0 ? "runs" : "preview", snr: snr.text, alpha: alpha.text, power: target.text, half_width: halfWidth.text }
+        if (distribution.currentIndex > 0) {
+            p.distribution = distribution.currentText
+            p.baseline = baseline.text
+            p.trials = trials.text
+            p.theta = theta.text
+            p.cv = cv.text
+        }
         const presets = ["", "linear", "2fi", "quadratic", "cubic", ""]
         if (modelBox.currentIndex === 5) p.formula = formula.text
         else p.preset = presets[modelBox.currentIndex]
         p.env_interactions = envInt.checked
+        return p
+    }
+
+    function controlsValid() {
+        const glm = distribution.currentIndex > 0
+        return snr.valid && alpha.valid && target.valid && halfWidth.valid && (!glm || (baseline.valid && trials.valid && theta.valid && cv.valid))
+    }
+
+    function evaluate() {
+        if (!controlsValid()) return
+        const p = params()
         page.seenRevision = Backend.revision
         page.seenPreview = Api.previewSerial
         Api.fetchLatest("evaluate.run", "evaluate.run", p, r => {
@@ -63,7 +81,37 @@ Item {
                 onToggled: page.evaluate()
             }
             Item { Layout.fillWidth: !formula.visible }
-            Label { text: qsTr("Effect / σ") }
+            Button { text: qsTr("Evaluate"); onClicked: page.evaluate() }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            FitComboBox {
+                id: distribution
+                model: ["Normal", "Binomial", "Poisson", "Negative binomial", "Gamma"]
+                onActivated: page.evaluate()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Distribution of the response, for power")
+            }
+            Label { text: qsTr("Baseline"); visible: distribution.currentIndex > 0 }
+            ValueField {
+                id: baseline
+                visible: distribution.currentIndex > 0
+                text: distribution.currentIndex === 1 ? "0.5" : "10"
+                Layout.preferredWidth: 56
+                onApplied: page.evaluate()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Expected mean of the response: a probability for the binomial, a mean count or value otherwise")
+            }
+            Label { text: qsTr("Trials"); visible: distribution.currentIndex === 1 }
+            ValueField { id: trials; visible: distribution.currentIndex === 1; text: "1"; Layout.preferredWidth: 48; onApplied: page.evaluate() }
+            Label { text: qsTr("θ"); visible: distribution.currentIndex === 3 }
+            ValueField { id: theta; visible: distribution.currentIndex === 3; text: "1"; Layout.preferredWidth: 48; onApplied: page.evaluate() }
+            Label { text: qsTr("CV"); visible: distribution.currentIndex === 4 }
+            ValueField { id: cv; visible: distribution.currentIndex === 4; text: "0.3"; Layout.preferredWidth: 48; onApplied: page.evaluate() }
+            Label { text: distribution.currentIndex > 0 ? qsTr("Effect (link scale)") : qsTr("Effect / σ") }
             ValueField {
                 id: snr
                 text: "2"
@@ -71,9 +119,41 @@ Item {
                 onApplied: page.evaluate()
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
-                ToolTip.text: qsTr("Size of the effect to detect, in units of the error standard deviation, for the power column")
+                ToolTip.text: qsTr("Size of the effect to detect, in units of the error standard deviation")
             }
-            Button { text: qsTr("Evaluate"); onClicked: page.evaluate() }
+            Label { text: qsTr("α") }
+            ValueField {
+                id: alpha
+                text: "0.05"
+                Layout.preferredWidth: 56
+                onApplied: page.evaluate()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Significance level of the tests")
+            }
+            Label { text: qsTr("Target power") }
+            ValueField {
+                id: target
+                text: "0.8"
+                Layout.preferredWidth: 56
+                onApplied: page.evaluate()
+            }
+            Label { text: qsTr("Half-width / σ") }
+            ValueField {
+                id: halfWidth
+                allowEmpty: true
+                Layout.preferredWidth: 56
+                onApplied: page.evaluate()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Largest acceptable half-width of the confidence interval of a predicted mean, in units of the error standard deviation")
+            }
+            Item { Layout.fillWidth: true }
+            Button {
+                text: qsTr("Sample size…")
+                enabled: page.controlsValid()
+                onClicked: Api.run("evaluate.sample_size", page.params(), r => { sizeDialog.study = r; sizeDialog.open() })
+            }
         }
 
         Label {
@@ -133,6 +213,12 @@ Item {
                         Layout.preferredHeight: implicitHeight
                         table: page.result ? page.result.table : null
                     }
+                    ResultTable {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        visible: rows > 0
+                        table: page.result ? page.result.power : null
+                    }
                 }
             }
 
@@ -150,6 +236,44 @@ Item {
                     Layout.preferredHeight: 2
                     plot: page.result ? page.result.fds : null
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: sizeDialog
+        property var study: null
+        title: qsTr("Sample size")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(900, Overlay.overlay ? Overlay.overlay.width - 40 : 900)
+        height: Math.min(implicitHeight, Overlay.overlay ? Overlay.overlay.height - 40 : implicitHeight)
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+            Label {
+                Layout.fillWidth: true
+                text: sizeDialog.study ? sizeDialog.study.formula : ""
+                font.family: "monospace"
+                wrapMode: Text.WrapAnywhere
+                color: Theme.muted
+            }
+            Repeater {
+                model: sizeDialog.study ? sizeDialog.study.notes : []
+                delegate: Label {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    text: "⚠ " + modelData
+                    color: Theme.warn
+                    wrapMode: Text.WordWrap
+                }
+            }
+            ResultTable {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: implicitHeight
+                table: sizeDialog.study ? sizeDialog.study.table : null
             }
         }
     }

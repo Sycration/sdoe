@@ -1,0 +1,673 @@
+{
+  "format": 2,
+  "title": "Silicone sealant: constrained mixture with cure temperature",
+  "notes": "Formulation of a one-part silicone sealant: a polymer, a filler and a plasticiser in mass fractions that add up to 1, cured at a temperature between 20 and 60 °C. One run is one batch of 500 g, cured as test sheets for 7 days. The region is constrained: besides the component bounds (polymer 0.40 to 0.80, filler 0.10 to 0.45, plasticiser 0.05 to 0.30), filler and plasticiser together stay at or below 0.5 (extrusion), and the filler may exceed twice the plasticiser by at most 0.2 (Filler - 2*Plasticiser >= -0.2, against brittle sheets). Design: I-optimal, 18 runs, for the Scheffé quadratic model with the linear blending terms crossed with the cure temperature (A*D + B*D; C*D follows from the mixture total). Every run lies inside the constrained region (Setup page, Constraints); the average prediction variance over that region is 0.23634. Record for each batch: hardness (Shore A, target 30) and elongation at break (%). DATA ARE SIMULATED for this example. The planted model: the filler raises the hardness strongly, more so at higher cure temperature; the plasticiser raises the elongation, the filler lowers it; higher cure temperature lowers the elongation of polymer-rich blends. Stored models: the design model for both responses. The optimiser searches inside the constrained region.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Polymer",
+      "units": "fraction",
+      "kind": {
+        "type": "mixture",
+        "low": 0.4,
+        "high": 0.8
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Filler",
+      "units": "fraction",
+      "kind": {
+        "type": "mixture",
+        "low": 0.1,
+        "high": 0.45
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Plasticiser",
+      "units": "fraction",
+      "kind": {
+        "type": "mixture",
+        "low": 0.05,
+        "high": 0.3
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Cure temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 20.0,
+        "high": 60.0
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 5,
+      "name": "Hardness",
+      "units": "Shore A",
+      "goal": "target",
+      "lower": 20.0,
+      "target": 30.0,
+      "upper": 40.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 6,
+      "name": "Elongation",
+      "units": "%",
+      "goal": "maximize",
+      "lower": 300.0,
+      "target": null,
+      "upper": 700.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 14,
+      "std_order": 8,
+      "run_order": 1,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.75,
+        "2": 0.1,
+        "3": 0.15,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 29.8,
+        "6": 596.0
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 4,
+      "run_order": 2,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.8,
+        "2": 0.15,
+        "3": 0.05,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 35.1,
+        "6": 514.0
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 16,
+      "run_order": 3,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.684436982374,
+        "2": 0.148630907274,
+        "3": 0.166932110352,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 26.4,
+        "6": 628.0
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 13,
+      "run_order": 4,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.6,
+        "2": 0.275,
+        "3": 0.125,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 39.9,
+        "6": 446.0
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 12,
+      "run_order": 5,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.65,
+        "2": 0.3,
+        "3": 0.05,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 38.2,
+        "6": 489.0
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 6,
+      "run_order": 6,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.5,
+        "2": 0.45,
+        "3": 0.05,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 44.6,
+        "6": 368.0
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 11,
+      "run_order": 7,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.616192934815,
+        "2": 0.280145622661,
+        "3": 0.103661442524,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 41.4,
+        "6": 458.0
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 17,
+      "run_order": 8,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.6,
+        "2": 0.275,
+        "3": 0.125,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 34.5,
+        "6": 545.0
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 14,
+      "run_order": 9,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.8,
+        "2": 0.15,
+        "3": 0.05,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 29.1,
+        "6": 600.0
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 15,
+      "run_order": 10,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.5,
+        "2": 0.266666666667,
+        "3": 0.233333333333,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 31.1,
+        "6": 572.0
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 10,
+      "run_order": 11,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.5,
+        "2": 0.358333333333,
+        "3": 0.141666666667,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 38.4,
+        "6": 471.0
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 18,
+      "run_order": 12,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.6,
+        "2": 0.275,
+        "3": 0.125,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 35.6,
+        "6": 538.0
+      },
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 3,
+      "run_order": 13,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.75,
+        "2": 0.1,
+        "3": 0.15,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 28.4,
+        "6": 594.0
+      },
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 2,
+      "run_order": 14,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.8,
+        "2": 0.1,
+        "3": 0.1,
+        "4": 20.0
+      },
+      "responses": {
+        "5": 25.4,
+        "6": 638.0
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 5,
+      "run_order": 15,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.5,
+        "2": 0.358333333333,
+        "3": 0.141666666667,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 46.1,
+        "6": 427.0
+      },
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 1,
+      "run_order": 16,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.5,
+        "2": 0.45,
+        "3": 0.05,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 52.1,
+        "6": 320.0
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 9,
+      "run_order": 17,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.65,
+        "2": 0.3,
+        "3": 0.05,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 44.8,
+        "6": 400.0
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 7,
+      "run_order": 18,
+      "point_type": "optimal",
+      "status": "done",
+      "settings": {
+        "1": 0.5,
+        "2": 0.266666666667,
+        "3": 0.233333333333,
+        "4": 60.0
+      },
+      "responses": {
+        "5": 35.4,
+        "6": 533.0
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "5": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "6": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Optimal (custom)",
+    "notes": [
+      "I-optimal design: 18 runs for a model with 8 coefficients.",
+      "D-efficiency 1.831%, A = 596, average prediction variance 0.2364.",
+      "With mixture components, D-efficiency stays far below 100 % even for the best designs (it is relative to an orthogonal design on the coded ±1 cube); compare it only between designs for the same model."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "constraints": [
+    {
+      "type": "linear",
+      "terms": [
+        [
+          2,
+          1.0
+        ],
+        [
+          3,
+          1.0
+        ]
+      ],
+      "op": "<=",
+      "rhs": 0.5
+    },
+    {
+      "type": "linear",
+      "terms": [
+        [
+          2,
+          1.0
+        ],
+        [
+          3,
+          -2.0
+        ]
+      ],
+      "op": ">=",
+      "rhs": -0.2
+    }
+  ],
+  "next_id": 25
+}

@@ -13,6 +13,7 @@ Each response has its own model: a list of terms and a response transform. The t
 - [Hierarchy](#hierarchy)
 - [Coded and actual units](#coded-and-actual-units)
 - [Response transforms](#response-transforms)
+- [Response distributions (generalised linear models)](#response-distributions-generalised-linear-models)
 - [Model selection](#model-selection)
 - [Automatic model and transform search](#automatic-model-and-transform-search)
 - [Equations](#equations)
@@ -30,7 +31,12 @@ The row at the top of the Analysis page holds the model controls.
 | **Apply** | Parses the formula and replaces the terms of the model. The transform stays. |
 | **Model** menu | Presets, selection and the automatic search (see below). |
 | **Hierarchical** | When checked (default), **Apply** adds every missing lower-order term. See [Hierarchy](#hierarchy). |
-| Transform list | Sets the response transform: `None`, `Ln`, `Log10`, `Square root`, `Inverse`. |
+| Distribution list | Sets the distribution of the response: `Normal` (default; least squares), `Binomial`, `Poisson`, `Negative binomial`, `Gamma`. See [Response distributions](#response-distributions-generalised-linear-models). |
+| Link list | Binomial only: `Logit` (default), `Probit`, `Complementary log-log`. |
+| Trials list | Binomial only: `1 trial per run` (responses from 0 to 1, such as pass/fail) or the response that holds the number of trials of each run (the response then counts the successes). |
+| **Estimated dispersion** | Binomial and Poisson: estimates the dispersion from the data (quasi-likelihood). |
+| **Firth** | Binomial with the logit link, and Poisson: Firth's bias-reducing correction. |
+| Transform list | Normal distribution only. Sets the response transform: `None`, `Ln`, `Log10`, `Square root`, `Inverse`. |
 
 Items of the **Model** menu:
 
@@ -43,7 +49,7 @@ Items of the **Model** menu:
 | **Include environment × factor interactions** | Check box. When checked, the four presets above and the pool of **Find best model and transform** also contain environment × factor interactions. Default: unchecked. |
 | **Stepwise selection (AICc)** | Stepwise term selection by AICc. |
 | **Backward elimination (p > 0.10)** | Backward elimination by p-value with a threshold of 0.10. |
-| **Find best model and transform** | Automatic search over transforms and terms, ranked by predicted R². |
+| **Find best model and transform** | Automatic search over transforms and terms, ranked by predicted R² (for other distributions: over terms, ranked by AICc). |
 
 Every change refits the model at once. The fit statistics, tables, equation and plots on the page show the new model. **Edit > Undo** reverts a model change.
 
@@ -263,6 +269,38 @@ How to read the plot for the choice of a transform:
 - The Box-Cox profile is calculated for the current model terms and is available only when all response values are positive.
 
 Example: response `Spindle power` of the face milling example. The note on the plot reads `Best λ = 0.15, 95% CI 0 to 0.3. Recommended: Ln.` The stored model uses `Ln`. For `Ester yield` in the esterification example the note reads `Best λ = 0.2, 95% CI -3 to 3. Recommended: None.` The interval is as wide as the search range. No transform is favoured.
+
+## Response distributions (generalised linear models)
+
+By default a response is modelled with the normal distribution and least squares. Pass/fail results, proportions of successes and counts of defects follow other distributions: their variance depends on the mean and their values are bounded. A generalised linear model (GLM) describes such a response with a distribution and a link function: the link of the mean is the linear model, `g(mean) = b0 + b1 A + …`. The formula language, coding, presets, hierarchy and term selection are the same as for the normal distribution.
+
+| Distribution | Response | Variance | Links | Use for |
+|---|---|---|---|---|
+| Binomial | Proportion of successes from 0 to 1, or the number of successes with a trials response | mean (1 − mean) / trials | Logit (default), Probit, Complementary log-log | Pass/fail, germinated seeds out of those sown, defective parts out of a batch |
+| Poisson | Count, 0 or more | mean | Log | Defects per part, events per period |
+| Negative binomial | Count, 0 or more | mean + mean² / θ | Log | Counts that vary more than the Poisson allows |
+| Gamma | Value above 0 | dispersion × mean² | Log | Times, strengths or concentrations whose spread grows with the mean |
+
+- **Trials.** For the binomial, the trials list names the response that holds the number of trials of each run (for example `Seeds sown`); the response counts the successes (for example `Germinated`), and the model describes the proportion. Without a trials response each run is one trial, and the response must lie between 0 and 1.
+- **Values the distribution cannot take** are left out with a warning: successes outside 0 to the trials, trials of 0 or less, negative counts, gamma values of 0 or less.
+- **Estimated dispersion** (quasi-likelihood). The binomial and Poisson distributions fix the variance by the mean. When the data vary more (the Pearson chi-square well above its residual df; the Analysis page warns above 2 times), the option estimates a dispersion factor from the Pearson statistic: the estimates stay, the standard errors grow by its square root, and the tests use t and F. There is no likelihood, so AICc and BIC are blank. For counts, the negative binomial distribution is the alternative with a likelihood.
+- **Firth correction.** With a binary response, a factor can separate the outcomes completely (every run at one level passes, every run at the other fails). The estimates then grow without bound and a warning appears. The Firth correction maximises the penalised likelihood l(β) + ½ log det(X'WX), which gives finite estimates; it also reduces the bias of small samples. For the binomial with the logit link and for the Poisson.
+- **Transforms** apply to the normal distribution only; choosing another distribution sets the transform to None.
+
+**Fitting.** Iteratively reweighted least squares, as R's `glm()`; the negative binomial shape θ by maximum likelihood, alternating with the fit, as `MASS::glm.nb()`. Columns that the runs cannot estimate are aliased as for least squares. Stepwise selection uses the AICc of the likelihood (θ of the negative binomial and the dispersion of the gamma count as parameters), backward elimination the likelihood ratio test (or F with an estimated dispersion), and the automatic search ranks candidates by AICc without transforms. The [Analysis page](analysis.md#generalised-linear-models) describes the results.
+
+**Predictions.** The fitted value is the inverse link of the linear predictor: a probability for the binomial, a mean count or value otherwise. The 95% confidence interval of the mean is formed on the link scale (normal quantile, or t with an estimated dispersion) and mapped through the inverse link, so it stays within the range of the response. A GLM has no prediction interval for a single new run. The profiler, contour and surface plots, the optimiser and **Next run** use the mean on the response scale.
+
+**Equations** give the link-scale form and the solved form, for example `logit(Germinated) = …` and `Germinated = 1/(1 + exp(-(…)))`; code syntaxes (Python, C, Excel) give the solved form.
+
+**Example.** The project `bio-germination-binomial-data.sdoe` counts germinated seeds out of 40 to 60 seeds per tray. With the distribution Binomial, the trials `Seeds sown` and the model `A + B + C + B*C + A^2`, in coded units:
+
+```
+logit(Germinated) = 0.730836 + 0.369797 * A + 0.626317 * B + 0.323047 * C + 0.270779 * B * C - 1.08801 * A^2
+Germinated = 1/(1 + exp(-(0.730836 + 0.369797 * A + 0.626317 * B + 0.323047 * C + 0.270779 * B * C - 1.08801 * A^2)))
+```
+
+At the centre point the germination probability is 0.675 (95% CI 0.627 to 0.720). The project `mfg-solder-defects-counts-data.sdoe` holds defect counts: with the Poisson distribution the Analysis page warns of overdispersion (Pearson chi-square 2.70 times its residual df), and the stored model uses the negative binomial.
 
 ### Predictions and statistics under a transform
 
@@ -622,7 +660,10 @@ A conditional factor applies only when a parent factor meets a condition (see [s
 
 - Every column that contains the factor is 0 where the factor does not apply: the coded centre for a numeric factor, no contrast for a categorical factor. The effects of the factor are estimated from the runs where it applies.
 - A run where the factor does not apply has no value for it.
-- Presets leave out the product of a conditional factor with a parent (or an ancestor) that takes a single value wherever the factor applies. The column would repeat the main effect of the conditional factor.
+- Presets leave out the product of a conditional factor with a parent (or an ancestor) that takes a single value wherever the factor applies. The column would repeat the main effect of the conditional factor. More generally, when the factor applies only where a discrete or categorical parent takes s values, presets leave out the products with that parent to a power of s or more (a polynomial of degree s on s points repeats lower powers): for `F` with condition `N <= 2` and the discrete levels 1, 2, 3, 4 of `N`, the cubic preset has `N*F` but not `N^2*F`.
+- When the factor applies on several, but not all, levels of a categorical parent (or ancestor), the product of the factor with that parent has one column fewer than the levels where the factor applies, instead of one column fewer than all levels. Only those levels matter in the product, and together with the main effect of the factor they allow that many separate slopes. The columns are those of the allowed levels except the last one in the level list, so the model has no aliased columns and fits the same values as the full coding would. This holds when the term without the parent (for example the main effect of the factor) is in the model, as presets and the hierarchy option ensure.
+
+  Example: `Flow` applies when `Gas != Air`, with `Gas` levels Air, N2 and Ar. Of the term `Gas*Flow`, only the column `Gas[N2]*Flow` remains (Air is not allowed, and Ar is the last allowed level). Where Flow applies, the slope of Flow is the coefficient of `Flow` plus or minus the coefficient of `Gas[N2]*Flow` for N2 and Ar. In the [R script](setup-and-data.md#r-script), the matrix variable `Gas_Flow` holds the kept columns of `Gas` for this term. Power for such a term uses pairs of allowed levels (see [designs](designs.md#power-table)).
 - Equations in actual units have one equation per region, labelled with the condition.
 - The coded equation begins with a note that terms with the factor are 0 where the factor does not apply. The note is a comment in `Python` (`#`), `C / C++ / Rust` (`//`) and `LaTeX` (`%`) output, plain text in `Plain text` output, and left out of `Excel` output.
 

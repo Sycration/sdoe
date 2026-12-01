@@ -2,7 +2,7 @@
 
 use super::terms::{ModelLayout, Term};
 use crate::linalg::{LsqDecomp, Mat, dot, inverse_spd};
-use crate::project::{Coded, Project, RunStatus, Transform};
+use crate::project::{Coded, Distribution, Family, Project, RunStatus, Transform};
 use crate::stats;
 use std::collections::HashMap;
 
@@ -35,6 +35,14 @@ pub struct FitInput {
     /// the effects of such factors.
     pub lenth_factor: Vec<bool>,
     pub transform_dropped_y: Vec<f64>,
+    /// Distribution of the response; for non-normal ones `y` and `y_raw`
+    /// hold the response (the proportion of successes for the binomial).
+    pub family: Family,
+    /// Prior weights: the trials of binomial responses, otherwise 1.
+    pub weights: Vec<f64>,
+    /// Runs whose response the distribution cannot take (negative counts,
+    /// proportions outside 0 to 1, missing trials).
+    pub skipped_family: usize,
     pub skipped_missing_factor: usize,
     pub skipped_missing_response: usize,
     pub skipped_transform: usize,
@@ -51,6 +59,11 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
     let mut dropped_x = Mat::zeros(0, layout.ncols());
     let mut dropped_y = Vec::new();
     let conds = crate::condition::coded_conditions(p);
+    let family = p.models.get(&response_id).map(|m| m.family.clone()).unwrap_or_default();
+    // Transforms apply to the normal distribution only.
+    let transform = if family.is_normal() { transform } else { Transform::None };
+    let mut weights = Vec::new();
+    let mut sfam = 0;
     let (mut smf, mut smr, mut st, mut ex) = (0, 0, 0, 0);
     for (ri, run) in p.runs.iter().enumerate() {
         if run.status == RunStatus::Excluded {
@@ -70,6 +83,30 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
             smf += 1;
             continue;
         };
+        // Response and prior weight for the distribution.
+        let (yv, wv) = match family.distribution {
+            Distribution::Normal => (yv, 1.0),
+            Distribution::Binomial => {
+                let trials = match family.trials {
+                    Some(tid) => run.responses.get(&tid).copied().unwrap_or(f64::NAN),
+                    None => 1.0,
+                };
+                if !(trials > 0.0 && trials.is_finite() && yv >= 0.0 && yv <= trials) {
+                    sfam += 1;
+                    continue;
+                }
+                (yv / trials, trials)
+            }
+            Distribution::Poisson | Distribution::NegativeBinomial if yv < 0.0 => {
+                sfam += 1;
+                continue;
+            }
+            Distribution::Gamma if yv <= 0.0 => {
+                sfam += 1;
+                continue;
+            }
+            _ => (yv, 1.0),
+        };
         let yt = transform.apply(yv);
         if !yt.is_finite() {
             st += 1;
@@ -80,6 +117,7 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         x.push_row(&row);
         y.push(yt);
         y_raw.push(yv);
+        weights.push(wv);
         rows.push(ri);
         points.push(point_key(&point, &crate::condition::activity(&conds, &point)));
     }
@@ -110,6 +148,9 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         rows,
         points,
         transform,
+        family,
+        weights,
+        skipped_family: sfam,
         skipped_missing_factor: smf,
         skipped_missing_response: smr,
         skipped_transform: st,
@@ -119,7 +160,7 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
 
 /// Key of a design point for replicate grouping: numeric settings rounded to
 /// 1e-7 in coded units, categorical levels by index.
-fn point_key(point: &[Option<Coded>], active: &[Option<bool>]) -> Vec<i64> {
+pub(crate) fn point_key(point: &[Option<Coded>], active: &[Option<bool>]) -> Vec<i64> {
     const MISSING: i64 = i64::MIN;
     const INACTIVE: i64 = i64::MIN + 1;
     point
@@ -181,6 +222,29 @@ pub struct Fit {
     pub model_row: AnovaRow,
     pub resid_row: AnovaRow,
     pub lack_of_fit: Option<(AnovaRow, AnovaRow)>,
+    /// Generalised linear model results; None for the normal distribution.
+    /// With a GLM, `fitted` is the linear predictor, `resid` the deviance
+    /// residuals, `sse` the deviance, `sst` the null deviance, `mse` the
+    /// dispersion and `xtx_inv` (X'WX)^-1.
+    pub glm: Option<GlmInfo>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GlmInfo {
+    pub family: Family,
+    /// Fitted means (proportions for the binomial).
+    pub mu: Vec<f64>,
+    pub pearson: Vec<f64>,
+    pub null_deviance: f64,
+    pub pearson_chi2: f64,
+    pub loglik: f64,
+    pub theta: f64,
+    pub converged: bool,
+    pub iterations: usize,
+    pub separated: bool,
+    /// The dispersion is estimated (t and F tests) rather than 1 (z and
+    /// chi-square tests).
+    pub estimated: bool,
 }
 
 pub struct Prediction {
@@ -218,6 +282,9 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
     }
     if pcols == 0 {
         return Err("the model has no terms".into());
+    }
+    if !input.family.is_normal() {
+        return fit_glm(input);
     }
     let x = &input.x;
     let y = &input.y;
@@ -462,10 +529,172 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         lack_of_fit,
         decomp,
         input,
+        glm: None,
+    })
+}
+
+/// Generalised linear model fit: IRLS on the estimable columns, deviance
+/// tests of each term by refitting without it (likelihood ratio, or F with
+/// an estimated dispersion), and the null model with the intercept only.
+fn fit_glm(input: FitInput) -> Result<Fit, String> {
+    use super::glm;
+    let fam = input.family.clone();
+    fam.check()?;
+    let n = input.y.len();
+    let pcols = input.layout.ncols();
+    let x = &input.x;
+    let y = &input.y;
+    let m = &input.weights;
+    let decomp = LsqDecomp::new(x, ALIAS_TOL);
+    let rank = decomp.rank();
+    let xs = x.select_cols(&decomp.kept);
+    let g = glm::fit(&xs, y, m, &fam, None)?;
+    let theta = (fam.distribution == Distribution::NegativeBinomial).then_some(g.theta);
+    let df_resid = n as f64 - rank as f64;
+    let phi = glm::dispersion(&fam, &g, df_resid);
+    let estimated = glm::estimated_dispersion(&fam);
+    let mut coef = vec![f64::NAN; pcols];
+    let mut aliased = vec![true; pcols];
+    let mut se = vec![f64::NAN; pcols];
+    let mut t = vec![f64::NAN; pcols];
+    let mut p = vec![f64::NAN; pcols];
+    for (k, &c) in decomp.kept.iter().enumerate() {
+        coef[c] = g.beta[k];
+        aliased[c] = false;
+        se[c] = (phi * g.cov_unscaled[(k, k)]).sqrt();
+        t[c] = coef[c] / se[c];
+        p[c] = if estimated { stats::t_two_sided_p(t[c], df_resid) } else { stats::normal_two_sided_p(t[c]) };
+    }
+    // Variance inflation from the design, as for the normal distribution.
+    let mut vif = vec![f64::NAN; pcols];
+    let intercept = input.layout.intercept;
+    let pred_cols: Vec<usize> = decomp.kept.iter().cloned().filter(|&c| input.layout.columns[c].term.is_some()).collect();
+    if !pred_cols.is_empty() && n > 1 {
+        let mut xc = x.select_cols(&pred_cols);
+        if intercept {
+            for j in 0..xc.cols {
+                let mn = stats::mean(&xc.col(j));
+                for i in 0..xc.rows {
+                    xc[(i, j)] -= mn;
+                }
+            }
+        }
+        let gm = xc.gram();
+        if let Some(gi) = inverse_spd(&gm) {
+            for (j, &c) in pred_cols.iter().enumerate() {
+                vif[c] = gi[(j, j)] * gm[(j, j)];
+            }
+        }
+    }
+    // Deviance of a refit on some columns (theta held for the negative
+    // binomial).
+    let refit = |cols: &[usize]| -> Option<(f64, usize)> {
+        if cols.is_empty() {
+            return None;
+        }
+        let xr = x.select_cols(cols);
+        let d = LsqDecomp::new(&xr, ALIAS_TOL);
+        let xk = xr.select_cols(&d.kept);
+        glm::fit(&xk, y, m, &fam, theta).ok().map(|r| (r.deviance, d.rank()))
+    };
+    let test = |source: String, dev_r: f64, df: f64, term: Option<usize>| -> AnovaRow {
+        let dd = (dev_r - g.deviance).max(0.0);
+        let (stat, pv) = if df <= 0.0 {
+            (f64::NAN, f64::NAN)
+        } else if estimated {
+            let f = (dd / df) / (g.deviance / df_resid);
+            (f, stats::f_sf(f, df, df_resid))
+        } else {
+            (dd, stats::chisq_sf(dd, df))
+        };
+        AnovaRow { source, ss: dd, df, ms: if df > 0.0 { dd / df } else { f64::NAN }, f: stat, p: pv, term }
+    };
+    // Null model: the intercept only.
+    let ones = Mat::from_rows(&vec![vec![1.0]; n]);
+    let null_dev = glm::fit(&ones, y, m, &fam, theta).map(|r| r.deviance).unwrap_or(f64::NAN);
+    let model_row = test("Model".into(), null_dev, rank as f64 - 1.0, None);
+    let layout = &input.layout;
+    let mut anova = Vec::new();
+    for ti in 0..layout.terms.len() {
+        let tcols = layout.term_columns(ti);
+        let reduced: Vec<usize> = decomp.kept.iter().cloned().filter(|c| !tcols.contains(c)).collect();
+        let (dev_r, rank_r) = match refit(&reduced) {
+            Some(v) => v,
+            None => (null_dev, 1),
+        };
+        let df = rank as f64 - rank_r as f64;
+        anova.push(test(crate::model::terms::term_label_from_layout(layout, ti), dev_r, df, Some(ti)));
+    }
+    let resid_row = AnovaRow { source: "Residual".into(), ss: g.deviance, df: df_resid, ms: phi, f: f64::NAN, p: f64::NAN, term: None };
+    let pearson_chi2: f64 = g.pearson.iter().map(|r| r * r).sum();
+    let r2 = if null_dev > 0.0 { 1.0 - g.deviance / null_dev } else { f64::NAN };
+    let adj_r2 = if null_dev > 0.0 && df_resid > 0.0 { 1.0 - (g.deviance / df_resid) / (null_dev / (n as f64 - 1.0)) } else { f64::NAN };
+    let k = glm::parameter_count(&fam, rank);
+    let nf = n as f64;
+    let aic = -2.0 * g.loglik + 2.0 * k;
+    let aicc = if nf - k - 1.0 > 0.0 { aic + 2.0 * k * (k + 1.0) / (nf - k - 1.0) } else { f64::NAN };
+    let bic = -2.0 * g.loglik + k * nf.ln();
+    // A quasi-likelihood has no likelihood, so no AIC or BIC (as in R).
+    let (aicc, bic) = if fam.quasi { (f64::NAN, f64::NAN) } else { (aicc, bic) };
+    let mean_y = stats::mean(&input.y_raw);
+    Ok(Fit {
+        n,
+        rank,
+        coef,
+        aliased,
+        se,
+        t,
+        p,
+        vif,
+        xtx_inv: g.cov_unscaled.clone(),
+        fitted: g.eta.clone(),
+        resid: g.dev_resid.clone(),
+        leverage: g.leverage.clone(),
+        sse: g.deviance,
+        sst: null_dev,
+        df_resid,
+        mse: phi,
+        r2,
+        adj_r2,
+        pred_r2: f64::NAN,
+        press: f64::NAN,
+        mean_y,
+        cv: f64::NAN,
+        adeq_precision: f64::NAN,
+        aicc,
+        bic,
+        anova,
+        model_row,
+        resid_row,
+        lack_of_fit: None,
+        glm: Some(GlmInfo {
+            family: fam,
+            mu: g.mu.clone(),
+            pearson: g.pearson.clone(),
+            null_deviance: null_dev,
+            pearson_chi2,
+            loglik: g.loglik,
+            theta: g.theta,
+            converged: g.converged,
+            iterations: g.iterations,
+            separated: g.separated,
+            estimated,
+        }),
+        decomp,
+        input,
     })
 }
 
 impl Fit {
+    /// Response value of a linear predictor: the inverse link of a GLM, or
+    /// the inverse transform.
+    pub fn response(&self, eta: f64) -> f64 {
+        match &self.glm {
+            Some(g) => super::glm::linkinv(g.family.link(), eta),
+            None => self.input.transform.inverse(eta),
+        }
+    }
+
     pub fn layout(&self) -> &ModelLayout {
         &self.input.layout
     }
@@ -489,6 +718,17 @@ impl Fit {
     pub fn predict_point(&self, point: &[Option<Coded>], alpha: f64) -> Option<Prediction> {
         let row = self.layout().row(point)?;
         let (yt, se) = self.predict_row(&row);
+        if let Some(g) = &self.glm {
+            // Interval on the link scale, mapped to the response scale; a
+            // GLM has no prediction interval for a single new run.
+            let q = if g.estimated {
+                if self.df_resid > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, self.df_resid) } else { f64::NAN }
+            } else {
+                stats::normal_quantile(1.0 - alpha / 2.0)
+            };
+            let (a, b) = (self.response(yt - q * se), self.response(yt + q * se));
+            return Some(Prediction { y: self.response(yt), y_t: yt, se_fit: se, ci: (a.min(b), a.max(b)), pi: (f64::NAN, f64::NAN) });
+        }
         let tq = if self.df_resid > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, self.df_resid) } else { f64::NAN };
         let s = self.rmse();
         let tr = self.input.transform;
@@ -509,8 +749,20 @@ impl Fit {
             .collect()
     }
 
-    /// Externally studentised residuals.
+    /// Externally studentised residuals. For a GLM, R's likelihood
+    /// residuals (`rstudent.glm`), divided by the root of the dispersion
+    /// when it is estimated.
     pub fn ext_studentized(&self) -> Vec<f64> {
+        if let Some(g) = &self.glm {
+            let s = if g.estimated { self.mse.sqrt() } else { 1.0 };
+            return self
+                .resid
+                .iter()
+                .zip(&g.pearson)
+                .zip(&self.leverage)
+                .map(|((d, r), h)| if *h < 1.0 - 1e-10 { d.signum() * (d * d + h * r * r / (1.0 - h)).sqrt() / s } else { f64::NAN })
+                .collect();
+        }
         let df = self.df_resid;
         self.studentized()
             .into_iter()
@@ -523,6 +775,10 @@ impl Fit {
 
     pub fn cooks_distance(&self) -> Vec<f64> {
         let p = self.rank as f64;
+        if let Some(g) = &self.glm {
+            // R's cooks.distance.glm, from the Pearson residuals.
+            return g.pearson.iter().zip(&self.leverage).map(|(r, h)| (r / (1.0 - h)).powi(2) * h / (self.mse * p)).collect();
+        }
         self.studentized()
             .into_iter()
             .zip(&self.leverage)
@@ -532,6 +788,9 @@ impl Fit {
 
     /// Leave-one-out predictions on the original scale.
     pub fn loo_predictions(&self) -> Vec<f64> {
+        if self.glm.is_some() {
+            return vec![f64::NAN; self.n];
+        }
         let tr = self.input.transform;
         self.input
             .y

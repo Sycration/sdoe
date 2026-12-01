@@ -285,7 +285,13 @@ ApplicationWindow {
             onImportRequested: win.showImport()
             onExportRequested: win.showExport(csvDialog, "export.csv", "text", "runs.csv")
         }
-        AnalysisPage { id: analysisPage }
+        AnalysisPage {
+            id: analysisPage
+            onDesignRequested: (method, options) => {
+                tabs.currentIndex = 1
+                designPage.showMethod(method, options)
+            }
+        }
         OptimizePage { id: optimizePage }
         EvaluatePage {}
     }

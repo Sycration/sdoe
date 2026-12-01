@@ -1,0 +1,510 @@
+{
+  "format": 1,
+  "title": "Powder coating cure: screening fraction and fold-over",
+  "notes": "Cure of a polyester powder coating on steel panels in a pilot oven. One run is one panel, coated, cured and tested by falling-weight impact (ASTM D2794). Five factors are screened: oven temperature, cure time, film thickness, catalyst level and line speed. Stage 1: the 2^(5-2) fraction of 8 runs, resolution III (D = AB, E = AC), for the linear model. On the Evaluate page, an effect of 3 σ has 60.5 % power for each main effect (Effect / σ = 3): enough to find large effects, not to tell a main effect from the two-factor interactions it is aliased with. Stage 2 depends on the analysis of stage 1: when significant effects are aliased, the Analysis page suggests a fold-over (Design page, Augment group), run as a second block. Record for each panel: impact resistance (largest drop height × weight without cracking). Stage 2 (block 2, point type foldover): the Analysis page of stage 1 reported \"Significant effects are aliased in this fraction (A = B*D, A = C*E, B = A*D, C = A*E, D = A*B, E = A*C). A fold-over on all factors separates them.\" The fold-over from that suggestion was added as block 2. DATA ARE SIMULATED for this example. The planted effects: oven temperature and cure time raise the impact resistance, with a strong temperature by time interaction; thicker films lower it; catalyst and line speed have small effects. Block 2 is 1.5 kg·cm higher (a new batch of powder). Stored model: main effects, A*B and the block.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Oven temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 160.0,
+        "high": 200.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Cure time",
+      "units": "min",
+      "kind": {
+        "type": "continuous",
+        "low": 8.0,
+        "high": 16.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Film thickness",
+      "units": "µm",
+      "kind": {
+        "type": "continuous",
+        "low": 60.0,
+        "high": 90.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Catalyst",
+      "units": "% w/w",
+      "kind": {
+        "type": "continuous",
+        "low": 0.5,
+        "high": 1.5
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "Line speed",
+      "units": "m/min",
+      "kind": {
+        "type": "continuous",
+        "low": 15.0,
+        "high": 35.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 15,
+      "symbol": "F",
+      "name": "Block",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "1",
+          "2"
+        ]
+      },
+      "role": "block"
+    }
+  ],
+  "responses": [
+    {
+      "id": 6,
+      "name": "Impact resistance",
+      "units": "kg·cm",
+      "goal": "maximize",
+      "lower": 40.0,
+      "target": null,
+      "upper": 90.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 12,
+      "std_order": 6,
+      "run_order": 1,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 8.0,
+        "3": 90.0,
+        "4": 0.5,
+        "5": 35.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 52.1
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 7,
+      "run_order": 2,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 16.0,
+        "3": 90.0,
+        "4": 0.5,
+        "5": 15.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 46.6
+      },
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 2,
+      "run_order": 3,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 8.0,
+        "3": 60.0,
+        "4": 0.5,
+        "5": 15.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 57.4
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 5,
+      "run_order": 4,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 8.0,
+        "3": 90.0,
+        "4": 1.5,
+        "5": 15.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 57.3
+      },
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 3,
+      "run_order": 5,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 16.0,
+        "3": 60.0,
+        "4": 0.5,
+        "5": 35.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 53.3
+      },
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 1,
+      "run_order": 6,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 8.0,
+        "3": 60.0,
+        "4": 1.5,
+        "5": 35.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 64.6
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 8,
+      "run_order": 7,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 16.0,
+        "3": 90.0,
+        "4": 1.5,
+        "5": 35.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 78.9
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 4,
+      "run_order": 8,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 16.0,
+        "3": 60.0,
+        "4": 1.5,
+        "5": 15.0,
+        "15": "1"
+      },
+      "responses": {
+        "6": 83.8
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 10,
+      "run_order": 9,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 8.0,
+        "3": 60.0,
+        "4": 1.5,
+        "5": 35.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 59.1
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 13,
+      "run_order": 10,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 8.0,
+        "3": 90.0,
+        "4": 1.5,
+        "5": 15.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 52.5
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 11,
+      "run_order": 11,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 16.0,
+        "3": 90.0,
+        "4": 1.5,
+        "5": 35.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 52.9
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 14,
+      "run_order": 12,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 16.0,
+        "3": 90.0,
+        "4": 0.5,
+        "5": 15.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 80.1
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 12,
+      "run_order": 13,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 200.0,
+        "2": 16.0,
+        "3": 60.0,
+        "4": 0.5,
+        "5": 35.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 84.3
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 16,
+      "run_order": 14,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 8.0,
+        "3": 90.0,
+        "4": 0.5,
+        "5": 35.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 59.2
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 15,
+      "run_order": 15,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 8.0,
+        "3": 60.0,
+        "4": 0.5,
+        "5": 15.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 64.5
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 9,
+      "run_order": 16,
+      "point_type": "foldover",
+      "status": "done",
+      "settings": {
+        "1": 160.0,
+        "2": 16.0,
+        "3": 60.0,
+        "4": 1.5,
+        "5": 15.0,
+        "15": "2"
+      },
+      "responses": {
+        "6": 56.9
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "6": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            15,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Fold-over",
+    "notes": [
+      "Added to a previous Fractional factorial (2-level) design.",
+      "Fold-over on all factors: the mirror image of the 8 existing runs.",
+      "Together with the existing runs: 2^(5-1) fraction, 16 runs, resolution IV.",
+      "Alias structure (up to three-factor interactions):",
+      "  B + CDE",
+      "  C + BDE",
+      "  D + BCE",
+      "  E + BCD",
+      "  BC + DE",
+      "  BD + CE",
+      "  BE + CD",
+      "The new runs form block 2; the existing runs become block 1."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 24
+}

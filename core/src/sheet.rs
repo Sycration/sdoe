@@ -1,4 +1,4 @@
-//! Spreadsheet views of project data (factors, responses, runs) with cell
+//! Spreadsheet views of project data (factors, responses, runs, constraints) with cell
 //! editing, row operations and clipboard text exchange. Frontends render
 //! the cells and send edits back as text.
 
@@ -77,8 +77,54 @@ pub fn get(p: &Project, name: &str) -> Result<Sheet, String> {
         "factors" => Ok(factors_sheet(p)),
         "responses" => Ok(responses_sheet(p)),
         "runs" => Ok(runs_sheet(p)),
+        "constraints" => Ok(constraints_sheet(p)),
         _ => Err(format!("unknown sheet '{name}'")),
     }
+}
+
+fn constraints_sheet(p: &Project) -> Sheet {
+    let columns = vec![
+        col(
+            "Constraint",
+            "text",
+            "text",
+            vec![],
+            false,
+            "A linear inequality in actual units, e.g. 2*A + B <= 10, or a combination to exclude, e.g. not (M = Air and T > 50)",
+        ),
+        col("Type", "meta", "none", vec![], false, ""),
+        col("Runs breaking it", "meta", "none", vec![], true, "Runs (not excluded) that do not satisfy the constraint"),
+    ];
+    let cc = crate::constraint::CodedConstraints::new(p);
+    let mut rows = Vec::new();
+    for (ci, c) in p.constraints.iter().enumerate() {
+        let n = crate::constraint::breaking_runs(p, &cc, ci).len();
+        rows.push(vec![
+            cell(crate::constraint::format(p, c), "normal", true),
+            cell(c.kind_label(), "readonly", false),
+            cell(n.to_string(), if n > 0 { "warn" } else { "readonly" }, false),
+        ]);
+    }
+    rows.push(vec![cell("", "placeholder", true), cell("", "placeholder", false), cell("", "placeholder", false)]);
+    Sheet { columns, rows, placeholder: true }
+}
+
+fn set_constraint(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), String> {
+    if c != 0 {
+        return Err("only the constraint text can be edited".into());
+    }
+    let t = text.trim();
+    if row >= p.constraints.len() {
+        if !t.is_empty() {
+            let parsed = crate::constraint::parse(p, t)?;
+            p.constraints.push(parsed);
+        }
+    } else if t.is_empty() {
+        p.constraints.remove(row);
+    } else {
+        p.constraints[row] = crate::constraint::parse(p, t)?;
+    }
+    Ok(())
 }
 
 fn factors_sheet(p: &Project) -> Sheet {
@@ -200,10 +246,14 @@ fn runs_sheet(p: &Project) -> Sheet {
     columns.push(col("Note", "text", "text", vec![], false, ""));
     let conds = crate::condition::coded_conditions(p);
     let conditional = crate::condition::any(&conds);
+    let cc = crate::constraint::CodedConstraints::new(p);
     let mut rows = Vec::new();
     for (ri, run) in p.runs.iter().enumerate() {
         let excluded = run.status == RunStatus::Excluded;
         let act = if conditional { crate::condition::run_activity(p, &conds, ri) } else { Vec::new() };
+        // Factors of the constraints the run breaks.
+        let breaking: Vec<u64> =
+            if cc.is_empty() { Vec::new() } else { cc.broken(&p.coded_run(run)).into_iter().flat_map(|ci| p.constraints[ci].factor_ids()).collect() };
         let st = |s: &'static str| if excluded { "excluded" } else { s };
         let mut row = vec![
             cell(run.run_order.to_string(), st("readonly"), false),
@@ -234,6 +284,7 @@ fn runs_sheet(p: &Project) -> Sheet {
                         }
                         _ => "normal",
                     };
+                    let state = if state == "normal" && breaking.contains(&f.id) { "warn" } else { state };
                     row.push(cell(text, st(state), true));
                 }
             }
@@ -259,6 +310,7 @@ pub fn set(p: &mut Project, name: &str, row: usize, c: usize, text: &str) -> Res
         "factors" => p.factors.len(),
         "responses" => p.responses.len(),
         "runs" => p.runs.len(),
+        "constraints" => p.constraints.len(),
         _ => return Err(format!("unknown sheet '{name}'")),
     };
     if row > entries {
@@ -268,6 +320,7 @@ pub fn set(p: &mut Project, name: &str, row: usize, c: usize, text: &str) -> Res
         "factors" => set_factor(p, row, c, text),
         "responses" => set_response(p, row, c, text),
         "runs" => set_run(p, row, c, text),
+        "constraints" => set_constraint(p, row, c, text),
         _ => Err(format!("unknown sheet '{name}'")),
     }
 }
@@ -349,7 +402,7 @@ fn convert_runs(p: &mut Project, fi: usize) {
         let terms = from_specs(p, &spec.terms);
         let ok: Vec<_> = terms.into_iter().filter(|t| crate::model::terms::validate_term(p, t).is_ok()).collect();
         let s = crate::model::terms::to_specs(p, &ok);
-        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform });
+        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone() });
     }
 }
 
@@ -462,6 +515,7 @@ fn set_factor(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), S
                     // Same count: positional rename; otherwise keep matching values.
                     if lv.len() == old.len() {
                         crate::condition::rename_levels(p, id, &old, &lv);
+                        crate::constraint::rename_levels(p, id, &old, &lv);
                         for run in p.runs.iter_mut() {
                             if let Some(Value::Text(v)) = run.settings.get(&id).cloned() {
                                 if let Some(i) = old.iter().position(|o| *o == v) {
@@ -486,6 +540,7 @@ fn set_factor(p: &mut Project, row: usize, c: usize, text: &str) -> Result<(), S
         _ => return Err("invalid column".into()),
     }
     crate::condition::prune(p);
+    crate::constraint::prune(p);
     Ok(())
 }
 
@@ -719,6 +774,7 @@ pub fn delete_rows(p: &mut Project, name: &str, rows: &[usize]) -> Result<(), St
                 p.optimize.env.remove(&id);
                 p.optimize.fixed.remove(&id);
                 crate::condition::prune(p);
+                crate::constraint::prune(p);
             }
             "responses" if r < p.responses.len() => {
                 let id = p.responses[r].id;
@@ -727,11 +783,21 @@ pub fn delete_rows(p: &mut Project, name: &str, rows: &[usize]) -> Result<(), St
                     run.responses.remove(&id);
                 }
                 p.models.remove(&id);
+                // Binomial models that counted their trials in it get one
+                // trial per run.
+                for m in p.models.values_mut() {
+                    if m.family.trials == Some(id) {
+                        m.family.trials = None;
+                    }
+                }
             }
             "runs" if r < p.runs.len() => {
                 p.runs.remove(r);
             }
-            "factors" | "responses" | "runs" => {}
+            "constraints" if r < p.constraints.len() => {
+                p.constraints.remove(r);
+            }
+            "factors" | "responses" | "runs" | "constraints" => {}
             _ => return Err(format!("unknown sheet '{name}'")),
         }
     }
@@ -755,6 +821,7 @@ pub fn insert_row(p: &mut Project, name: &str, at: usize) -> Result<(), String> 
             let r = p.runs.remove(i);
             p.runs.insert(at.min(p.runs.len()), r);
         }
+        "constraints" => return Err("type a constraint in the empty row to add one".into()),
         _ => return Err(format!("unknown sheet '{name}'")),
     }
     Ok(())
@@ -790,7 +857,8 @@ pub fn clear(p: &mut Project, name: &str, top: usize, left: usize, bottom: usize
     if entries == 0 || s.columns.is_empty() || top > bottom || left > right {
         return Ok(());
     }
-    for r in top..=bottom.min(entries - 1) {
+    // Bottom to top: clearing a constraint removes its row.
+    for r in (top..=bottom.min(entries - 1)).rev() {
         for c in left..=right.min(s.columns.len() - 1) {
             let cell = &s.rows[r][c];
             if cell.editable && !cell.text.is_empty() {
@@ -816,6 +884,7 @@ pub fn paste(p: &mut Project, name: &str, row: usize, c: usize, text: &str) -> R
                 "runs" => r.min(p.runs.len()),
                 "factors" => r.min(p.factors.len()),
                 "responses" => r.min(p.responses.len()),
+                "constraints" => r.min(p.constraints.len()),
                 _ => r,
             };
             if let Err(e) = set(p, name, target_row, c + j, v) {

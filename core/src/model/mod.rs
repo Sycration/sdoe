@@ -3,5 +3,6 @@
 pub mod effects;
 pub mod equation;
 pub mod fit;
+pub mod glm;
 pub mod select;
 pub mod terms;

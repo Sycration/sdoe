@@ -44,7 +44,8 @@ pub fn default_terms(p: &Project) -> Vec<Term> {
 
 pub fn set_model(p: &mut Project, rid: u64, terms: &[Term], transform: Transform) {
     let specs = crate::model::terms::to_specs(p, terms);
-    p.models.insert(rid, ModelSpec { terms: specs, transform });
+    let family = p.models.get(&rid).map(|m| m.family.clone()).unwrap_or_default();
+    p.models.insert(rid, ModelSpec { terms: specs, transform, family });
 }
 
 pub fn fit_response(p: &Project, rid: u64) -> Result<Fit, String> {

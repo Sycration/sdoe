@@ -225,6 +225,16 @@ pre{{background:#f5f5f5;padding:8px;overflow-x:auto}}.warn{{color:#a04000}}h2{{b
         t.push(row, "", "");
     }
     b.push_str(&t.to_html());
+    if !p.constraints.is_empty() {
+        b.push_str("<h2>Constraints</h2>");
+        let cc = crate::constraint::CodedConstraints::new(p);
+        let mut t = Table::new(&["Constraint", "Type", "Runs breaking it"], &[false, false, true]);
+        for (ci, c) in p.constraints.iter().enumerate() {
+            let n = crate::constraint::breaking_runs(p, &cc, ci).len();
+            t.push(vec![crate::constraint::format(p, c), c.kind_label().into(), n.to_string()], "", "");
+        }
+        b.push_str(&t.to_html());
+    }
     if let Some(d) = &p.design {
         b.push_str(&format!("<h2>Design: {}</h2>", esc(&d.method)));
         b.push_str("<pre>");

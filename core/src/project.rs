@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const FORMAT_VERSION: u32 = 1;
+/// Version of the project file format. Version 2 added `constraints`,
+/// version 3 the `family` of models; older files load with their defaults.
+pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -420,6 +422,135 @@ pub struct ModelSpec {
     pub terms: Vec<TermSpec>,
     #[serde(default)]
     pub transform: Transform,
+    /// Distribution of the response (format version 3); normal when left out.
+    #[serde(default, skip_serializing_if = "Family::is_normal")]
+    pub family: Family,
+}
+
+/// Distribution of a response.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Distribution {
+    #[default]
+    Normal,
+    Binomial,
+    Poisson,
+    NegativeBinomial,
+    Gamma,
+}
+
+impl Distribution {
+    pub fn all() -> [Distribution; 5] {
+        [Distribution::Normal, Distribution::Binomial, Distribution::Poisson, Distribution::NegativeBinomial, Distribution::Gamma]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Distribution::Normal => "Normal",
+            Distribution::Binomial => "Binomial",
+            Distribution::Poisson => "Poisson",
+            Distribution::NegativeBinomial => "Negative binomial",
+            Distribution::Gamma => "Gamma",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Distribution> {
+        let t = s.trim().to_ascii_lowercase().replace(['-', '_'], " ");
+        Distribution::all().into_iter().find(|d| d.label().to_ascii_lowercase() == t)
+    }
+
+    /// Links the distribution allows; the first is the default.
+    pub fn links(self) -> &'static [Link] {
+        match self {
+            Distribution::Normal => &[Link::Identity],
+            Distribution::Binomial => &[Link::Logit, Link::Probit, Link::Cloglog],
+            Distribution::Poisson | Distribution::NegativeBinomial | Distribution::Gamma => &[Link::Log],
+        }
+    }
+}
+
+/// Link function of a generalised linear model.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Link {
+    Identity,
+    Logit,
+    Probit,
+    Cloglog,
+    Log,
+}
+
+impl Link {
+    pub fn label(self) -> &'static str {
+        match self {
+            Link::Identity => "Identity",
+            Link::Logit => "Logit",
+            Link::Probit => "Probit",
+            Link::Cloglog => "Complementary log-log",
+            Link::Log => "Log",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Link> {
+        let t = s.trim().to_ascii_lowercase();
+        [Link::Identity, Link::Logit, Link::Probit, Link::Cloglog, Link::Log]
+            .into_iter()
+            .find(|l| l.label().to_ascii_lowercase() == t || format!("{l:?}").to_ascii_lowercase() == t)
+    }
+}
+
+/// Distribution, link and fitting options of a response's model.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+pub struct Family {
+    #[serde(default)]
+    pub distribution: Distribution,
+    /// None: the default link of the distribution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Link>,
+    /// Binomial: id of the response that holds the number of trials of each
+    /// run (the response then counts successes). None: one trial per run,
+    /// responses between 0 and 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trials: Option<u64>,
+    /// Binomial and Poisson: dispersion estimated from the Pearson
+    /// statistic (quasi-likelihood) instead of fixed at 1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quasi: bool,
+    /// Binomial (logit) and Poisson: Firth's bias-reducing penalised
+    /// likelihood.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub firth: bool,
+}
+
+impl Family {
+    pub fn is_normal(&self) -> bool {
+        self.distribution == Distribution::Normal
+    }
+
+    pub fn link(&self) -> Link {
+        self.link.unwrap_or(self.distribution.links()[0])
+    }
+
+    /// Checks the combination of options.
+    pub fn check(&self) -> Result<(), String> {
+        let d = self.distribution;
+        if !d.links().contains(&self.link()) {
+            return Err(format!("the {} distribution does not use the {} link", d.label().to_lowercase(), self.link().label().to_lowercase()));
+        }
+        if self.trials.is_some() && d != Distribution::Binomial {
+            return Err("only binomial responses have trials".into());
+        }
+        if self.quasi && !matches!(d, Distribution::Binomial | Distribution::Poisson) {
+            return Err("an estimated dispersion (quasi-likelihood) applies to binomial and Poisson responses".into());
+        }
+        if self.firth && !matches!((d, self.link()), (Distribution::Binomial, Link::Logit) | (Distribution::Poisson, Link::Log)) {
+            return Err("the Firth correction applies to binomial responses with the logit link and to Poisson responses".into());
+        }
+        if self.firth && self.quasi {
+            return Err("the Firth correction and an estimated dispersion cannot be combined".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -475,6 +606,9 @@ pub struct Project {
     pub design: Option<DesignInfo>,
     #[serde(default)]
     pub optimize: OptimizeSettings,
+    /// Constraints on the region (format version 2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub constraints: Vec<crate::constraint::Constraint>,
     pub next_id: u64,
 }
 
@@ -491,6 +625,7 @@ impl Default for Project {
             mixture_total: 1.0,
             design: None,
             optimize: OptimizeSettings::default(),
+            constraints: Vec::new(),
             next_id: 1,
         }
     }

@@ -1,13 +1,16 @@
 //! Experimental design generators.
 
+pub mod augment;
 pub mod evaluate;
 pub mod factorial;
 pub mod mixture;
 pub mod optimal;
+pub mod power;
 pub mod rsm;
 pub mod screening;
 pub mod space;
 pub mod taguchi;
+pub mod vertices;
 
 use crate::model::terms::Term;
 use crate::project::{Coded, FactorKind, Project, Role, Value};
@@ -39,6 +42,10 @@ pub struct Generated {
     pub model: Vec<Term>,
     /// Runs that already exist in the project and stay as they are (augmentation).
     pub keeps_existing: bool,
+    /// Number of new blocks the runs form after the existing blocks
+    /// (`GenRun::block` counts from 0 within them); 0 for designs that set
+    /// the blocks themselves.
+    pub new_blocks: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -565,7 +572,110 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         available: a,
         reason: r,
     });
+
+    let has_linear = p.constraints.iter().any(|c| matches!(c, crate::constraint::Constraint::Linear { .. }));
+    let ncont = dn.iter().filter(|&&i| matches!(p.factors[i].kind, FactorKind::Continuous { .. })).count();
+    let (a, r) = avail(mix.len() >= 2 || (has_linear && ncont > 0), "Requires at least 2 mixture components, or continuous factors with linear constraints.");
+    out.push(MethodSpec {
+        id: "extreme_vertices",
+        name: "Extreme vertices",
+        group: "Constrained",
+        description: "The vertices of the region of the mixture components and continuous factors, bounded by their ranges and the linear constraints, with edge midpoints and the centroid. Discrete and categorical factors are crossed with them.".into(),
+        options: vec![
+            OptSpec::boolean("edges", "Edge midpoints", true, "Adds the midpoint of every edge of the region, for quadratic models"),
+            OptSpec::int("centroid", "Centroid runs", 1, 0, 10, "Runs at the centroid of the vertices"),
+        ],
+        available: a,
+        reason: r,
+    });
+
+    augment_methods(p, &mut out);
     out
+}
+
+/// Methods that add runs to the existing ones.
+fn augment_methods(p: &Project, out: &mut Vec<MethodSpec>) {
+    let has_runs = p.runs.iter().any(|r| r.status != crate::project::RunStatus::Excluded);
+    let d = designed(p);
+    let mix = d.iter().any(|&i| p.factors[i].is_mixture());
+    let dn = designed_non_mixture(p);
+    let need = "Requires existing runs and controlled or noise factors, without mixture components.";
+    let (a, r) = if has_runs && !dn.is_empty() && !mix { (true, String::new()) } else { (false, need.to_string()) };
+    let block_tip = "The new runs form a new block, so that a shift between the existing and the new runs does not bias the effects";
+    let mut fold_choices: Vec<(String, String)> = vec![("all".into(), "All factors".into())];
+    for &f in &dn {
+        let fac = &p.factors[f];
+        if !matches!(&fac.kind, FactorKind::Categorical { levels } if levels.len() != 2) {
+            fold_choices.push((fac.id.to_string(), format!("{}: {}", fac.symbol, fac.name)));
+        }
+    }
+    let fold_refs: Vec<(&str, &str)> = fold_choices.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    out.push(MethodSpec {
+        id: "foldover",
+        name: "Fold-over",
+        group: "Augment",
+        description: "Adds the mirror image of the existing runs: for all factors it separates main effects from two-factor interactions in a resolution III fraction; for one factor it separates that factor and its interactions from their aliases.".into(),
+        options: vec![
+            OptSpec::choice("factor", "Fold over", "all", &fold_refs, ""),
+            OptSpec::int("center_points", "Center points", 0, 0, 50, ""),
+            OptSpec::boolean("block", "New block", true, block_tip),
+        ],
+        available: a,
+        reason: r.clone(),
+    });
+    out.push(MethodSpec {
+        id: "complementary_fraction",
+        name: "Complementary fraction",
+        group: "Augment",
+        description: "Adds a fraction of the same size to an existing regular fraction, with the generator signs that give the combined design the highest resolution.".into(),
+        options: vec![
+            OptSpec::choice("resolution", "Resolution", "best", &[("best", "Highest"), ("4", "At least IV"), ("5", "At least V")], ""),
+            OptSpec::int("center_points", "Center points", 0, 0, 50, ""),
+            OptSpec::boolean("block", "New block", true, block_tip),
+        ],
+        available: a,
+        reason: r.clone(),
+    });
+    let num = dn.iter().filter(|&&i| p.factors[i].is_numeric()).count();
+    let (aa, ra) = if a && num >= 2 { (true, String::new()) } else { (false, format!("{need} At least 2 numeric factors.")) };
+    out.push(MethodSpec {
+        id: "axial",
+        name: "Axial and center points",
+        group: "Augment",
+        description: "Adds axial and center points to a two-level factorial, which together form a central composite design for quadratic models.".into(),
+        options: vec![
+            OptSpec::choice(
+                "alpha",
+                "Axial distance",
+                "rotatable",
+                &[
+                    ("rotatable", "Rotatable"),
+                    ("orthogonal", "Orthogonal"),
+                    ("face", "Face-centered (α = 1)"),
+                    ("spherical", "Spherical (α = √k)"),
+                    ("practical", "Practical (α = k^¼)"),
+                ],
+                "",
+            ),
+            OptSpec::int("center_points", "Center points", 2, 0, 50, ""),
+            OptSpec::boolean("block", "New block", true, block_tip),
+        ],
+        available: aa,
+        reason: ra,
+    });
+    let (ar, rr) = if has_runs && !d.is_empty() { (true, String::new()) } else { (false, "Requires existing runs and controlled or noise factors.".to_string()) };
+    out.push(MethodSpec {
+        id: "replicate",
+        name: "Replicate runs",
+        group: "Augment",
+        description: "Adds copies of the existing runs, for a pure-error estimate and more power.".into(),
+        options: vec![
+            OptSpec::int("copies", "Copies", 1, 1, 10, ""),
+            OptSpec::boolean("block", "Each copy as a new block", false, ""),
+        ],
+        available: ar,
+        reason: rr,
+    });
 }
 
 /// Checks every numeric option against the range of its option specification.
@@ -637,6 +747,11 @@ pub fn generate(p: &Project, method: &str, opts: &Map<String, Json>) -> Result<G
         "simplex_lattice" => mixture::lattice(p, &o),
         "simplex_centroid" => mixture::centroid(p, &o),
         "taguchi" => taguchi::crossed(p, &o),
+        "extreme_vertices" => vertices::extreme_vertices(p, &o),
+        "foldover" => augment::foldover(p, &o),
+        "complementary_fraction" => augment::complementary_fraction(p, &o),
+        "axial" => augment::axial(p, &o),
+        "replicate" => augment::replicate(p, &o),
         _ => Err(format!("unknown design method '{method}'")),
     }?;
     g.method = methods(p).into_iter().find(|m| m.id == method).map(|m| m.name.to_string()).unwrap_or_default();
@@ -645,7 +760,38 @@ pub fn generate(p: &Project, method: &str, opts: &Map<String, Json>) -> Result<G
     }
     env_notes(p, &mut g.notes);
     apply_conditions(p, method, &mut g);
+    apply_constraints(p, method, &mut g)?;
     Ok(g)
+}
+
+/// Leaves out the generated runs that break the constraints of the project.
+/// Optimal and extreme-vertices designs are built inside the constrained
+/// region; for the other design types a note gives the number of runs left
+/// out. An error when no run is left.
+fn apply_constraints(p: &Project, method: &str, g: &mut Generated) -> Result<(), String> {
+    let cc = crate::constraint::CodedConstraints::new(p);
+    if cc.is_empty() {
+        return Ok(());
+    }
+    let total = g.runs.len();
+    let point = |r: &GenRun| -> Vec<Option<Coded>> {
+        (0..p.factors.len()).map(|f| r.coded[f].or_else(|| r.env[f].as_ref().and_then(|v| p.code(f, v)))).collect()
+    };
+    g.runs.retain(|r| cc.feasible(&point(r)));
+    let dropped = total - g.runs.len();
+    if g.runs.is_empty() {
+        return Err(format!(
+            "every run of this design breaks the constraints ({total} runs); use an optimal or extreme vertices design, which are built inside the constrained region"
+        ));
+    }
+    if dropped > 0 {
+        g.notes.push(format!(
+            "{dropped} of the {total} runs break the constraints and were left out, so the design loses its balance; optimal and extreme vertices designs are built inside the constrained region."
+        ));
+    } else if !matches!(method, "optimal" | "extreme_vertices") {
+        g.notes.push("Every run satisfies the constraints.".into());
+    }
+    Ok(())
 }
 
 /// Clears the values of conditional factors in runs where they do not

@@ -16,6 +16,8 @@ The examples use the factors Temperature (A, 150 to 190 °C), Pressure (B, 1 to 
 - [Using the Design page](#using-the-design-page)
 - [Concepts shared by all designs](#concepts-shared-by-all-designs)
 - [Design types](#design-types)
+- [Augmenting existing runs](#augmenting-existing-runs)
+- [Constraints](#constraints)
 - [Choosing a design](#choosing-a-design)
 - [Evaluate page](#evaluate-page)
 - [Adding single runs](#adding-single-runs)
@@ -24,7 +26,7 @@ The examples use the factors Temperature (A, 150 to 190 °C), Pressure (B, 1 to 
 
 The page has three columns.
 
-1. **Method list.** Methods are grouped as Factorial, Screening, Response surface, Optimal, Space filling, Mixture and Robust. A method that cannot be used with the current factors is greyed out. Hovering over it shows the reason. If no method is available, the page shows "Add factors on the Setup page first."
+1. **Method list.** Methods are grouped as Factorial, Screening, Response surface, Optimal, Space filling, Mixture, Robust, Constrained and Augment. A method that cannot be used with the current factors is greyed out. Hovering over it shows the reason. If no method is available, the page shows "Add factors on the Setup page first."
 2. **Options.** The name and a short description of the selected method, followed by its options. Hovering over an option label shows a tooltip. The values entered for a method are kept while the project is open, so switching between methods does not reset them.
 3. **Preview.** The notes of the design (run counts, resolution, alias structure, efficiencies), the line `Model:` with the model the design supports, and the table of runs.
 
@@ -42,11 +44,11 @@ Steps:
 | **Randomize run order** | Default on. The run order of the new runs is a random permutation. Runs of a blocked design are randomised within each block, and blocks stay in order. New runs follow existing runs in run order. The standard order keeps the order of the preview. When off, the run order equals the standard order. |
 | **Replace runs** | Deletes all existing runs, with their results, and all stored models, and writes the previewed runs. If runs exist, a dialog "Replace runs?" asks for confirmation. **Undo** restores the previous state. |
 | **Append to runs** | Keeps the existing runs and adds the previewed runs after them. Not shown for augmenting designs. |
-| **Add runs** | Replaces **Replace runs** when the preview is an augmentation (optimal design with **Augment existing runs**). The existing runs stay and the new runs are added. |
+| **Add runs** | Replaces **Replace runs** when the preview is an augmentation (optimal design with **Augment existing runs**, or a method of the Augment group). The existing runs stay and the new runs are added. |
 
 The runs are created with status Planned. The point type column holds the kind of point (factorial, centre, axial, edge, vertex, optimal, augment and so on). Factors not set by the design (environmental factors) stay blank, except where an optimal design uses known values.
 
-When a design has more than one block, the program creates a categorical factor named **Block** with the role Block and the levels 1, 2, and so on. An existing Block factor is reused and its levels are replaced.
+When a design has more than one block, the program creates a categorical factor named **Block** with the role Block and the levels 1, 2, and so on. An existing Block factor is reused and its levels are replaced. The methods of the Augment group instead add new blocks after the existing ones (see [Augmenting existing runs](#augmenting-existing-runs)).
 
 The **Model** line of the preview is stored with the design. It is the default model on the Analysis and Evaluate pages. Measured environmental factors and block factors are added to it as main effects.
 
@@ -84,7 +86,7 @@ A replicate repeats the whole set of runs. Replicates are available in the full 
 
 ### Blocks
 
-A block is a group of runs made under similar conditions (a day, a batch of material, an operator). Block effects are estimated separately from the factor effects. Blocks are created by **Block by replicate** (full factorial) and **Blocks** (central composite).
+A block is a group of runs made under similar conditions (a day, a batch of material, an operator). Block effects are estimated separately from the factor effects. Blocks are created by **Block by replicate** (full factorial), **Blocks** (central composite) and the **New block** options of the Augment methods.
 
 ### Seeds
 
@@ -415,7 +417,7 @@ A design built by an algorithm to optimise a statistical criterion for a chosen 
 
 **Availability.** At least one controlled or noise factor. Mixture components are allowed.
 
-**Method.** The program uses coordinate exchange. It starts from random runs and replaces one coordinate of one run at a time with the candidate value that improves the criterion most, then keeps the change. It passes over all runs and coordinates until a pass gives no improvement. This is done from several random starts, and the best result is kept. Continuous factors take the 11 values -1, -0.8, ..., +1 (coded), so the settings of optimal designs for a 150 to 190 °C factor are multiples of 4 °C from 150. Mixture components move together over candidate blends: a lattice, centroids and extreme vertices of the constrained region.
+**Method.** The program uses coordinate exchange. It starts from random runs and replaces one coordinate of one run at a time with the candidate value that improves the criterion most, then keeps the change. It passes over all runs and coordinates until a pass gives no improvement. This is done from several random starts, and the best result is kept. Continuous factors take the 11 values -1, -0.8, ..., +1 (coded), so the settings of optimal designs for a 150 to 190 °C factor are multiples of 4 °C from 150. Mixture components move together over candidate blends: a lattice, centroids and extreme vertices of the constrained region. With [constraints](#constraints), every move keeps the run inside the region, and the mixture components and the continuous factors of linear constraints move together over candidate points that include the vertices of the region.
 
 | Option | Meaning | Default |
 |---|---|---|
@@ -639,6 +641,135 @@ Outer design: full factorial in 2 noise factors (4 conditions).
 
 8 × 4 = 32 runs. The model has main effects and the 8 control × noise interactions (14 terms plus the intercept, 17 residual df). D-efficiency 100 %.
 
+## Augmenting existing runs
+
+The methods of the **Augment** group add runs to the runs on the Runs sheet, as the next stage of a sequential study. They are available when the project has runs that are not excluded and controlled or noise factors without mixture components (**Replicate runs** also works with mixture components). Excluded runs are left out. The preview shows only the new runs; the button **Add runs** adds them after the existing runs, and the Evaluate page with source **Design preview** evaluates the existing and new runs together.
+
+**New blocks.** With **New block** (or **Each copy as a new block**), the new runs form a new block: the categorical **Block** factor gains a level (the next number), and the new runs take it. Without a Block factor, the program creates one with the existing runs in block 1 and the new runs in block 2. A block absorbs a shift between the stages (another day, batch or operator), so that it does not bias the effects. Without the option, the new runs go into the last existing block (Fold-over, Complementary fraction, Axial and center points) or keep the blocks of the runs they copy (Replicate runs).
+
+Two example projects show a sequential study: `mfg-coating-foldover` (a resolution III screen, then the fold-over that the Analysis page suggests) and `bio-enzyme-axial` (a factorial with center points, then axial and center points in a second block). Their blank files hold the first stage, and their notes describe the power of the plan from the Evaluate page.
+
+The **Model** line holds the model of the combined design (linear after a fold-over, linear or two-factor interactions after a complementary fraction, quadratic after axial points), without the block factor, which the analysis adds as a main effect.
+
+### Fold-over
+
+Adds the mirror image of the existing runs.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Fold over** | **All factors**: every numeric and two-level categorical factor takes its opposite value (coded x becomes −x, the two levels swap). A single factor: only that factor changes. Factors with more than two levels keep their settings. | All factors |
+| **Center points** | Center points added to the new runs. | 0 |
+| **New block** | The new runs form a new block. | on |
+
+- In a resolution III fraction, the fold-over on all factors makes every main effect clear of two-factor interactions: the combined design has resolution IV. The words of odd length leave the defining relation.
+- The fold-over on one factor makes that factor's main effect and all its two-factor interactions clear of other main effects and two-factor interactions: the words that contain the factor leave the defining relation.
+- In a resolution IV fraction or a full factorial, the mirror image of all factors repeats the existing runs, and the program reports an error. Fold over a single factor or use **Complementary fraction**.
+- Runs that are their own mirror image (center points) are not repeated, and a note gives their number. Discrete factors take their level nearest the mirrored value.
+- It works for any existing runs, including non-regular designs such as Plackett-Burman. When the combined runs form a regular fraction, the notes give its resolution and alias structure.
+
+**Example.** Five continuous factors in the 2^(5-2) fraction with D = AB, E = AC (8 runs, resolution III: A + BD + CE, B + AD + CDE, …). The fold-over on all factors adds 8 runs:
+
+```
+Fold-over on all factors: the mirror image of the 8 existing runs.
+Together with the existing runs: 2^(5-1) fraction, 16 runs, resolution IV.
+Alias structure (up to three-factor interactions):
+  B + CDE
+  C + BDE
+  D + BCE
+  E + BCD
+  BC + DE
+  BD + CE
+  BE + CD
+The new runs form block 2; the existing runs become block 1.
+```
+
+A is clear of all two-factor interactions, and every main effect is clear of the two-factor interactions.
+
+### Complementary fraction
+
+Adds a second fraction of the same size to an existing regular two-level fraction, so that the two together are a fraction of twice the size with the highest resolution.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Resolution** | **Highest**, **At least IV** or **At least V**. With a minimum that cannot be reached, the program reports an error with the resolution that can. | Highest |
+| **Center points** | Center points added to the new runs. | 0 |
+| **New block** | The new runs form a new block. | on |
+
+**Method.** The program finds the fraction in the existing runs: the runs where every controlled or noise factor is at its low or high end must form a regular 2^(k−p) fraction (replicates and center points are allowed; every factor needs two levels). It finds base factors whose settings form a full factorial and expresses every other factor as ± a product of base factors (its generator). The new fraction has the same generators with some signs changed. Changing the signs of a set S of generators removes from the defining relation of the combined design every word that is a product of an odd number of generators of S. The program tries all 2^p − 1 sets (up to 12 generators) and takes the one with the highest resolution and then the fewest short words (minimum aberration). Both fold-overs are among these sets.
+
+**Example.** For six factors with E = ABCD and F = ABC (16 runs, I = ABCDE = ABCF = DEF, resolution III), the complementary fraction changes the sign of the generator of F. The combined 32 runs have I = ABCDE: resolution V. The fold-over on all factors would leave ABCF: resolution IV. For the minimum-aberration 2^(6-2) fraction (I = ABCE = BCDF = ADEF), every second fraction leaves a word of length 4, and **At least V** reports *one more fraction of 16 runs reaches resolution IV at most*.
+
+### Axial and center points
+
+Adds the axial (star) points and center points that turn a two-level factorial into a central composite design, for a quadratic model.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Axial distance** | **Rotatable**: α = n_F^(1/4), with n_F the number of factorial points (per categorical combination). **Orthogonal**: with **New block**, the α that makes the block orthogonal to the squared terms; otherwise the orthogonal-design α of the [central composite design](#central-composite) with all center points. **Face-centered**: α = 1. **Spherical**: α = √k. **Practical**: α = k^(1/4). | Rotatable |
+| **Center points** | Center points added with the axial points, per categorical combination. | 2 |
+| **New block** | The new runs form a new block. | on |
+
+- The factorial points are the existing runs where every numeric controlled or noise factor is at its low or high end; at least one is needed, and at least 2 numeric factors. Axial points are added for each combination of categorical levels among them.
+- Orthogonal blocking: α = sqrt(n_F (2k + c_a) / (2 (n_F + c_f))), with c_f the existing center points and c_a the new ones (per categorical combination). With **New block** and another axial distance, a note gives this value.
+- A note lists the factor ranges that the axial points exceed (α > 1), and another warns when the existing runs have no center points.
+- Discrete factors take their level nearest the axial value; when that repeats a factorial point, the program reports an error.
+- With [constraints](#constraints), an axial point outside the region moves inward along its axis to the boundary of the region (the largest feasible distance from the centre, found by bisection), and a note gives the number of such points. Example: a 2² factorial over 0 to 10 with `A + B <= 17` gets the rotatable axial point A = 12.07, B = 5 moved to A = 12.
+
+**Example.** Five continuous factors in a full 2^5 factorial with 3 center points (35 runs). Axial and center points with **Orthogonal** and 3 center points add 13 runs: α = sqrt(32 × 13 / (2 × 35)) = 2.438. The combined 48 runs evaluated for the quadratic model: 21 coefficients, 27 residual df, 5 pure error df, D-efficiency 84.94 %, G-efficiency 97.55 %.
+
+### Replicate runs
+
+Adds copies of the existing runs: their controlled, noise and mixture settings (environmental factors are measured again).
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Copies** | Number of copies, 1 to 10. | 1 |
+| **Each copy as a new block** | Each copy forms a new block. | off |
+
+Replicates give pure-error degrees of freedom and more power (see the [power table](#power-table) and [Sample size](#sample-size)). Replicates must have equal settings of every factor, the block included, to count as pure error.
+
+## Constraints
+
+[Constraints](setup-and-data.md#constraints) on the Setup page (linear inequalities such as `Temperature + 4*Pressure <= 260` and excluded combinations such as `not (Catalyst = Ni and Temperature < 150)`) remove part of the region. A run satisfies them or breaks them.
+
+| Design | With constraints |
+|---|---|
+| Optimal (custom) | Built inside the region (see below). |
+| Extreme vertices | The vertices of the region. |
+| Axial and center points | Axial points outside the region move inward to its boundary; other runs that break a constraint are left out. |
+| Fold-over, complementary fraction, replicate runs, full factorial, fractional factorial, Plackett-Burman, definitive screening, central composite, Box-Behnken, Latin hypercube, simplex designs, Taguchi | The runs that break a constraint are left out. A note says *N of the M runs break the constraints and were left out, so the design loses its balance*; when no run breaks one, the note says *Every run satisfies the constraints*. When every run breaks a constraint, the program reports an error. |
+
+The example projects `chem-sealant-constrained` (a mixture of three components with bounds and two linear constraints, crossed with a cure temperature; I-optimal) and `chem-hydrogenation-constrained` (a temperature and pressure limit and an excluded catalyst and temperature combination; D-optimal) show both kinds.
+
+**Optimal designs inside the region.**
+
+- Random starting runs are drawn until they satisfy the constraints. When 200 draws fail, the joint factors take random candidate points, and starts that never reach the region do not count.
+- Every exchange of a coordinate or of a candidate point is skipped when the run would break a constraint.
+- With linear constraints, the mixture components and the continuous factors that appear in linear constraints form one group that moves together over candidate points: the vertices of the region (bounded by the factor ranges, the mixture total and the linear constraints of these factors), the midpoints of its edges, the centroid of the vertices, and a lattice (mixture blends crossed with the levels −1, −0.5, 0, 0.5, 1 of the continuous factors, or fewer levels for many factors), filtered by the constraints. Single-coordinate moves on the 11-level grid stay available. For a first-order model the D-optimal design lies on the vertices of the region, so these candidates contain it.
+- The I criterion averages over the feasible region: the moment matrix comes from random points that satisfy the constraints.
+- When no design is found, the program reports *no non-singular design inside the constrained region was found*.
+
+Example: A and B on −1 to 1 with `A + B <= 1` (a pentagon with vertices (−1, −1), (1, −1), (1, 0), (0, 1), (−1, 1)). The 6-run D-optimal design for the linear model uses only these vertices and reaches the determinant of the best of all 210 multisets of 6 vertices.
+
+**Evaluate page.** The fraction of design space plot, the average prediction variance and G-efficiency use random points of the feasible region only (points outside it are drawn again, up to 200 000 draws), and the search for the largest prediction variance stays inside it. For A and B on −1 to 1 with `A + B <= 0` the region is a triangle, and the average prediction variance is trace(M^-1 W) with the moments of the triangle, E[(1, a, b)] = (1, −1/3, −1/3), E[a²] = E[b²] = 1/3, E[ab] = 0. A warning *Runs that break the constraints (row …)* lists the runs outside the region.
+
+### Extreme vertices
+
+The vertices of the region of the mixture components and continuous factors, bounded by their ranges (the component bounds and the mixture total) and the linear constraints between them, with the midpoints of the edges and the centroid.
+
+**Availability.** At least 2 mixture components, or continuous factors with linear constraints.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Edge midpoints** | Adds the midpoint of every edge of the region (point type `edge`). Needed for quadratic and Scheffé quadratic models. | on |
+| **Centroid runs** | Runs at the centroid of the vertices (point type `centroid`), 0 to 10. | 1 |
+
+**Method.** The region is a polytope in the coded units of its factors (pseudo-components for mixture components). A vertex is a point where as many bounds and constraints are tight as the region has dimensions: the program solves the linear system of every such choice of tight bounds and constraints (with the mixture total) and keeps the solutions that satisfy all bounds and constraints (point type `vertex`). Two vertices span an edge when they share all but one of their tight bounds and constraints. Discrete and categorical factors are crossed with the points: every combination of their levels gets every point. Linear constraints that include a discrete factor are not part of the vertices; runs that break them are left out, and a note says so. Up to 300 000 linear systems are solved; a larger problem reports an error and calls for an optimal design.
+
+The model line is quadratic with edge midpoints and linear without. An extreme vertices design for many factors has many runs; an optimal design picks a subset of such points for a given run count.
+
+**Example.** Three mixture components with bounds 0.1 to 0.6, 0.1 to 0.6 and 0.1 to 0.5 (total 1). The region is a hexagon: two components at a bound and the third from the total give the vertices (0.1, 0.6, 0.3), (0.6, 0.1, 0.3), (0.1, 0.4, 0.5), (0.4, 0.1, 0.5), (0.6, 0.3, 0.1), (0.3, 0.6, 0.1). With the constraint `A + B <= 0.8` (so the third component is at least 0.2), the last two give way to (0.6, 0.2, 0.2) and (0.2, 0.6, 0.2). With the defaults the design has 6 vertices, 6 edge midpoints and the centroid: 13 runs.
+
 ## Choosing a design
 
 | Situation | Design |
@@ -651,7 +782,12 @@ Outer design: full factorial in 2 noise factors (4 conditions).
 | Same, ranges are hard limits | Central composite, face-centred or inscribed, or Box-Behnken |
 | 3 to 7 factors, corners infeasible | Box-Behnken |
 | Constraints, mixed factor types, odd run budget, special model | Optimal |
+| Bounded or constrained mixture, all corners of the region wanted | Extreme vertices |
 | Existing data, add runs | Optimal with **Augment existing runs** |
+| Resolution III screening, main effects confounded with interactions | Fold-over (all factors) |
+| One factor or interaction confounded with others | Fold-over on one factor, or Complementary fraction |
+| Two-level factorial, curvature found | Axial and center points |
+| Too little power or no pure error | Replicate runs |
 | Environmental conditions known in advance | Optimal with **Known values of** |
 | Prediction over the region matters more than coefficients | Optimal, I criterion |
 | Simulation or unknown response form | Latin hypercube |
@@ -661,8 +797,8 @@ Outer design: full factorial in 2 noise factors (4 conditions).
 Guidelines:
 
 - **Fix the model first.** A design is good for a model. Select the model (main effects, interactions, quadratic) from the questions the experiment must answer, then compare the designs on the Evaluate page with that model.
-- **Sequential strategy.** Screen with a fractional factorial, Plackett-Burman or definitive screening design. Follow with a response surface design on the factors found active. Fold over or augment a screening design when an ambiguity remains.
-- **Budget.** The number of runs must exceed the number of model coefficients. Reserve at least 4 to 6 residual df and centre points for an error estimate. Power is low below that (see the power column on the Evaluate page).
+- **Sequential strategy.** Screen with a fractional factorial, Plackett-Burman or definitive screening design. Follow with a response surface design on the factors found active. Fold over or augment a screening design when an ambiguity remains: the Analysis page suggests a fold-over when significant effects are aliased. Add axial and center points to a factorial that shows curvature.
+- **Budget.** The number of runs must exceed the number of model coefficients. Reserve at least 4 to 6 residual df and centre points for an error estimate. Power is low below that (see the power table and **Sample size…** on the Evaluate page).
 - **Resolution.** Resolution III is enough for screening when interactions are small. Use IV or V when interactions are likely.
 - **Compare numerically.** For three factors and a quadratic model, with the quadratic preset on the Evaluate page:
 
@@ -691,8 +827,14 @@ The Evaluate page measures how well a set of runs supports a model. It evaluates
 | Model (**Default model**, **Linear**, **Two-factor interactions**, **Quadratic**, **Cubic**, **Custom formula**) | The model terms. **Default model**: for a preview, the model the design supports. For current runs, the model of the last applied design with measured environmental and block factors added as main effects; without a design, quadratic when the runs allow it (at least 4 more runs than terms), otherwise two-factor interactions or linear. | Default model |
 | **Model formula** | A formula, shown with **Custom formula**. Press Enter to evaluate. See [models.md](models.md). | empty |
 | **Environment interactions** | Shown for the two-factor-interaction, quadratic and cubic presets. Adds interactions between environmental and designed factors. | off |
-| **Effect / σ** | The size of the effect to detect, in units of the error standard deviation σ, for the power column. | 2 |
 | **Evaluate** | Runs the evaluation. | |
+| **Effect / σ** | The size of the effect to detect, in units of the error standard deviation σ, for the power table. | 2 |
+| **α** | Significance level of the tests, above 0 and below 0.5. | 0.05 |
+| **Target power** | The power to reach, for the detectable effect and the sample size. Above α and below 1. | 0.8 |
+| **Half-width / σ** | Largest acceptable half-width of the 1 − α confidence interval of a predicted mean, in units of σ. Empty: no precision target. | empty |
+| Distribution list | Distribution of the response for power: Normal, Binomial, Poisson, Negative binomial, Gamma (see [Power for other distributions](#power-for-other-distributions)). | Normal |
+| **Baseline**, **Trials**, **θ**, **CV** | Shown for the other distributions: the expected mean (a probability for the binomial), the trials per run (binomial), the negative binomial shape, the coefficient of variation (gamma). | 0.5 or 10, 1, 1, 0.3 |
+| **Sample size…** | Compares designs and run counts for the model (see [Sample size](#sample-size)). | |
 
 Runs that lack a value for a factor in the model are not counted, and a warning gives the number. If no run has all values, an error is shown. A model with environmental factors cannot be evaluated on current runs before those factors are measured: the program reports an error.
 
@@ -701,7 +843,8 @@ Runs that lack a value for a factor in the model are not counted, and a warning 
 - The model formula in text form.
 - **Statistics** (list below).
 - Warnings, marked with ⚠.
-- A table with one row per model coefficient: **Term**, **Std. error / σ**, **VIF**, **Power**. Rows with power below 80 % are shown in a muted colour.
+- A table with one row per model coefficient: **Term**, **Std. error / σ**, **VIF**.
+- A table with one row per tested model term: **Term**, **df**, **Power**, **Detectable effect / σ**. Rows with power below the target are shown in a muted colour.
 - A heat map **Correlation of model terms (|r|)**.
 - A plot **Fraction of design space**.
 
@@ -713,7 +856,14 @@ Notation: X is the model matrix (n runs, p columns, coded units), M = X'X, and �
 
 **Model coefficients (p).** The number of columns of X, including the intercept.
 
-**Residual df.** n minus the rank of X. Residual degrees of freedom are what remains to estimate σ. With 0, the design fits the model exactly, error cannot be estimated, tests are impossible and the power column stays empty. A warning appears. Aim for at least 4 to 6.
+**Residual df.** n minus the rank of X. Residual degrees of freedom are what remains to estimate σ. With 0, the design fits the model exactly, error cannot be estimated, tests are impossible and the power table stays empty. A warning appears. Aim for at least 4 to 6.
+
+**Pure error df.** The degrees of freedom from replicated runs: n minus the number of distinct runs (equal settings of every factor, as for the lack-of-fit test on the Analysis page). They estimate σ without depending on the model.
+
+**Lack-of-fit df.** Residual df minus pure error df: the degrees of freedom of the lack-of-fit test. Blank without residual df.
+
+- Without replicated runs, a warning says that the error estimate comes from the residual alone, which contains any lack of fit, and that lack of fit cannot be tested. Centre points are the usual replicates.
+- With 1 to 3 pure error df and some lack-of-fit df, a warning says that the lack-of-fit test has little power.
 
 **D-efficiency.** 100 × det(M)^(1/p) / n.
 
@@ -735,6 +885,8 @@ Notation: X is the model matrix (n runs, p columns, coded units), M = X'X, and �
 
 **Average prediction variance.** The mean of x'M^-1 x over the factor region, estimated from 2000 random points. It is the variance of a predicted mean response in units of σ². For example, 0.2 means that the standard error of the prediction is sqrt(0.2) σ = 0.45 σ on average. Smaller is better. It is the quantity minimised by an I-optimal design. Blank when the model is not fully estimable.
 
+**Fraction of design space with half-width ≤ d σ.** Shown when **Half-width / σ** holds a value d. The fraction of the 2000 random points of the region where the half-width of the 1 − α confidence interval of the predicted mean, t(1 − α/2, residual df) σ sqrt(x'M^-1 x), is at most d σ. A common target is 80 % or more of the region. Blank without residual df.
+
 ### Table columns
 
 **Std. error / σ.** The standard error of the coefficient in units of σ: sqrt of the corresponding diagonal element of M^-1. For a coded coefficient this is the standard error of half the effect (the change in response when the factor goes from 0 to +1). For a two-level orthogonal design with n runs it is 1/sqrt(n). Smaller is better. With the standard deviation of the experiment (σ) known, multiply the value by σ.
@@ -750,9 +902,87 @@ Notation: X is the model matrix (n runs, p columns, coded units), M = X'X, and �
 
 The intercept has no VIF. A blank VIF means that the column could not be computed.
 
-**Power.** The probability of detecting a coefficient of a given size with an F-test at significance level 0.05. The size is that of an effect of **Effect / σ** error standard deviations across the coded range, so the coefficient is (Effect / σ) / 2 in units of σ. The non-centrality of the F distribution is λ = β² / (M^-1)ii with β = (Effect / σ) / 2, with 1 and residual-df degrees of freedom. A power of 80 % or more is the usual target, and rows below 80 % are muted. Power increases with the number of runs, with the effect size, and with the residual df. It is blank when there are no residual df.
+### Power table
+
+The table has one row per model term with a test: the intercept and the linear blending terms of a mixture model (whose coefficients are blend responses, not effects) have none.
+
+**df.** The numerator degrees of freedom of the term's test: the number of its estimable columns. Numeric terms have 1. A categorical factor with k levels has k − 1, and its interactions have k − 1 per numeric factor and the product of the k − 1 for several categorical factors.
+
+**Power.** The probability that the partial F-test of the term (the test of the analysis of variance on the Analysis page) is significant at level α when the term has an effect of size **Effect / σ**. With β the coefficients of the term's columns at that effect, V the block of M^-1 for those columns, the noncentrality is λ = β' V^-1 β, and the power is P(F(df, residual df, λ) > F crit), with F crit the 1 − α quantile of the central F distribution. It is blank when there are no residual df. A power of 80 % or more is the usual target, and rows below the target are muted. Power increases with the number of runs, with the effect size, and with the residual df.
+
+The size of the effect:
+
+- **Numeric terms.** An effect of **Effect / σ** error standard deviations across the coded range: the coefficient is β = (Effect / σ) / 2 in units of σ, and λ = β² / (M^-1)ii. For squared terms the same coefficient is used.
+- **Categorical terms.** A difference of **Effect / σ** between two levels, with the other levels midway: the effects of the levels are +(Effect / σ) / 2, −(Effect / σ) / 2 and 0. For a categorical factor in an interaction with numeric factors, the same holds for the slopes; for interactions of categorical factors, the pattern is the product of such patterns (a 2 × 2 sub-table with ±(Effect / σ) / 2). The power shown is that of the least favourable pair of levels: the smallest λ over all pairs. In a balanced design every pair gives the same λ. For a two-level factor this is the same as for a numeric term. For a product with a factor that applies on only some levels of the categorical factor ([restricted columns](models.md#conditional-factors-in-models)), the pairs are those of the levels where it applies, and the coefficients of each pattern come from least squares over those levels, since the coefficients of such columns are not the effects of single levels.
+
+**Detectable effect / σ.** The smallest **Effect / σ** that the term's test detects with the target power: the effect at which λ reaches the noncentrality with power equal to the target. The column title gives the target. Effects of this size or larger are detected with at least the target power; smaller ones may go unnoticed. Blank without residual df.
 
 For the example of four factors in a 2^(4-1) fraction (8 runs, 3 residual df) with Effect / σ = 2, power is 49 %. The 18-run full factorial with 2 centre points (7 residual df) reaches 92.7 % for each coefficient of the two-factor-interaction model. Set **Effect / σ** to the smallest effect that matters, in units of the run-to-run standard deviation, which comes from earlier experiments or repeated runs.
+
+**Example.** Three continuous factors in a 2^3 factorial with 3 centre points (11 runs), evaluated for the two-factor-interaction model with Effect / σ = 2 and Half-width / σ = 1.5:
+
+| Statistic | Value |
+|---|---|
+| Residual df | 4 |
+| Pure error df | 2 |
+| Lack-of-fit df | 2 |
+| Fraction of design space with half-width ≤ 1.5 σ | 69.3 % |
+
+Each of the six terms has 1 df, power 57.2 % and a detectable effect of 2.659 σ at 80 % power. The warning *Only 2 pure-error df from replicated runs* appears. The values agree with R: `1 - pf(qf(0.95, 1, 4), 1, 4, ncp = 8)` is 0.5716 (λ = 8 × 1² for β = 1 and (M^-1)ii = 1/8).
+
+For a factor with three levels (a, b, c) crossed with a two-level factor and run twice (12 runs), the main effect of the categorical factor has 2 df; at Effect / σ = 2 each level has 4 runs, λ = 4 × (1² + 1²) = 8, and the power with 6 residual df is 48.6 %.
+
+### Power for other distributions
+
+For a response that will be analysed as a [generalised linear model](models.md#response-distributions-generalised-linear-models), power depends on the expected mean. With the distribution list set, the page assumes every run has the **Baseline** mean (effects small compared with it), so every run has the same working weight w:
+
+| Distribution | w (default link) |
+|---|---|
+| Binomial (logit) | trials × p (1 − p), with p the baseline probability |
+| Poisson (log) | μ, the baseline mean |
+| Negative binomial (log) | μ / (1 + μ / θ) |
+| Gamma (log) | 1 / CV² |
+
+The covariance of the coefficients is then (X'X)⁻¹ / w. **Effect** is on the link scale across the coded range: for the logit link a log odds ratio, for the log link a log rate ratio (an effect of 0.5 is a ratio of e^0.5 = 1.65 from low to high). The noncentrality of a term is w times that of the normal case with σ = 1, and the power is that of the Wald chi-square test (likelihood ratio tests are close to it); for the gamma, whose dispersion is estimated, the F test with the residual df as for the normal distribution. With the chi-square test, power does not need residual df. The detectable effect is on the link scale, and **Sample size…** and **Half-width / σ** (on the link scale, with the normal quantile) use the same weight.
+
+Example: three factors in a 2³ factorial, the linear model, a Poisson count with baseline mean 10 and Effect 0.5: λ = 0.25² × 8 × 10 = 5, power 60.9 %, detectable effect at 80 % power 0.6265 (R: `1 - pchisq(qchisq(0.95, 1), 1, ncp = 5)`). For a binomial response with baseline 0.3, 20 trials per run and Effect 1: w = 4.2, λ = 8.4, power 82.6 %.
+
+### Sample size
+
+**Sample size…** compares designs for the model of the page, at the **Effect / σ**, **α**, **Target power** and **Half-width / σ** of the page. The calculation can take a few seconds and can be cancelled. A dialog shows the model formula, notes, and a table with one row per design:
+
+| Column | Meaning |
+|---|---|
+| **Design** | The evaluated runs (**Current runs** or **Design preview**), each available design method with its default options, and the optimal designs found by the search below. |
+| **Runs** | Runs counted. |
+| **Residual df** | n minus the rank of X. |
+| **Lowest power** | The lowest power over the terms of the power table. Blank when terms are not estimable or there are no residual df. |
+| **Runs for (target) power** | The runs needed when the design is repeated r times, as r × n, with the smallest r (up to 50) for which every term reaches the target power: the noncentrality grows by r, and the residual df become r × n − rank. `> 50 × n` when 50 repeats are not enough. |
+| **Half-width ≤ d σ** | Only with a half-width target: the fraction of the design space where the confidence interval of the predicted mean is at most d σ. |
+| **Note** | Terms that are not estimable (aliased), or the target the optimal design reaches. |
+
+Rows that reach the target power are marked as good, and rows where the model is not estimable are muted.
+
+- **Optimal (D), n runs.** The smallest run count n for which a D-optimal design (5 random starts) gives every term the target power. The search starts at the number of model coefficients plus one, doubles the excess until the target is reached, then bisects. Power does not always increase by one run for optimal designs, so a design with a slightly different run count can reach the target as well.
+- **Optimal (I), n runs.** Only with a half-width target: the smallest run count for which an I-optimal design has the half-width target over 80 % of the design space, by the same search.
+- The search covers designs of up to 1000 runs; a note says when no design reaches the target.
+- The generated designs set only controlled and noise factors, so their rows leave out the model terms with environmental or block factors, and a note names them. The row of the evaluated runs keeps the full model.
+- When the evaluated runs have no values for the model factors (for example, before any runs exist), a note says so and the other rows still appear.
+
+**Example.** For the 11-run design above, the two-factor-interaction model, Effect / σ = 2 and Half-width / σ = 1.5 (the rows of the fractional factorial, which is the full factorial for three factors, the Latin hypercube and the Taguchi design are left out here):
+
+| Design | Runs | Residual df | Lowest power | Runs for 80.0 % power | Half-width ≤ 1.5 σ |
+|---|---|---|---|---|---|
+| Design preview | 11 | 4 | 57.2 % | 22 (2 × 11) | 69.3 % |
+| Full factorial | 8 | 1 | 17.6 % | 16 (2 × 8) | 0.0 % |
+| Plackett-Burman | 4 | 0 | | | |
+| Definitive screening | 9 | 2 | 16.6 % | 36 (4 × 9) | 0.5 % |
+| Central composite | 20 | 13 | 74.4 % | 40 (2 × 20) | 99.7 % |
+| Box-Behnken | 17 | 10 | 44.0 % | 51 (3 × 17) | 87.8 % |
+| Optimal (D), 13 runs | 13 | 6 | 81.3 % | 13 | 94.7 % |
+| Optimal (I), 12 runs | 12 | 5 | 74.3 % | 24 (2 × 12) | 92.2 % |
+
+The Plackett-Burman design cannot estimate the interactions (*Not estimable (aliased): A\*B, A\*C, B\*C*). A 13-run D-optimal design reaches 80 % power for every term with fewer runs than the factorial with centre points repeated twice.
 
 ### Correlation map
 
@@ -785,14 +1015,16 @@ The plot shows the scaled prediction variance (SPV) n x'M^-1 x (vertical axis) o
 - A curve that rises steeply at the right means a small part of the region (usually the corners) is predicted poorly.
 - A low curve is better. Compare designs with the same n, since the SPV is scaled by n.
 - The maximum of the SPV is the quantity in G-efficiency: G = 100 × p / maximum. The mean of the curve divided by n is the average prediction variance.
+- With a **Half-width / σ** value d, a horizontal line marks the SPV at which the half-width equals d σ: n (d / t)², with t = t(1 − α/2, residual df). The curve is below the line on the fraction of the region given in the statistics. The line is left out when it lies far above the curve.
 
 ### Reading the page
 
 1. Check the residual df. Zero or near zero means the design cannot support the model with an error estimate.
 2. Check the warnings and the correlation map for aliased terms that matter.
 3. Check the VIF column: values above 5 for terms of interest are a problem.
-4. Check the power column at the smallest effect of interest.
+4. Check the power table at the smallest effect of interest, or read the detectable effect for the target power.
 5. Compare D- and G-efficiency and the average prediction variance with alternative designs for the same model.
+6. When the power is too low, use **Sample size…** to see how many runs reach the target.
 
 ## Adding single runs
 

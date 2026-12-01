@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Sdoe
 import "Input.js" as In
 
-// Project title, factors and responses.
+// Project title, factors, responses and constraints.
 Item {
     id: page
     property var state: ({})
@@ -88,6 +88,17 @@ Item {
                     Label { text: qsTr("Responses"); font.bold: true; Layout.topMargin: 6 }
                     SheetView {
                         sheet: "responses"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                    }
+                }
+                ColumnLayout {
+                    SplitView.preferredHeight: parent.height * 0.2
+                    SplitView.minimumHeight: 80
+                    spacing: 2
+                    Label { text: qsTr("Constraints"); font.bold: true; Layout.topMargin: 6 }
+                    SheetView {
+                        sheet: "constraints"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                     }

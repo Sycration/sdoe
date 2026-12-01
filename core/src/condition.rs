@@ -149,6 +149,24 @@ fn lookup(p: &Project, name: &str) -> Option<usize> {
 /// Parses condition text for factor `fi`, e.g. `T < 0`, `Temp >= -5` or
 /// `Method = Freeze, Flash`, and checks it against the project.
 pub fn parse(p: &Project, fi: usize, text: &str) -> Result<Condition, String> {
+    let c = parse_raw(p, text)?;
+    check(p, fi, &c)?;
+    check_extent(p, &c)?;
+    Ok(c)
+}
+
+/// Parses a clause such as `T < 0` or `M = A, B` that is not tied to a
+/// conditional factor (the clauses of excluded combinations), with the
+/// checks of the operator, the values and the extent.
+pub fn parse_clause(p: &Project, text: &str) -> Result<Condition, String> {
+    let c = parse_raw(p, text)?;
+    check_values(p, &c)?;
+    check_extent(p, &c)?;
+    Ok(c)
+}
+
+/// Splits clause text into factor, operator and values.
+fn parse_raw(p: &Project, text: &str) -> Result<Condition, String> {
     // A Unicode minus sign stands for '-'.
     let text = text.replace('\u{2212}', "-");
     let text = text.as_str();
@@ -189,10 +207,7 @@ pub fn parse(p: &Project, fi: usize, text: &str) -> Result<Condition, String> {
             .map(|t| format::parse_num(t).map(Value::Num).ok_or_else(|| format!("'{t}' is not a number")))
             .collect::<Result<Vec<_>, _>>()?,
     };
-    let c = Condition { factor: parent.id, op, values };
-    check(p, fi, &c)?;
-    check_extent(p, &c)?;
-    Ok(c)
+    Ok(Condition { factor: parent.id, op, values })
 }
 
 /// Structural checks: the parent exists, differs from the factor, creates
@@ -218,12 +233,20 @@ pub fn check(p: &Project, fi: usize, c: &Condition) -> Result<(), String> {
     for _ in 0..=p.factors.len() {
         match p.factors[cur].condition.as_ref().and_then(|c| p.factor_index(c.factor)) {
             Some(up) if up == fi => {
-                return Err(format!("{} already depends on {}", parent.symbol, f.symbol));
+                return Err(format!("{} already depends on {}", p.factors[pi].symbol, f.symbol));
             }
             Some(up) => cur = up,
             None => break,
         }
     }
+    check_values(p, c)
+}
+
+/// Checks that the factor of a clause exists and that the operator and the
+/// values suit its type.
+pub fn check_values(p: &Project, c: &Condition) -> Result<(), String> {
+    let pi = p.factor_index(c.factor).ok_or("the condition refers to a deleted factor")?;
+    let parent = &p.factors[pi];
     if c.values.is_empty() {
         return Err("the condition has no value".into());
     }
@@ -377,6 +400,15 @@ pub struct CodedCond {
 }
 
 impl CodedCond {
+    /// The levels of a categorical parent for which the condition holds;
+    /// None for other parents.
+    pub fn level_set(&self) -> Option<&[usize]> {
+        match &self.test {
+            Test::Levels(v) => Some(v),
+            _ => None,
+        }
+    }
+
     pub fn holds(&self, c: Coded) -> bool {
         match &self.test {
             Test::Below(t, incl) => {
@@ -406,33 +438,40 @@ pub fn coded_conditions(p: &Project) -> Vec<Option<CodedCond>> {
         .map(|fi| {
             let c = p.factors[fi].condition.as_ref()?;
             check(p, fi, c).ok()?;
-            let pi = p.factor_index(c.factor)?;
-            let parent = &p.factors[pi];
-            let code_num = |x: f64| p.code(pi, &Value::Num(x)).map(|c| c.num());
-            let test = match &parent.kind {
-                FactorKind::Categorical { levels } => {
-                    let sel: Vec<usize> = (0..levels.len())
-                        .filter(|&i| c.values.iter().any(|v| matches!(v, Value::Text(t) if *t == levels[i])))
-                        .collect();
-                    Test::Levels(if c.op == CondOp::Eq { sel } else { (0..levels.len()).filter(|i| !sel.contains(i)).collect() })
-                }
-                FactorKind::Discrete { levels } if !c.op.is_comparison() => {
-                    Test::Nums(levels.iter().filter(|&&l| holds_actual(c, l)).filter_map(|&l| code_num(l)).collect())
-                }
-                _ => {
-                    let t = code_num(c.values[0].as_num()?)?;
-                    match c.op {
-                        CondOp::Lt => Test::Below(t, false),
-                        CondOp::Le => Test::Below(t, true),
-                        CondOp::Gt => Test::Above(t, false),
-                        CondOp::Ge => Test::Above(t, true),
-                        _ => return None,
-                    }
-                }
-            };
-            Some(CodedCond { parent: pi, test })
+            code_clause(p, c)
         })
         .collect()
+}
+
+/// A clause translated to coded units of its factor; None when it does not
+/// pass the checks of [`check_values`].
+pub fn code_clause(p: &Project, c: &Condition) -> Option<CodedCond> {
+    check_values(p, c).ok()?;
+    let pi = p.factor_index(c.factor)?;
+    let parent = &p.factors[pi];
+    let code_num = |x: f64| p.code(pi, &Value::Num(x)).map(|c| c.num());
+    let test = match &parent.kind {
+        FactorKind::Categorical { levels } => {
+            let sel: Vec<usize> = (0..levels.len())
+                .filter(|&i| c.values.iter().any(|v| matches!(v, Value::Text(t) if *t == levels[i])))
+                .collect();
+            Test::Levels(if c.op == CondOp::Eq { sel } else { (0..levels.len()).filter(|i| !sel.contains(i)).collect() })
+        }
+        FactorKind::Discrete { levels } if !c.op.is_comparison() => {
+            Test::Nums(levels.iter().filter(|&&l| holds_actual(c, l)).filter_map(|&l| code_num(l)).collect())
+        }
+        _ => {
+            let t = code_num(c.values[0].as_num()?)?;
+            match c.op {
+                CondOp::Lt => Test::Below(t, false),
+                CondOp::Le => Test::Below(t, true),
+                CondOp::Gt => Test::Above(t, false),
+                CondOp::Ge => Test::Above(t, true),
+                _ => return None,
+            }
+        }
+    };
+    Some(CodedCond { parent: pi, test })
 }
 
 /// Ancestors of factor `f` that take a single value wherever `f` applies.

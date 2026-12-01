@@ -480,10 +480,10 @@ fn evaluate_warns_about_runs_outside_the_factor_range() {
     let p = eval_project(vec![cont(1, 0.0, 10.0), cont(2, 0.0, 10.0)]);
     let terms = parse_formula(&p, "A + B").unwrap();
     let pts = coded(&p, &[&[0.0, 0.0], &[100.0, 0.0], &[0.0, 100.0], &[50.0, 50.0], &[1.0, 1.0]]);
-    let ev = evaluate(&p, &pts, &terms, 2.0, 0.05).unwrap();
+    let ev = evaluate(&p, &pts, &terms, &Default::default()).unwrap();
     assert!(ev.warnings.iter().any(|w| w.contains("outside the factor ranges")), "{:?}", ev.warnings);
     let inside = coded(&p, &[&[0.0, 0.0], &[10.0, 0.0], &[0.0, 10.0], &[10.0, 10.0], &[5.0, 5.0]]);
-    let ev = evaluate(&p, &inside, &terms, 2.0, 0.05).unwrap();
+    let ev = evaluate(&p, &inside, &terms, &Default::default()).unwrap();
     assert!(!ev.warnings.iter().any(|w| w.contains("outside")), "{:?}", ev.warnings);
 }
 
@@ -496,7 +496,7 @@ fn evaluate_warns_about_mixture_bound_violations() {
     p.mixture_total = 1.0;
     let terms = parse_formula(&p, "A + B + C").unwrap();
     let pts = coded(&p, &[&[1.0, 0.0, 0.0], &[0.0, 1.0, 0.0], &[0.0, 0.0, 1.0], &[0.5, 0.5, 0.5], &[0.3, 0.3, 0.4]]);
-    let ev = evaluate(&p, &pts, &terms, 2.0, 0.05).unwrap();
+    let ev = evaluate(&p, &pts, &terms, &Default::default()).unwrap();
     assert!(ev.warnings.iter().any(|w| w.contains("mixture bounds or total")), "{:?}", ev.warnings);
 }
 
@@ -508,12 +508,12 @@ fn evaluate_leaves_a_blank_for_a_rank_deficient_design() {
     let p = eval_project(vec![cont(1, -1.0, 1.0)]);
     let terms = parse_formula(&p, "A + A^2").unwrap();
     let pts = coded(&p, &[&[-1.0], &[1.0]]);
-    let ev = evaluate(&p, &pts, &terms, 2.0, 0.05).unwrap();
+    let ev = evaluate(&p, &pts, &terms, &Default::default()).unwrap();
     assert!(ev.rank < ev.p);
     assert!(ev.a_value.is_nan(), "A = {}", ev.a_value);
     assert!(ev.warnings.iter().any(|w| w.contains("A is blank")), "{:?}", ev.warnings);
     let full = coded(&p, &[&[-1.0], &[0.0], &[1.0], &[1.0]]);
-    assert!(evaluate(&p, &full, &terms, 2.0, 0.05).unwrap().a_value.is_finite());
+    assert!(evaluate(&p, &full, &terms, &Default::default()).unwrap().a_value.is_finite());
 }
 
 #[test]
@@ -565,4 +565,153 @@ fn condition_names_with_operator_characters_can_be_quoted() {
         assert_eq!(c.values, vec![Value::Num(3.0)]);
     }
     assert!(parse(&p, 2, "P<Q < 3").is_err());
+}
+
+// ---------------------------------------------------------------------------
+// Interactions with conditional factors on some levels of a categorical parent
+// ---------------------------------------------------------------------------
+
+/// Residuals of y after least squares on the columns of x.
+fn residuals(x: &sdoe::linalg::Mat, y: &[f64]) -> Vec<f64> {
+    let d = sdoe::linalg::LsqDecomp::new(x, 1e-8);
+    let xk = x.select_cols(&d.kept);
+    let b = d.solve(y);
+    (0..x.rows).map(|i| y[i] - (0..b.len()).map(|j| xk[(i, j)] * b[j]).sum::<f64>()).collect()
+}
+
+/// Model matrix with full effect coding (k - 1 columns per categorical
+/// factor in every term), as before restrictions existed.
+fn full_matrix(p: &Project, terms: &[sdoe::model::terms::Term], pts: &[Vec<Option<Coded>>]) -> sdoe::linalg::Mat {
+    let conds = sdoe::condition::coded_conditions(p);
+    let rows: Vec<Vec<f64>> = pts
+        .iter()
+        .map(|pt| {
+            let act = sdoe::condition::activity(&conds, pt);
+            let mut row = vec![1.0];
+            for t in terms {
+                let mut cols: Vec<f64> = vec![1.0];
+                for &(f, pw) in &t.0 {
+                    let on = act[f] != Some(false);
+                    let vals: Vec<f64> = match (&p.factors[f].kind, pt[f]) {
+                        (FactorKind::Categorical { levels }, Some(Coded::Level(l))) => {
+                            let k = levels.len();
+                            (0..k - 1).map(|c| if !on { 0.0 } else if l == c { 1.0 } else if l == k - 1 { -1.0 } else { 0.0 }).collect()
+                        }
+                        (_, Some(c)) if on => vec![c.num().powi(pw as i32)],
+                        _ => vec![0.0],
+                    };
+                    cols = cols.iter().flat_map(|a| vals.iter().map(move |b| a * b)).collect();
+                }
+                row.extend(cols);
+            }
+            row
+        })
+        .collect();
+    sdoe::linalg::Mat::from_rows(&rows)
+}
+
+/// A factor that applies on some levels of a categorical parent: its
+/// interaction with the parent keeps one column fewer than the allowed
+/// levels, the model has no aliased columns, and it spans the same space as
+/// the full coding (so fits do not change).
+#[test]
+fn restricted_interaction_columns_span_the_full_coding() {
+    use sdoe::linalg::LsqDecomp;
+    use sdoe::model::terms::{ModelLayout, parse_formula};
+    // (levels of G, condition of F, expected allowed levels)
+    let cases: [(&[&str], &str, &[usize]); 4] = [
+        (&["Air", "N2", "Ar"], "A != Air", &[1, 2]),
+        (&["a", "b", "c", "d"], "A = a, c", &[0, 2]),
+        (&["a", "b", "c", "d"], "A = b, c, d", &[1, 2, 3]),
+        (&["a", "b", "c", "d", "e"], "A != e", &[0, 1, 2, 3]),
+    ];
+    for (levels, cond, allowed) in cases {
+        let mut p = eval_project(vec![cat(1, levels), cont(2, -1.0, 1.0), cont(3, -1.0, 1.0)]);
+        p.factors[1].condition = Some(sdoe::condition::parse(&p, 1, cond).unwrap());
+        let terms = parse_formula(&p, "A + B + C + A*B + A*C + B*C + B^2").unwrap();
+        let layout = ModelLayout::new(&p, &terms);
+        let ab = terms.iter().position(|t| sdoe::model::terms::term_label(&p, t) == "A*B").unwrap();
+        let r = &layout.restricted[ab];
+        assert_eq!(r.len(), 1, "{cond}");
+        assert_eq!(r[0].allowed, allowed, "{cond}");
+        assert_eq!(layout.term_columns(ab).len(), allowed.len() - 1, "{cond}");
+        // A*C has no restriction.
+        let ac = terms.iter().position(|t| sdoe::model::terms::term_label(&p, t) == "A*C").unwrap();
+        assert!(layout.restricted[ac].is_empty());
+        // Runs: every level crossed with B and C on 3 levels.
+        let mut pts = Vec::new();
+        for l in 0..levels.len() {
+            for b in [-1.0, 0.0, 1.0] {
+                for c in [-1.0, 0.0, 1.0] {
+                    pts.push(vec![Some(Coded::Level(l)), Some(Coded::Num(b)), Some(Coded::Num(c))]);
+                }
+            }
+        }
+        let rows: Vec<Vec<f64>> = pts.iter().map(|pt| layout.row(pt).unwrap()).collect();
+        let x = sdoe::linalg::Mat::from_rows(&rows);
+        let d = LsqDecomp::new(&x, 1e-8);
+        assert!(d.dropped.is_empty(), "{cond}: aliased columns {:?}", d.dropped);
+        let full = full_matrix(&p, &terms, &pts);
+        assert_eq!(LsqDecomp::new(&full, 1e-8).rank(), d.rank(), "{cond}");
+        let y: Vec<f64> = (0..pts.len()).map(|i| ((i * 37 % 11) as f64).sin() + i as f64 * 0.1).collect();
+        let (r1, r2) = (residuals(&x, &y), residuals(&full, &y));
+        for (a, b) in r1.iter().zip(&r2) {
+            assert!((a - b).abs() < 1e-9, "{cond}: residuals {a} vs {b}");
+        }
+    }
+}
+
+/// The restriction follows a chain of conditions, and the evaluation of an
+/// optimal design for the default quadratic model has no aliased terms.
+#[test]
+fn restricted_interactions_through_a_chain_and_in_designs() {
+    let mut e = engine_with_project(&project(vec![cat(1, &["Air", "N2", "Ar"]), cont(2, -1.0, 1.0), cont(3, -1.0, 1.0)]));
+    call(&mut e, "sheet.set", json!({"sheet": "factors", "row": 1, "col": 8, "text": "A != Air"}));
+    call(&mut e, "sheet.set", json!({"sheet": "factors", "row": 2, "col": 8, "text": "B > 0"}));
+    let terms = sdoe::model::terms::parse_formula(&e.project, "A + B + C + A*C + B*C").unwrap();
+    let layout = sdoe::model::terms::ModelLayout::new(&e.project, &terms);
+    // C applies only where B applies, so only where A is N2 or Ar.
+    let ac = terms.iter().position(|t| sdoe::model::terms::term_label(&e.project, t) == "A*C").unwrap();
+    assert_eq!(layout.restricted[ac][0].allowed, vec![1, 2]);
+    assert_eq!(layout.restricted[ac][0].by, vec![2]);
+    call(&mut e, "design.preview", json!({"method": "optimal", "options": {"model": "quadratic", "runs": 20}}));
+    let ev = call(&mut e, "evaluate.run", json!({"source": "preview"}));
+    assert!(!ev["warnings"].to_string().contains("aliased"), "{}", ev["warnings"]);
+    let power = ev["power"]["rows"].as_array().unwrap();
+    let ab = power.iter().find(|r| r[0] == json!("A*B")).expect("A*B power row");
+    assert_eq!(ab[1], json!("1"));
+    // One column A[N2]*B: the slopes of B for N2 and Ar differ by twice its
+    // coefficient, so at Effect / sigma = 2 the coefficient is 1 and the
+    // noncentrality is 1 / se^2.
+    let se_row = ev["table"]["rows"].as_array().unwrap().iter().find(|r| r[0] == json!("A[N2]*B")).expect("A[N2]*B column").clone();
+    let se: f64 = se_row[1].as_str().unwrap().parse().unwrap();
+    let df: f64 = ev["stats"].as_array().unwrap().iter().find(|s| s[0] == json!("Residual df")).unwrap()[1].as_str().unwrap().parse().unwrap();
+    let want = sdoe::design::power::power_at(1.0 / (se * se), 1.0, df, 0.05);
+    let got: f64 = ab[2].as_str().unwrap().trim_end_matches(" %").parse().unwrap();
+    // The table rounds se to 4 decimals and power to 0.1 %.
+    assert!((got - 100.0 * want).abs() < 0.2, "power {got} %, from se {se}: {} %", 100.0 * want);
+}
+
+/// A factor that applies on some values of a discrete parent: presets leave
+/// out the powers of the parent that those values cannot estimate.
+#[test]
+fn presets_leave_out_powers_a_discrete_condition_cannot_estimate() {
+    let mut e = engine_with_project(&project(vec![disc(1, &[1.0, 2.0, 3.0, 4.0]), cont(2, -1.0, 1.0)]));
+    call(&mut e, "sheet.set", json!({"sheet": "factors", "row": 1, "col": 8, "text": "A <= 2"}));
+    let terms: Vec<String> = sdoe::model::terms::preset_terms(&e.project, sdoe::model::terms::Preset::Cubic, false)
+        .iter()
+        .map(|t| sdoe::model::terms::term_label(&e.project, t))
+        .collect();
+    assert!(terms.contains(&"A*B".to_string()), "{terms:?}");
+    assert!(!terms.iter().any(|t| t.starts_with("A^2*B") || t.starts_with("A^3*B")), "{terms:?}");
+    call(&mut e, "design.preview", json!({"method": "full_factorial", "options": {"levels": 4}}));
+    let ev = call(&mut e, "evaluate.run", json!({"source": "preview", "preset": "cubic"}));
+    assert!(!ev["warnings"].to_string().contains("aliased"), "{}", ev["warnings"]);
+    // One allowed value: the interaction repeats the main effect of B.
+    call(&mut e, "sheet.set", json!({"sheet": "factors", "row": 1, "col": 8, "text": "A <= 1"}));
+    let terms: Vec<String> = sdoe::model::terms::preset_terms(&e.project, sdoe::model::terms::Preset::Quadratic, false)
+        .iter()
+        .map(|t| sdoe::model::terms::term_label(&e.project, t))
+        .collect();
+    assert!(!terms.iter().any(|t| t.contains("A*B")), "{terms:?}");
 }

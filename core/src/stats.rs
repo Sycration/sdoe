@@ -642,3 +642,100 @@ mod tests {
         assert!(close(ln_gamma(4.5), 2.4537365708424423, 1e-12));
     }
 }
+
+/// Upper tail of the chi-square distribution with `df` degrees of freedom.
+pub fn chisq_sf(x: f64, df: f64) -> f64 {
+    if x.is_nan() || df.is_nan() || df <= 0.0 {
+        return f64::NAN;
+    }
+    if x <= 0.0 {
+        return 1.0;
+    }
+    inc_gamma_q(df / 2.0, x / 2.0)
+}
+
+/// Two-sided p-value of a standard normal statistic.
+pub fn normal_two_sided_p(z: f64) -> f64 {
+    if z.is_nan() {
+        return f64::NAN;
+    }
+    erfc(z.abs() / std::f64::consts::SQRT_2)
+}
+
+/// Digamma function ψ(x) for x > 0: recurrence up to x >= 10, then the
+/// asymptotic series.
+pub fn digamma(mut x: f64) -> f64 {
+    if !(x > 0.0) {
+        return f64::NAN;
+    }
+    let mut r = 0.0;
+    while x < 10.0 {
+        r -= 1.0 / x;
+        x += 1.0;
+    }
+    let f = 1.0 / (x * x);
+    r + x.ln() - 0.5 / x - f * (1.0 / 12.0 - f * (1.0 / 120.0 - f * (1.0 / 252.0 - f * (1.0 / 240.0 - f * (1.0 / 132.0 - f * (691.0 / 32760.0 - f / 12.0))))))
+}
+
+/// Trigamma function ψ'(x) for x > 0, by the same method.
+pub fn trigamma(mut x: f64) -> f64 {
+    if !(x > 0.0) {
+        return f64::NAN;
+    }
+    let mut r = 0.0;
+    while x < 10.0 {
+        r += 1.0 / (x * x);
+        x += 1.0;
+    }
+    let f = 1.0 / (x * x);
+    r + 1.0 / x + f / 2.0 + f / x * (1.0 / 6.0 - f * (1.0 / 30.0 - f * (1.0 / 42.0 - f * (1.0 / 30.0 - f * (5.0 / 66.0 - f * (691.0 / 2730.0 - f * 7.0 / 6.0))))))
+}
+
+/// Upper tail of the noncentral chi-square distribution, as the Poisson
+/// mixture of central chi-square tails.
+pub fn noncentral_chisq_sf(x: f64, df: f64, lambda: f64) -> f64 {
+    if x.is_nan() || df.is_nan() || lambda.is_nan() || df <= 0.0 || lambda < 0.0 {
+        return f64::NAN;
+    }
+    if lambda == 0.0 {
+        return chisq_sf(x, df);
+    }
+    if x <= 0.0 {
+        return 1.0;
+    }
+    let half = lambda / 2.0;
+    let jmax = (half + 12.0 * half.sqrt() + 60.0) as usize;
+    let mut sf = 0.0;
+    for j in 0..=jmax {
+        let jf = j as f64;
+        let w = (-half + jf * half.ln() - ln_gamma(jf + 1.0)).exp();
+        if w < 1e-300 && jf > half {
+            break;
+        }
+        sf += w * chisq_sf(x, df + 2.0 * jf);
+    }
+    sf.clamp(0.0, 1.0)
+}
+
+/// Quantile of the chi-square distribution.
+pub fn chisq_quantile(p: f64, df: f64) -> f64 {
+    if !(p > 0.0 && p < 1.0) || !(df > 0.0) {
+        return f64::NAN;
+    }
+    let (mut lo, mut hi) = (0.0, df.max(1.0));
+    while 1.0 - chisq_sf(hi, df) < p {
+        hi *= 2.0;
+    }
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if 1.0 - chisq_sf(mid, df) < p {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+        if hi - lo <= 1e-14 * hi {
+            break;
+        }
+    }
+    0.5 * (lo + hi)
+}

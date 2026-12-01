@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Sdoe
 import "SheetLogic.js" as SL
 
-// Editable spreadsheet over an engine sheet ("factors", "responses", "runs").
+// Editable spreadsheet over an engine sheet ("factors", "responses", "runs", "constraints").
 // Typing starts editing; Enter/Tab commit and move; Delete clears;
 // Ctrl+C / Ctrl+V exchange tab-separated text with other programs.
 Item {
@@ -485,7 +485,7 @@ Item {
         MenuItem { text: qsTr("Paste"); onTriggered: root.pasteClipboard() }
         MenuItem { text: qsTr("Clear"); onTriggered: root.clearSelection() }
         MenuSeparator {}
-        MenuItem { text: qsTr("Insert row"); onTriggered: root.insertRow() }
+        MenuItem { text: qsTr("Insert row"); visible: root.sheet !== "constraints"; height: visible ? implicitHeight : 0; onTriggered: root.insertRow() }
         MenuItem { text: qsTr("Delete rows"); onTriggered: root.deleteRows() }
         MenuSeparator { visible: root.sheet === "runs"; height: visible ? implicitHeight : 0 }
         MenuItem { text: qsTr("Mark planned"); visible: root.sheet === "runs"; height: visible ? implicitHeight : 0; onTriggered: root.setStatus("Planned") }

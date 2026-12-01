@@ -103,6 +103,51 @@ fn opt_bool(a: &Map<String, Json>, k: &str, d: bool) -> bool {
     a.get(k).and_then(|v| v.as_bool()).unwrap_or(d)
 }
 
+/// Coded points, model terms and source name of an evaluation.
+type EvalInputs = (Vec<Vec<Option<Coded>>>, Vec<Term>, &'static str);
+
+/// Applies the family parameters of `model.set` (distribution, link,
+/// trials, quasi, firth) to `fam`. A new distribution resets the link to
+/// its default and drops the options it does not have.
+fn family_from_args(p: &Project, rid: u64, mut fam: Family, a: &Map<String, Json>) -> Result<Family, String> {
+    if let Some(v) = a.get("distribution") {
+        let t = v.as_str().ok_or("'distribution' must be text")?;
+        let d = Distribution::parse(t).ok_or_else(|| format!("unknown distribution '{t}'"))?;
+        if d != fam.distribution {
+            fam = Family { distribution: d, ..Default::default() };
+        }
+    }
+    if let Some(v) = a.get("link") {
+        let t = v.as_str().ok_or("'link' must be text")?;
+        fam.link = if t.trim().is_empty() { None } else { Some(Link::parse(t).ok_or_else(|| format!("unknown link '{t}'"))?) };
+    }
+    if let Some(v) = a.get("trials") {
+        let t = match v {
+            Json::String(s) => s.trim().to_string(),
+            Json::Number(n) => n.to_string(),
+            Json::Null => String::new(),
+            _ => return Err("'trials' must be a response id".into()),
+        };
+        fam.trials = if t.is_empty() {
+            None
+        } else {
+            let id: u64 = t.parse().map_err(|_| format!("unknown response '{t}'"))?;
+            if id == rid || p.response_index(id).is_none() {
+                return Err("the trials must be another response".into());
+            }
+            Some(id)
+        };
+    }
+    if let Some(v) = a.get("quasi") {
+        fam.quasi = v.as_bool().ok_or("'quasi' must be true or false")?;
+    }
+    if let Some(v) = a.get("firth") {
+        fam.firth = v.as_bool().ok_or("'firth' must be true or false")?;
+    }
+    fam.check()?;
+    Ok(fam)
+}
+
 fn opt_f64(a: &Map<String, Json>, k: &str, d: f64) -> f64 {
     match a.get(k) {
         Some(Json::Number(n)) => n.as_f64().unwrap_or(d),
@@ -517,7 +562,18 @@ impl Engine {
                 if !transforms.contains(&tr.label()) {
                     transforms.push(tr.label());
                 }
+                let p = &self.project;
+                let fam = p.models.get(&rid).map(|m| m.family.clone()).unwrap_or_default();
+                let trials: Vec<Json> = p.responses.iter().filter(|r| r.id != rid).map(|r| json!([r.id.to_string(), r.name])).collect();
                 Ok(json!({
+                    "distribution": fam.distribution.label(),
+                    "link": fam.link().label(),
+                    "trials": fam.trials.map(|t| t.to_string()).unwrap_or_default(),
+                    "quasi": fam.quasi,
+                    "firth": fam.firth,
+                    "distributions": Distribution::all().iter().map(|d| d.label()).collect::<Vec<_>>(),
+                    "links": fam.distribution.links().iter().map(|l| l.label()).collect::<Vec<_>>(),
+                    "trial_choices": trials,
                     "formula": format_formula(&self.project, &terms),
                     "transform": tr.label(),
                     "terms": terms.iter().map(|t| term_label(&self.project, t)).collect::<Vec<_>>(),
@@ -532,9 +588,18 @@ impl Engine {
                 let formula = a.get("formula").and_then(|v| v.as_str()).map(String::from);
                 let tr = a.get("transform").and_then(|v| v.as_str()).map(String::from);
                 let hier = opt_bool(a, "hierarchy", false);
+                let family_args = ["distribution", "link", "trials", "quasi", "firth"].iter().any(|k| a.contains_key(*k));
+                let a2 = a.clone();
                 self.mutate(|p| {
                     p.response_index(rid).ok_or("unknown response")?;
                     let (mut terms, mut transform) = model_for(p, rid);
+                    let mut fam = p.models.get(&rid).map(|m| m.family.clone()).unwrap_or_default();
+                    if family_args {
+                        fam = family_from_args(p, rid, fam, &a2)?;
+                        if !fam.is_normal() {
+                            transform = Transform::None;
+                        }
+                    }
                     if let Some(f) = formula {
                         terms = parse_formula(p, &f)?;
                         if hier {
@@ -546,8 +611,14 @@ impl Engine {
                     }
                     if let Some(t) = tr {
                         transform = Transform::parse(&t).ok_or("unknown transform")?;
+                        if transform != Transform::None && !fam.is_normal() {
+                            return Err("transforms apply to responses with the normal distribution".into());
+                        }
                     }
                     set_model(p, rid, &terms, transform);
+                    if let Some(m) = p.models.get_mut(&rid) {
+                        m.family = fam;
+                    }
                     Ok(json!(null))
                 })
             }
@@ -698,6 +769,7 @@ impl Engine {
 
             // Evaluation ---------------------------------------------------
             "evaluate.run" => self.evaluate(a),
+            "evaluate.sample_size" => self.sample_size(a),
 
             // Optimisation --------------------------------------------------
             "optimize.get" => Ok(self.optimize_get()),
@@ -752,6 +824,7 @@ impl Engine {
             "mixture_total": p.mixture_total,
             "has_mixture": p.factors.iter().any(|f| f.is_mixture()),
             "has_env": p.factors.iter().any(|f| f.role == Role::Environmental),
+            "constraints": p.constraints.len(),
             "design": p.design.as_ref().map(|d| json!({ "method": d.method, "notes": d.notes })),
         })
     }
@@ -857,9 +930,12 @@ impl Engine {
         Ok(serde_json::to_value(plot).unwrap())
     }
 
-    fn evaluate(&self, a: &Map<String, Json>) -> R {
+    /// Runs and model of `evaluate.run` and `evaluate.sample_size`: the coded
+    /// points, the model terms and the name of the source.
+    fn evaluate_inputs(&self, a: &Map<String, Json>) -> Result<EvalInputs, String> {
         let p = &self.project;
-        let points: Vec<Vec<Option<Coded>>> = if opt_str(a, "source", "runs") == "preview" {
+        let preview = opt_str(a, "source", "runs") == "preview";
+        let points: Vec<Vec<Option<Coded>>> = if preview {
             let g = self.preview.as_ref().ok_or("no design preview")?;
             let mut pts: Vec<Vec<Option<Coded>>> = if g.keeps_existing {
                 p.runs.iter().filter(|r| r.status != RunStatus::Excluded).map(|r| p.coded_run(r)).collect()
@@ -884,37 +960,67 @@ impl Engine {
             match Preset::parse(opt_str(a, "preset", "")) {
                 Some(pr) => preset_terms(p, pr, opt_bool(a, "env_interactions", false)),
                 None => match &self.preview {
-                    Some(g) if opt_str(a, "source", "runs") == "preview" => g.model.clone(),
+                    Some(g) if preview => g.model.clone(),
                     _ => analysis::default_terms(p),
                 },
             }
         } else {
             parse_formula(p, formula)?
         };
-        let snr = opt_f64(a, "snr", 2.0);
-        let e = design::evaluate::evaluate(p, &points, &terms, snr, 0.05)?;
-        let mut t = Table::new(&["Term", "Std. error / σ", "VIF", "Power"], &[false, true, true, true]);
+        Ok((points, terms, if preview { "Design preview" } else { "Current runs" }))
+    }
+
+    fn evaluate(&self, a: &Map<String, Json>) -> R {
+        let p = &self.project;
+        let (points, terms, _) = self.evaluate_inputs(a)?;
+        let o = design::power::options_from_json(a)?;
+        let e = design::evaluate::evaluate(p, &points, &terms, &o)?;
+        let mut t = Table::new(&["Term", "Std. error / σ", "VIF"], &[false, true, true]);
         for i in 0..e.kept_labels.len() {
             t.push(
                 vec![
                     e.kept_labels[i].clone(),
                     format::fixed(e.se_unit[i], 4),
                     if e.vif[i].is_finite() { format::fixed(e.vif[i], 2) } else { String::new() },
-                    if e.power[i].is_finite() { format!("{:.1} %", 100.0 * e.power[i]) } else { String::new() },
                 ],
                 "",
-                if e.power[i] < 0.8 { "muted" } else { "" },
+                "",
+            );
+        }
+        let pct = |x: f64| if x.is_finite() { format!("{:.1} %", 100.0 * x) } else { String::new() };
+        let detect_title = if o.glm.is_some() {
+            format!("Detectable effect, link scale ({} power)", pct(o.target))
+        } else {
+            format!("Detectable effect / σ ({} power)", pct(o.target))
+        };
+        let mut pw = Table::new(&["Term", "df", "Power", &detect_title], &[false, true, true, true]);
+        for tp in &e.term_power {
+            pw.push(
+                vec![
+                    tp.label.clone(),
+                    tp.df.to_string(),
+                    pct(tp.power),
+                    if tp.detectable.is_finite() { num(tp.detectable, 4) } else { String::new() },
+                ],
+                "",
+                if tp.power < o.target { "muted" } else { "" },
             );
         }
         let stats = vec![
             ("Runs".to_string(), e.n.to_string()),
             ("Model coefficients".into(), e.p.to_string()),
             ("Residual df".into(), num(e.df_resid, 4)),
+            ("Pure error df".into(), num(e.pure_error_df, 4)),
+            ("Lack-of-fit df".into(), if e.df_resid > 0.0 { num(e.lack_of_fit_df, 4) } else { String::new() }),
             ("D-efficiency".into(), format!("{} %", format::fixed(e.d_eff, 2))),
             ("G-efficiency".into(), if e.g_eff.is_finite() { format!("{} %", format::fixed(e.g_eff, 2)) } else { String::new() }),
             ("A (trace of (X'X)⁻¹)".into(), num(e.a_value, 5)),
             ("Average prediction variance".into(), num(e.i_value, 5)),
         ];
+        let mut stats = stats;
+        if let Some(hw) = o.half_width {
+            stats.push((format!("Fraction of design space with half-width ≤ {} σ", num(hw, 4)), pct(e.fds_fraction)));
+        }
         // Correlation heat map.
         let k = e.corr_labels.len();
         let mut values = Vec::new();
@@ -951,8 +1057,23 @@ impl Engine {
             x_label: "Fraction of design space".into(),
             y_label: "Scaled prediction variance".into(),
             x: nice_axis(0.0, 1.0, 6, true),
-            y: data_axis(&e.fds, 6),
-            series: vec![Series::new("SPV", "line", fx, e.fds.clone(), 0)],
+            // The half-width limit is drawn when it is near the curve, so that
+            // a distant limit does not compress the curve.
+            y: {
+                let top = e.fds.last().copied().unwrap_or(0.0);
+                let mut v = e.fds.clone();
+                if e.spv_limit.is_finite() && e.spv_limit <= 1.5 * top {
+                    v.push(e.spv_limit);
+                }
+                data_axis(&v, 6)
+            },
+            series: {
+                let mut v = vec![Series::new("SPV", "line", fx, e.fds.clone(), 0)];
+                if e.spv_limit.is_finite() && e.spv_limit <= 1.5 * e.fds.last().copied().unwrap_or(0.0) {
+                    v.push(Series::new("Half-width limit", "hline", vec![], vec![e.spv_limit], -2));
+                }
+                v
+            },
             kind: "xy",
             ..Default::default()
         };
@@ -960,10 +1081,45 @@ impl Engine {
             "formula": format_formula(p, &terms),
             "stats": stats,
             "table": t,
+            "power": pw,
             "warnings": e.warnings,
             "correlation": corr_plot,
             "fds": fds_plot,
         }))
+    }
+
+    fn sample_size(&self, a: &Map<String, Json>) -> R {
+        let p = &self.project;
+        let (points, terms, source) = self.evaluate_inputs(a)?;
+        let o = design::power::options_from_json(a)?;
+        let s = design::power::sample_size(p, source, &points, &terms, &o)?;
+        let pct = |x: f64| if x.is_finite() { format!("{:.1} %", 100.0 * x) } else { String::new() };
+        let mut cols = vec!["Design".to_string(), "Runs".into(), "Residual df".into(), "Lowest power".into(), format!("Runs for {} power", pct(o.target))];
+        let mut numeric = vec![false, true, true, true, true];
+        if let Some(hw) = o.half_width {
+            cols.push(format!("Half-width ≤ {} σ", num(hw, 4)));
+            numeric.push(true);
+        }
+        cols.push("Note".into());
+        numeric.push(false);
+        let col_refs: Vec<&str> = cols.iter().map(String::as_str).collect();
+        let mut t = Table::new(&col_refs, &numeric);
+        for r in &s.rows {
+            let reps = match r.replicates {
+                Some(1) => r.runs.to_string(),
+                Some(k) => format!("{} ({k} × {})", k * r.runs, r.runs),
+                None if r.lowest_power.is_finite() || r.note.is_empty() => format!("> {} × {}", design::power::MAX_REPLICATES, r.runs),
+                None => String::new(),
+            };
+            let mut row = vec![r.design.clone(), r.runs.to_string(), num(r.df_resid, 4), pct(r.lowest_power), reps];
+            if o.half_width.is_some() {
+                row.push(pct(r.fds_fraction));
+            }
+            row.push(r.note.clone());
+            let good = r.lowest_power >= o.target;
+            t.push(row, "", if good { "good" } else if r.lowest_power.is_finite() { "" } else { "muted" });
+        }
+        Ok(json!({ "formula": format_formula(p, &terms), "design_formula": format_formula(p, &s.design_terms), "table": t, "notes": s.notes }))
     }
 
     fn next_run(&self, a: &Map<String, Json>) -> R {
@@ -1030,7 +1186,13 @@ impl Engine {
         for r in &p.responses {
             if let Ok(fit) = results::fit_for(p, r.id) {
                 if let Some(pr) = fit.predict_point(&values, 0.05) {
-                    preds.push(format!("{}: {} (95% PI {} to {})", r.name, num(pr.y, 5), num(pr.pi.0, 4), num(pr.pi.1, 4)));
+                    // A GLM has no prediction interval; its line gives the
+                    // confidence interval of the mean.
+                    preds.push(if pr.pi.0.is_nan() {
+                        format!("{}: {} (95% CI of the mean {} to {})", r.name, num(pr.y, 5), num(pr.ci.0, 4), num(pr.ci.1, 4))
+                    } else {
+                        format!("{}: {} (95% PI {} to {})", r.name, num(pr.y, 5), num(pr.pi.0, 4), num(pr.pi.1, 4))
+                    });
                 }
             }
         }
@@ -1106,6 +1268,9 @@ impl Engine {
         let prob = optimize::Problem::new(p, &p.optimize, models)?;
         let nsol = a.get("solutions").and_then(|v| v.as_u64()).unwrap_or(8) as usize;
         let sols = prob.solve(nsol, None);
+        if sols.is_empty() && !prob.cons.is_empty() {
+            return Err("no setting satisfies the constraints (with the held factors at their values)".into());
+        }
         let robust = prob.scenarios.len() > 1;
         let dec: Vec<usize> = prob.cont.iter().chain(&prob.discrete).chain(&prob.mixture).chain(&prob.cats).cloned().collect();
         let mut dec_sorted = dec.clone();
@@ -1398,8 +1563,46 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
         p.runs.clear();
         p.models.clear();
     }
+    // New blocks after the existing ones (augmentation): the block factor
+    // gains a level per new block, and without a block factor the existing
+    // runs become block 1.
+    let mut new_labels: Vec<String> = Vec::new();
+    let mut new_block_fi = None;
+    if g.new_blocks > 0 {
+        let bi = match p.factors.iter().position(|f| f.role == Role::Block) {
+            Some(i) => i,
+            None => {
+                let id = p.new_id();
+                let symbol = p.next_symbol();
+                p.factors.push(Factor {
+                    id,
+                    symbol,
+                    name: "Block".into(),
+                    units: String::new(),
+                    kind: FactorKind::Categorical { levels: vec!["1".into()] },
+                    role: Role::Block,
+                    condition: None,
+                });
+                for r in &mut p.runs {
+                    r.settings.insert(id, Value::Text("1".into()));
+                }
+                p.factors.len() - 1
+            }
+        };
+        let mut levels = p.factors[bi].cat_levels().to_vec();
+        for _ in 0..g.new_blocks {
+            let mut n = levels.len() + 1;
+            while levels.contains(&n.to_string()) {
+                n += 1;
+            }
+            levels.push(n.to_string());
+            new_labels.push(n.to_string());
+        }
+        p.factors[bi].kind = FactorKind::Categorical { levels };
+        new_block_fi = Some(bi);
+    }
     // Block factor for blocked designs.
-    let block_fi = if g.blocks > 1 {
+    let block_fi = if g.blocks > 1 && g.new_blocks == 0 {
         let levels: Vec<String> = (1..=g.blocks).map(|b| b.to_string()).collect();
         match p.factors.iter().position(|f| f.role == Role::Block) {
             Some(i) => {
@@ -1443,6 +1646,9 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
         }
         if let Some(bi) = block_fi {
             run.settings.insert(p.factors[bi].id, Value::Text((gr.block + 1).to_string()));
+        }
+        if let Some(bi) = new_block_fi {
+            run.settings.insert(p.factors[bi].id, Value::Text(new_labels[gr.block.min(new_labels.len() - 1)].clone()));
         }
         p.runs.push(run);
     }

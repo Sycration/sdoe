@@ -5,6 +5,7 @@
 
 use super::{GenRun, Generated, Opts, designed, env_factors, level_grid};
 use crate::linalg::{Mat, chol_logdet, cholesky, dot, inverse_spd};
+use crate::constraint::CodedConstraints;
 use crate::model::terms::{ColPart, ModelLayout, Preset, Term, parse_formula, preset_terms};
 use crate::project::{Coded, FactorKind, Project, Role, RunStatus, Value};
 use crate::rng::Rng;
@@ -36,6 +37,15 @@ pub struct Region<'a> {
     /// Candidate coordinates per factor index (empty for non-designed).
     pub grid: Vec<Vec<Coded>>,
     pub mixture: Vec<usize>,
+    /// Constraints of the project in coded units.
+    pub cons: CodedConstraints,
+    /// Factors that move together over candidate points: the mixture
+    /// components and, with linear constraints, the continuous factors in
+    /// them.
+    pub joint: Vec<usize>,
+    /// Candidate points of `joint` with constraints (empty without them:
+    /// the mixture candidates serve).
+    joint_cands: Vec<Vec<f64>>,
 }
 
 impl<'a> Region<'a> {
@@ -49,7 +59,119 @@ impl<'a> Region<'a> {
                 grid[f] = level_grid(p, f, continuous_levels);
             }
         }
-        Region { p, grid, mixture }
+        let cons = CodedConstraints::new(p);
+        let mut joint = mixture.clone();
+        if !cons.is_empty() {
+            let lin = cons.linear_factors();
+            for &f in factors {
+                if matches!(p.factors[f].kind, FactorKind::Continuous { .. }) && lin.contains(&f) {
+                    joint.push(f);
+                }
+            }
+        }
+        let mut r = Region { p, grid, mixture, cons, joint, joint_cands: Vec::new() };
+        if !r.cons.is_empty() {
+            r.joint_cands = r.constrained_candidates();
+        }
+        r
+    }
+
+    /// True when the point satisfies the constraints of the project.
+    pub fn feasible(&self, pt: &[Option<Coded>]) -> bool {
+        self.cons.feasible(pt)
+    }
+
+    /// Candidate points of the joint factors (in the order of `joint`).
+    pub fn joint_candidates(&self) -> Vec<Vec<f64>> {
+        if self.cons.is_empty() {
+            if self.mixture.is_empty() { Vec::new() } else { self.mixture_candidates() }
+        } else {
+            self.joint_cands.clone()
+        }
+    }
+
+    /// Bounds of the joint factors, the mixture total as an equality, and the
+    /// linear constraints that involve only joint factors.
+    #[allow(clippy::type_complexity)]
+    pub fn joint_polytope(&self) -> (Vec<f64>, Vec<f64>, Vec<(Vec<f64>, f64)>, Vec<(Vec<f64>, f64)>) {
+        let d = self.joint.len();
+        let lo: Vec<f64> = self.joint.iter().map(|&f| if self.p.factors[f].is_mixture() { 0.0 } else { -1.0 }).collect();
+        let hi: Vec<f64> = self.joint.iter().map(|&f| if self.p.factors[f].is_mixture() { self.mix_upper(f) } else { 1.0 }).collect();
+        let eq = if self.mixture.is_empty() { vec![] } else { vec![(self.joint.iter().map(|&f| if self.p.factors[f].is_mixture() { 1.0 } else { 0.0 }).collect(), 1.0)] };
+        let mut ineq = Vec::new();
+        for l in &self.cons.linear {
+            if l.coefs.iter().all(|(f, _)| self.joint.contains(f)) {
+                let mut a = vec![0.0; d];
+                for &(f, c) in &l.coefs {
+                    a[self.joint.iter().position(|&g| g == f).unwrap()] += c;
+                }
+                ineq.push((a, l.rhs));
+            }
+        }
+        (lo, hi, eq, ineq)
+    }
+
+    /// Candidates of the joint factors inside the constrained region: the
+    /// vertices of the region, the midpoints of its edges, the centroid of
+    /// the vertices, and a lattice (mixture candidates crossed with levels
+    /// of the continuous factors), filtered by the bounds and the linear
+    /// constraints of the joint factors.
+    fn constrained_candidates(&self) -> Vec<Vec<f64>> {
+        let d = self.joint.len();
+        if d == 0 {
+            return Vec::new();
+        }
+        let (lo, hi, eq, ineq) = self.joint_polytope();
+        let cont: Vec<usize> = (0..d).filter(|&i| !self.p.factors[self.joint[i]].is_mixture()).collect();
+        let mix_c: Vec<Vec<f64>> = if self.mixture.is_empty() { vec![vec![]] } else { self.mixture_candidates() };
+        let levels: Vec<f64> = [vec![-1.0, -0.5, 0.0, 0.5, 1.0], vec![-1.0, 0.0, 1.0], vec![0.0]]
+            .into_iter()
+            .find(|l| (l.len() as f64).powi(cont.len() as i32) * mix_c.len() as f64 <= 4000.0)
+            .unwrap_or_else(|| vec![0.0]);
+        let mut out: Vec<Vec<f64>> = Vec::new();
+        let nl = levels.len();
+        let combos = nl.pow(cont.len() as u32);
+        for m in &mix_c {
+            for k in 0..combos {
+                let mut z = vec![0.0; d];
+                let mut mi = 0;
+                let mut kk = k;
+                for i in 0..d {
+                    if self.p.factors[self.joint[i]].is_mixture() {
+                        z[i] = m[mi];
+                        mi += 1;
+                    } else {
+                        z[i] = levels[kk % nl];
+                        kk /= nl;
+                    }
+                }
+                out.push(z);
+            }
+        }
+        if let Some(verts) = crate::constraint::vertices(&lo, &hi, &eq, &ineq, 300_000) {
+            out.extend(crate::constraint::edge_midpoints(&verts, d - eq.len()));
+            if !verts.is_empty() {
+                let k = verts.len() as f64;
+                out.push((0..d).map(|i| verts.iter().map(|v| v.0[i]).sum::<f64>() / k).collect());
+            }
+            out.extend(verts.into_iter().map(|v| v.0));
+        }
+        let inside = |z: &[f64]| {
+            (0..d).all(|i| z[i] >= lo[i] - 1e-9 && z[i] <= hi[i] + 1e-9)
+                && eq.iter().all(|r| (r.0.iter().zip(z).map(|(a, b)| a * b).sum::<f64>() - r.1).abs() <= 1e-9)
+                && ineq.iter().all(|r| r.0.iter().zip(z).map(|(a, b)| a * b).sum::<f64>() <= r.1 + 1e-9 * (r.1.abs() + 1.0))
+        };
+        out.retain(|z| inside(z));
+        out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        out.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 1e-9));
+        out
+    }
+
+    /// Sets the joint factors of `pt` to candidate `z`.
+    pub fn set_joint(&self, pt: &mut [Option<Coded>], z: &[f64]) {
+        for (k, &f) in self.joint.iter().enumerate() {
+            pt[f] = Some(Coded::Num(z[k]));
+        }
     }
 
     /// Mixture pseudo-component upper bounds (coded).
@@ -191,7 +313,33 @@ impl<'a> Region<'a> {
     }
 
     /// A random point; factors outside the region take their `base` values.
+    /// With constraints, a feasible one: drawn again until it is feasible,
+    /// then with the joint factors at random candidates.
     pub fn random_point(&self, rng: &mut Rng, base: &[Option<Coded>]) -> Vec<Option<Coded>> {
+        let mut pt = self.random_point_raw(rng, base);
+        if self.cons.is_empty() || self.feasible(&pt) {
+            return pt;
+        }
+        for _ in 0..200 {
+            pt = self.random_point_raw(rng, base);
+            if self.feasible(&pt) {
+                return pt;
+            }
+        }
+        if !self.joint_cands.is_empty() {
+            for _ in 0..400 {
+                pt = self.random_point_raw(rng, base);
+                let z = &self.joint_cands[rng.below(self.joint_cands.len())];
+                self.set_joint(&mut pt, z);
+                if self.feasible(&pt) {
+                    return pt;
+                }
+            }
+        }
+        pt
+    }
+
+    fn random_point_raw(&self, rng: &mut Rng, base: &[Option<Coded>]) -> Vec<Option<Coded>> {
         let mut pt = base.to_vec();
         for (f, g) in self.grid.iter().enumerate() {
             if !g.is_empty() {
@@ -208,8 +356,23 @@ impl<'a> Region<'a> {
     }
 
     /// A uniformly random point for moment-matrix integration (continuous
-    /// factors are sampled continuously).
+    /// factors are sampled continuously). With constraints, points are drawn
+    /// until one is feasible (at most 1000 times), which samples the feasible
+    /// region uniformly.
     fn sample_point(&self, rng: &mut Rng, sample_env: &[usize]) -> Vec<Option<Coded>> {
+        let mut pt = self.sample_point_raw(rng, sample_env);
+        if !self.cons.is_empty() {
+            for _ in 0..1000 {
+                if self.feasible(&pt) {
+                    break;
+                }
+                pt = self.sample_point_raw(rng, sample_env);
+            }
+        }
+        pt
+    }
+
+    fn sample_point_raw(&self, rng: &mut Rng, sample_env: &[usize]) -> Vec<Option<Coded>> {
         let mut pt = vec![None; self.p.factors.len()];
         for (f, g) in self.grid.iter().enumerate() {
             if g.is_empty() {
@@ -246,7 +409,7 @@ impl<'a> Region<'a> {
     /// over their levels. Returns None with mixture components or
     /// conditional factors, where the factors are not independent.
     pub fn exact_moment_matrix(&self, layout: &ModelLayout, env: &[usize]) -> Option<Mat> {
-        if !self.mixture.is_empty() || self.p.factors.iter().any(|f| f.condition.is_some()) {
+        if !self.mixture.is_empty() || self.p.factors.iter().any(|f| f.condition.is_some()) || !self.cons.is_empty() {
             return None;
         }
         enum Dist {
@@ -339,6 +502,9 @@ impl<'a> Region<'a> {
         let mut n = 0;
         for _ in 0..samples {
             let pt = self.sample_point(&mut rng, env);
+            if !self.feasible(&pt) {
+                continue;
+            }
             if let Some(row) = layout.row(&pt) {
                 for i in 0..p {
                     for j in 0..p {
@@ -475,7 +641,7 @@ pub fn coordinate_exchange(
     let fixed_rows: Vec<Vec<f64>> = fixed.iter().filter_map(|pt| layout.row(pt)).collect();
     let mut rng = Rng::new(seed);
     let mut best: Option<ExchangeResult> = None;
-    let mix_cands = if region.mixture.is_empty() { vec![] } else { region.mixture_candidates() };
+    let mix_cands = region.joint_candidates();
     let coords: Vec<usize> = (0..region.grid.len()).filter(|&f| !region.grid[f].is_empty()).collect();
     for _start in 0..starts.max(1) {
         let mut pts: Vec<Vec<Option<Coded>>> = free_base.iter().map(|b| region.random_point(&mut rng, b)).collect();
@@ -504,6 +670,9 @@ pub fn coordinate_exchange(
                             continue;
                         }
                         pts[i][f] = Some(c);
+                        if !region.feasible(&pts[i]) {
+                            continue;
+                        }
                         let Some(newrow) = layout.row(&pts[i]) else { continue };
                         if let Some(d) = st.delta(&newrow, &rows[i], w) {
                             let gain = match crit {
@@ -523,13 +692,15 @@ pub fn coordinate_exchange(
                         improved = true;
                     }
                 }
-                // Mixture components move together over candidate blends.
-                if !region.mixture.is_empty() {
-                    let orig: Vec<Option<Coded>> = region.mixture.iter().map(|&f| pts[i][f]).collect();
+                // Mixture components (and the continuous factors of linear
+                // constraints) move together over candidate points.
+                if !region.joint.is_empty() {
+                    let orig: Vec<Option<Coded>> = region.joint.iter().map(|&f| pts[i][f]).collect();
                     let mut best_move: Option<(usize, Vec<f64>, f64, (f64, f64, Vec<f64>, f64, Vec<f64>, f64))> = None;
                     for (ci, z) in mix_cands.iter().enumerate() {
-                        for (k, &f) in region.mixture.iter().enumerate() {
-                            pts[i][f] = Some(Coded::Num(z[k]));
+                        region.set_joint(&mut pts[i], z);
+                        if !region.feasible(&pts[i]) {
+                            continue;
                         }
                         let Some(newrow) = layout.row(&pts[i]) else { continue };
                         if let Some(d) = st.delta(&newrow, &rows[i], w) {
@@ -542,13 +713,11 @@ pub fn coordinate_exchange(
                             }
                         }
                     }
-                    for (k, &f) in region.mixture.iter().enumerate() {
+                    for (k, &f) in region.joint.iter().enumerate() {
                         pts[i][f] = orig[k];
                     }
                     if let Some((ci, newrow, _, d)) = best_move {
-                        for (k, &f) in region.mixture.iter().enumerate() {
-                            pts[i][f] = Some(Coded::Num(mix_cands[ci][k]));
-                        }
+                        region.set_joint(&mut pts[i], &mix_cands[ci]);
                         st.apply(&d.2, d.3, &d.4, d.5, d.0);
                         rows[i] = newrow;
                         improved = true;
@@ -567,6 +736,10 @@ pub fn coordinate_exchange(
                 break;
             }
             cur = v;
+        }
+        // A start that never reached the feasible region does not count.
+        if !pts.iter().all(|pt| region.feasible(pt)) {
+            continue;
         }
         if best.as_ref().is_none_or(|b| cur < b.criterion) {
             best = Some(ExchangeResult { points: pts, criterion: cur });
@@ -694,7 +867,11 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     let starts = o.int("starts", 20).clamp(1, 500) as usize;
     let seed = o.int("seed", 1).max(0) as u64;
     let res = coordinate_exchange(&region, &layout, &fixed, &free_base, crit, w_exchange.as_ref(), starts, seed)
-        .ok_or("no non-singular design was found; add runs or simplify the model")?;
+        .ok_or(if region.cons.is_empty() {
+            "no non-singular design was found; add runs or simplify the model"
+        } else {
+            "no non-singular design inside the constrained region was found; check that the constraints leave room for the design, add runs or simplify the model"
+        })?;
 
     let mut runs = Vec::new();
     for (i, pt) in res.points.iter().enumerate() {
@@ -798,7 +975,7 @@ pub fn next_run(p: &Project, terms: &[Term], env_now: &[Option<Coded>]) -> Resul
     let score = |pt: &Vec<Option<Coded>>| layout.row(pt).map(|r| minv.quad_form(&r));
     let mut rng = Rng::new(7 + count as u64);
     let mut best: Option<(Vec<Option<Coded>>, f64)> = None;
-    let mix_cands = if region.mixture.is_empty() { vec![] } else { region.mixture_candidates() };
+    let mix_cands = region.joint_candidates();
     for _ in 0..40 {
         let mut pt = region.random_point(&mut rng, &base);
         let Some(mut cur) = score(&pt) else {
@@ -810,6 +987,10 @@ pub fn next_run(p: &Project, terms: &[Term], env_now: &[Option<Coded>]) -> Resul
                 for &c in &region.grid[f] {
                     let old = pt[f];
                     pt[f] = Some(c);
+                    if !region.feasible(&pt) {
+                        pt[f] = old;
+                        continue;
+                    }
                     match score(&pt) {
                         Some(v) if v > cur + 1e-12 => {
                             cur = v;
@@ -820,17 +1001,15 @@ pub fn next_run(p: &Project, terms: &[Term], env_now: &[Option<Coded>]) -> Resul
                 }
             }
             for z in &mix_cands {
-                let old: Vec<Option<Coded>> = region.mixture.iter().map(|&f| pt[f]).collect();
-                for (k, &f) in region.mixture.iter().enumerate() {
-                    pt[f] = Some(Coded::Num(z[k]));
-                }
+                let old: Vec<Option<Coded>> = region.joint.iter().map(|&f| pt[f]).collect();
+                region.set_joint(&mut pt, z);
                 match score(&pt) {
-                    Some(v) if v > cur + 1e-12 => {
+                    Some(v) if v > cur + 1e-12 && region.feasible(&pt) => {
                         cur = v;
                         improved = true;
                     }
                     _ => {
-                        for (k, &f) in region.mixture.iter().enumerate() {
+                        for (k, &f) in region.joint.iter().enumerate() {
                             pt[f] = old[k];
                         }
                     }
@@ -840,11 +1019,14 @@ pub fn next_run(p: &Project, terms: &[Term], env_now: &[Option<Coded>]) -> Resul
                 break;
             }
         }
+        if !region.feasible(&pt) {
+            continue;
+        }
         if best.as_ref().is_none_or(|b| cur > b.1) {
             best = Some((pt, cur));
         }
     }
-    let (point, variance) = best.ok_or("no candidate point")?;
+    let (point, variance) = best.ok_or(if region.cons.is_empty() { "no candidate point" } else { "no setting satisfies the constraints at these environmental values" })?;
     Ok(NextRun { point, variance, d_gain: (1.0 + variance).ln() })
 }
 

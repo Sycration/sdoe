@@ -4,7 +4,7 @@
 use super::fit::{ALIAS_TOL, gather};
 use super::terms::{ModelLayout, Preset, Term, preset_terms, sort_terms};
 use crate::linalg::{LsqDecomp, Mat};
-use crate::project::{Project, Role, Transform};
+use crate::project::{Family, Project, Role, Transform};
 use crate::stats;
 
 /// Fast evaluator of term subsets on a fixed full model matrix.
@@ -13,11 +13,18 @@ struct SubsetEval {
     y: Vec<f64>,
     intercept_col: Option<usize>,
     term_cols: Vec<Vec<usize>>,
+    /// Distribution of the response, and the prior weights of a GLM.
+    family: Family,
+    weights: Vec<f64>,
 }
 
 struct SubsetFit {
+    /// Residual sum of squares, or the deviance of a GLM.
     sse: f64,
     rank: usize,
+    /// Log-likelihood of a GLM (of the binomial or Poisson model under a
+    /// quasi-likelihood); NaN for the normal distribution.
+    loglik: f64,
 }
 
 impl SubsetEval {
@@ -29,7 +36,7 @@ impl SubsetEval {
         let layout = inp.layout.clone();
         let term_cols = (0..layout.terms.len()).map(|t| layout.term_columns(t)).collect();
         let intercept_col = layout.intercept.then_some(0);
-        Some((SubsetEval { x: inp.x, y: inp.y, intercept_col, term_cols }, layout))
+        Some((SubsetEval { x: inp.x, y: inp.y, intercept_col, term_cols, family: inp.family, weights: inp.weights }, layout))
     }
 
     fn eval(&self, active: &[bool]) -> SubsetFit {
@@ -40,18 +47,32 @@ impl SubsetEval {
             }
         }
         if cols.is_empty() {
-            return SubsetFit { sse: self.y.iter().map(|v| v * v).sum(), rank: 0 };
+            return SubsetFit { sse: self.y.iter().map(|v| v * v).sum(), rank: 0, loglik: f64::NAN };
         }
         let xs = self.x.select_cols(&cols);
         let d = LsqDecomp::new(&xs, ALIAS_TOL);
+        if !self.family.is_normal() {
+            let fam = Family { quasi: false, ..self.family.clone() };
+            return match super::glm::fit(&xs.select_cols(&d.kept), &self.y, &self.weights, &fam, None) {
+                Ok(g) => SubsetFit { sse: g.deviance, rank: d.rank(), loglik: g.loglik },
+                Err(_) => SubsetFit { sse: f64::INFINITY, rank: d.rank(), loglik: f64::NEG_INFINITY },
+            };
+        }
         let b = d.solve(&self.y);
         let fitted = xs.select_cols(&d.kept).mul_vec(&b);
         let sse = self.y.iter().zip(&fitted).map(|(a, b)| (a - b).powi(2)).sum();
-        SubsetFit { sse, rank: d.rank() }
+        SubsetFit { sse, rank: d.rank(), loglik: f64::NAN }
     }
 
     fn aicc(&self, f: &SubsetFit) -> f64 {
         let n = self.y.len() as f64;
+        if !self.family.is_normal() {
+            let k = super::glm::parameter_count(&self.family, f.rank);
+            if n - k - 1.0 <= 0.0 || !f.loglik.is_finite() {
+                return f64::INFINITY;
+            }
+            return -2.0 * f.loglik + 2.0 * k + 2.0 * k * (k + 1.0) / (n - k - 1.0);
+        }
         let k = f.rank as f64 + 1.0;
         if n - k - 1.0 <= 0.0 {
             return f64::INFINITY;
@@ -219,6 +240,8 @@ pub fn backward_p(
             }
         }
         let mse = full.sse / df_res;
+        let glm = !ev.family.is_normal();
+        let estimated = glm && super::glm::estimated_dispersion(&ev.family);
         let mut worst: Option<(usize, f64)> = None;
         for t in 0..terms.len() {
             if !active[t] || always_keep(p, &terms[t]) || is_parent_of_active(terms, &active, t) {
@@ -228,10 +251,14 @@ pub fn backward_p(
             let r = ev.eval(&active);
             active[t] = true;
             let df = (full.rank - r.rank) as f64;
-            let pv = if df > 0.0 {
-                stats::f_sf(((r.sse - full.sse).max(0.0) / df) / mse, df, df_res)
-            } else {
+            // A GLM uses the likelihood ratio, or F from the deviance when
+            // the dispersion is estimated.
+            let pv = if df <= 0.0 {
                 1.0
+            } else if glm && !estimated {
+                stats::chisq_sf((2.0 * (full.loglik - r.loglik)).max(0.0), df)
+            } else {
+                stats::f_sf(((r.sse - full.sse).max(0.0) / df) / mse, df, df_res)
             };
             if worst.is_none_or(|w| pv > w.1) {
                 worst = Some((t, pv));
@@ -269,8 +296,11 @@ pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Resu
         return Err("no data for this response".into());
     }
     let ymin = ys.iter().cloned().fold(f64::INFINITY, f64::min);
+    let glm = p.models.get(&response_id).is_some_and(|m| !m.family.is_normal());
     let mut transforms = vec![Transform::None];
-    if ymin > 0.0 {
+    if glm {
+        // Transforms apply to the normal distribution only.
+    } else if ymin > 0.0 {
         transforms.extend([Transform::Ln, Transform::Sqrt, Transform::Inverse]);
     } else if ymin >= 0.0 {
         transforms.push(Transform::Sqrt);
@@ -313,7 +343,16 @@ pub fn auto_model(p: &Project, response_id: u64, env_interactions: bool) -> Resu
                 continue;
             }
             let c = AutoCandidate { transform: tr, terms, pred_r2: f.pred_r2_original(), adj_r2: f.adj_r2, aicc: f.aicc };
-            let key = |c: &AutoCandidate| if c.pred_r2.is_nan() { f64::NEG_INFINITY } else { c.pred_r2 };
+            // GLMs have no predicted R²; they rank by AICc.
+            let key = |c: &AutoCandidate| {
+                if glm {
+                    if c.aicc.is_nan() { f64::NEG_INFINITY } else { -c.aicc }
+                } else if c.pred_r2.is_nan() {
+                    f64::NEG_INFINITY
+                } else {
+                    c.pred_r2
+                }
+            };
             if best.as_ref().is_none_or(|b| key(&c) > key(b)) {
                 best = Some(c);
             }

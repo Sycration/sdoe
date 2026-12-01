@@ -45,7 +45,7 @@ cc demo.c -Iinclude -Ltarget/release -lsdoe
 | `char *sdoe_call(SdoeEngine *, const char *method, const char *params_json)` | Runs a command. `params_json` may be `NULL` or `""` for no parameters. Returns a newly allocated UTF-8 JSON string. |
 | `SdoeEngine *sdoe_engine_snapshot(SdoeEngine *)` | Copies an engine without its undo/redo history, so that a long command can run on the copy while the original stays available to other threads. Commands run on the copy as on the original, except `edit.undo` and `edit.redo`. Free the copy with `sdoe_engine_free` or pass it to `sdoe_engine_adopt`. |
 | `char *sdoe_engine_adopt(SdoeEngine *engine, SdoeEngine *snapshot)` | Takes the changes made on `snapshot` (project and its undo entries, design preview, saved state) back into `engine` and frees `snapshot`. Returns `{"ok":true}`, or `{"ok":false,"error":...}` with `engine` unchanged when both changed the project. |
-| `void sdoe_engine_cancel(SdoeEngine *)` | Cancels the command running on the engine; callable from any thread while `sdoe_call` runs, and returns at once. With no command running, the next one is cancelled. The cancelled call returns `{"ok":false,"error":"cancelled"}` and leaves the engine unchanged; a command that already completed its change succeeds. The long computations (optimal and fractional design searches, Latin hypercube iterations, response optimisation) stop at their next checkpoint. Not usable in the WebAssembly build, where commands run on the calling thread. |
+| `void sdoe_engine_cancel(SdoeEngine *)` | Cancels the command running on the engine; callable from any thread while `sdoe_call` runs, and returns at once. With no command running, the next one is cancelled. The cancelled call returns `{"ok":false,"error":"cancelled"}` and leaves the engine unchanged; a command that already completed its change succeeds. The long computations (optimal and fractional design searches, Latin hypercube iterations, the sample-size search, response optimisation) stop at their next checkpoint. Not usable in the WebAssembly build, where commands run on the calling thread. |
 | `void sdoe_string_free(char *)` | Releases a string returned by `sdoe_call`, `sdoe_engine_adopt` or `sdoe_version`. |
 | `char *sdoe_version(void)` | Library version, e.g. `"0.1.0"`. |
 
@@ -150,12 +150,14 @@ a JSON object produce an error.
 | `factors`, `responses`, `runs`, `done` | Counts (`done`: runs with status Done). |
 | `mixture_total` | Total of the mixture components (default 1). |
 | `has_mixture`, `has_env` | The project has mixture components / environmental factors. |
+| `constraints` | Number of constraints. |
 | `design` | `{method, notes}` of the last applied design, or `null`. |
 
 ## Sheets
 
-Three spreadsheet views of the project: `factors`, `responses` and `runs`.
-Each sheet ends with an empty placeholder row; typing into it adds an entry.
+Four spreadsheet views of the project: `factors`, `responses`, `runs` and
+`constraints`. Each sheet ends with an empty placeholder row; typing into it
+adds an entry.
 
 | Method | Parameters | Result |
 |---|---|---|
@@ -175,7 +177,8 @@ A sheet is `{columns, rows, placeholder}`:
     free entry), `none`
 - `rows[][]`: `{text, state, editable}`
   - `state`: `normal`, `readonly`, `needed` (value to enter), `warn` (outside
-    the factor range), `excluded` (excluded run), `placeholder`, `error`
+    the factor range, or a factor of a constraint the run breaks), `excluded`
+    (excluded run), `placeholder`, `error`
     (value is not a level), `inactive` (conditional factor that does not
     apply in this run)
 - `placeholder`: the last row is the empty row for new entries.
@@ -233,6 +236,45 @@ Roles:
 | last | Note | Free text. |
 
 Typing in the placeholder row adds a run with point type `added`.
+
+### Constraints sheet
+
+| Col | Title | Input |
+|---|---|---|
+| 0 | Constraint | See [Constraints](#constraints). Typing in the placeholder row adds a constraint; empty text removes it. |
+| 1 | Type | `Linear` or `Excluded combination` (read-only). |
+| 2 | Runs breaking it | Number of runs (not excluded) that break the constraint (read-only; state `warn` when above 0). |
+
+`sheet.insert_row` is an error on this sheet.
+
+## Constraints
+
+Constraints restrict the region of the controlled and noise factors.
+
+| Kind | Text | Meaning |
+|---|---|---|
+| Linear | `2*A + B <= 10`, `Temperature + 4*Pressure <= 260`, `A + 5 >= B` | Linear expressions of continuous, discrete and mixture factors in actual units on both sides of `<=` or `>=` (`<`, `>`, `≤`, `≥` accepted). A term is a number, a factor, or a number times a factor (`2*A`, `2 A`). Shown with the terms on the left. |
+| Excluded combination | `not (M = Air and N = 3)`, `not C = Ni & T < 150` | Settings where every clause holds are excluded. Clauses as in [conditional factors](#conditional-factors), joined by `and` or `&`. |
+
+Errors: an unknown factor, an environmental or block factor, a categorical
+factor in a linear constraint, a product of two factors, no factor, `=`, a
+chain such as `0 <= A + B <= 1`, a linear constraint that no setting or
+every setting within the factor ranges satisfies, and clause errors.
+Constraints are stored by factor id and follow renames of symbols and of
+categorical levels. They are removed with their factors, and when a change
+of type, levels or role makes them invalid.
+
+Effects:
+
+- `design.preview`: `optimal` and `extreme_vertices` designs, `design.next_run`
+  and `optimize.run` keep every point inside the region. The other methods
+  leave out generated runs that break a constraint, with a note; when no run
+  is left, the preview is an error.
+- `evaluate.run`: prediction variance, `fds` and G-efficiency over the
+  feasible region; a warning lists the runs that break a constraint.
+- `optimize.run`: an error `no setting satisfies the constraints …` when no
+  setting inside the region is found.
+- `export.report`: a table of the constraints.
 
 ## Runs, factors and responses
 
@@ -293,7 +335,15 @@ Where a factor does not apply:
 - **Model presets.** Presets do not include the interaction of a factor with a
   parent (or further ancestor) that takes a single value wherever the
   factor applies (e.g. `M*P` for `M` with condition `P = Frozen`). That
-  column repeats the factor's main effect.
+  column repeats the factor's main effect. More generally, with a discrete
+  or categorical parent that takes s values where the factor applies,
+  presets leave out the products with that parent to a power of s or more.
+- **Restricted interaction columns.** In the model matrix, the product of a
+  factor that applies only on some levels of a categorical parent or
+  ancestor (at least 2) with that parent has columns only for those levels
+  except the last one in the level list (e.g. `Gas[N2]*Flow` only, for
+  `Flow` with condition `Gas != Air` and levels Air, N2, Ar), when the term
+  without the parent is in the model. The other columns would be aliased.
 - **Designs.** The factor is blank in generated runs. A full factorial
   contains each valid combination once per replicate. Optimal designs are
   built with the conditions taken into account. In other design types,
@@ -472,6 +522,84 @@ controlled or noise factors and without mixture components.
 | `inner` | choice | `auto` | `auto` (smallest that fits), `L4`, `L8`, `L9`, `L12`, `L16`, `L16b` (4-level), `L18`, `L25`, `L27`, `L32` |
 | `outer` | choice | `auto` | `auto` (full factorial when small, else array), `full`, `array` |
 
+### `extreme_vertices`: Extreme vertices
+
+Vertices of the region of the mixture components and continuous factors,
+bounded by their ranges, the mixture total and the linear constraints among
+them, with edge midpoints and the centroid; discrete and categorical
+factors are crossed with them. Available with at least 2 mixture components,
+or with continuous factors and linear constraints. An error when the region
+is empty or needs more than 300 000 linear systems.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `edges` | bool | true | Edge midpoints (point type `edge`) |
+| `centroid` | int | 1 | 0–10 runs at the centroid |
+
+### Augmentation methods
+
+The methods of group `Augment` add runs to the existing runs that are not
+excluded (`augment` is true in the preview, and `design.apply` appends).
+They are available with such runs and controlled or noise factors without
+mixture components (`replicate`: with mixture components too). Without runs
+they are an error (`there are no runs to augment …`).
+
+With `block` (default true, `replicate`: false), the new runs form a new
+block: `design.apply` adds a level (the next free number) to the Block
+factor, or creates the Block factor with level `1` for the existing runs and
+`2` for the new ones. Without `block`, the new runs take the last existing
+level of the Block factor (`replicate`: the copies keep the levels of their
+runs). The preview's `model` leaves out block factors.
+
+#### `foldover`: Fold-over
+
+Mirror image of the existing runs. Runs that are their own mirror image are
+not repeated. An error when the mirror image repeats the existing runs (all
+factors of a resolution IV fraction or a full factorial). The notes give the
+resolution and alias structure of the combined runs when they form a regular
+fraction.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `factor` | choice | `all` | `all` (numeric and two-level categorical factors) or the id of one such factor |
+| `center_points` | int | 0 | 0–50 |
+| `block` | bool | true | New block |
+
+#### `complementary_fraction`: Complementary fraction
+
+A fraction of the size of the existing regular two-level fraction, with the
+generator signs that give the combined design the highest resolution and
+then minimum aberration. Errors: runs that are not a regular fraction, a
+full factorial, more than 12 generators, factors with more than 2 levels, a
+`resolution` that one fraction cannot reach.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `resolution` | choice | `best` | `best`, `4`, `5` (minimum) |
+| `center_points` | int | 0 | 0–50 |
+| `block` | bool | true | New block |
+
+#### `axial`: Axial and center points
+
+Axial and center points for a central composite design around the existing
+factorial points (every numeric designed factor at ±1), per categorical
+combination of those points. Needs at least 2 numeric factors.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `alpha` | choice | `rotatable` | `rotatable` (α = n_F^¼), `orthogonal` (orthogonal blocking with `block`), `face`, `spherical`, `practical` |
+| `center_points` | int | 2 | 0–50 |
+| `block` | bool | true | New block |
+
+#### `replicate`: Replicate runs
+
+Copies of the existing runs (controlled, noise and mixture settings).
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `copies` | int | 1 | 1–10 |
+| `block` | bool | false | Each copy forms a new block |
+
 ## Models
 
 Each response has its own model (terms and transform). Without a stored
@@ -480,8 +608,8 @@ measured environmental and block factors), or a default model.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `model.get` | `response` | `{formula, transform, terms, factors, presets, syntaxes, transforms}`. `factors`: ids of the factors in the model. `presets` and `syntaxes`: `[[key, label]]`. `transforms`: labels of None, Ln, Log10, Square root, Inverse and the other powers of the Box-Cox ladder (`Power -0.5`, `Power 2`, `Power -2`, `Power 3`, `Power -3`), plus the current transform when it is another power. |
-| `model.set` | `response`; `formula`, `transform`, `hierarchy` (default false); all optional | Sets the formula and/or transform. `hierarchy` adds every missing lower-order term. |
+| `model.get` | `response` | `{distribution, link, trials, quasi, firth, distributions, links, trial_choices, formula, transform, terms, factors, presets, syntaxes, transforms}`. `distribution`: `Normal`, `Binomial`, `Poisson`, `Negative binomial` or `Gamma`; `link`: its label (`Identity`, `Logit`, `Probit`, `Complementary log-log`, `Log`); `trials`: id of the trials response or empty text; `links`: links of the distribution; `trial_choices`: `[[id, name]]` of the other responses. `factors`: ids of the factors in the model. `presets` and `syntaxes`: `[[key, label]]`. `transforms`: labels of None, Ln, Log10, Square root, Inverse and the other powers of the Box-Cox ladder (`Power -0.5`, `Power 2`, `Power -2`, `Power 3`, `Power -3`), plus the current transform when it is another power. |
+| `model.set` | `response`; `formula`, `transform`, `hierarchy` (default false), `distribution`, `link`, `trials`, `quasi`, `firth`; all optional | Sets the formula, transform and distribution. `hierarchy` adds every missing lower-order term. A new `distribution` resets the link to its default and drops the other options; a non-normal distribution sets the transform to None, and a transform with one is an error. `link` (empty: default) must suit the distribution; `trials` (binomial; empty: one trial per run) must be another response; `quasi` (binomial, Poisson) estimates the dispersion; `firth` (binomial with logit, Poisson) uses Firth's penalised likelihood; `quasi` and `firth` exclude each other. |
 | `model.preset` | `response`, `preset`, `env_interactions` (default false) | Replaces the terms with a preset; the transform stays. |
 | `model.remove_term` | `response`, `term`: term label, e.g. `A*B` | Removes a term that is not part of a higher-order term in the model. |
 | `model.select` | `response`, `method`, `alpha`, `pool`, `env_interactions` | Term selection; returns `{steps, formula}`. |
@@ -544,7 +672,7 @@ minus 1.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `analysis.fit` | `response` | `{response, formula, transform, stats, anova, coefficients, warnings, canonical, lenth, df_resid}`. `stats`: `[[label, value]]`: runs used, standard deviation, mean, C.V. %, R², adjusted R², predicted R², adequate precision, PRESS, AICc, BIC, all on the transformed scale, and with a transform also predicted R² on the original scale (as ranked by `model.auto`). `anova` and `coefficients` are tables; coefficients are in coded units with standard error, t, p, 95% confidence interval and VIF. `canonical`: text lines of the canonical analysis. `lenth`: `{pse, me, sme, used}` of the Lenth screening; an effect is the coefficient times the span of its column over the coded region (2 for linear terms, interactions and two-level categorical factors, 1 for squares). |
+| `analysis.fit` | `response` | `{response, formula, transform, stats, anova, coefficients, warnings, canonical, lenth, df_resid, suggestion}`. `stats`: `[[label, value]]`: runs used, standard deviation, mean, C.V. %, R², adjusted R², predicted R², adequate precision, PRESS, AICc, BIC, all on the transformed scale, and with a transform also predicted R² on the original scale (as ranked by `model.auto`). `anova` and `coefficients` are tables; coefficients are in coded units with standard error, t, p, 95% confidence interval and VIF. `canonical`: text lines of the canonical analysis. `lenth`: `{pse, me, sme, used}` of the Lenth screening; an effect is the coefficient times the span of its column over the coded region (2 for linear terms, interactions and two-level categorical factors, 1 for squares). For a generalised linear model (`distribution` other than Normal), `stats` holds runs used, distribution, mean, deviance, null deviance, theta (negative binomial), dispersion, deviance R², adjusted deviance R², Pearson chi-square, AICc and BIC; `anova` is the analysis of deviance with the columns Source, Deviance, df, Chi-square (or F with an estimated dispersion), p and the rows Model, terms, Residual, Null; `coefficients` has a `z` column (fixed dispersion) or `t`. `analysis.predict` gives the mean on the response scale and a confidence interval from the link scale; `pi` is empty. `suggestion`: `null`, or `{text, method, options}` when the runs of the fit form a regular two-level fraction in which significant main effects or two-factor interactions are aliased with other main effects or two-factor interactions: `text` names the aliases and the fold-over that separates them; `design.preview` with `method` (`foldover`) and `options` previews it. |
 | `analysis.equation` | `response`, `units`: `actual` (default) or `coded`, `syntax`: `plain` (default), `latex`, `excel`, `python`, `c` | `{text, count}`. Actual units: one equation per combination of categorical levels (and per region of conditional factors), at most 64. With a transform, Plain and LaTeX show both the transformed and the solved form. In Python, C and LaTeX the condition line above each equation is a comment, and Python text that uses `math` starts with `import math`. |
 | `analysis.predict` | `response`, `values` (point) | `{y, ci, pi}`: prediction with 95% confidence and prediction intervals. |
 | `analysis.plot` | `response`, `kind`, … | Plot (see below). |
@@ -572,21 +700,67 @@ minus 1.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `evaluate.run` | `source`: `runs` (default) or `preview`; `formula` or `preset` (+ `env_interactions`); `snr` (default 2) | Design evaluation for a model. |
+| `evaluate.run` | `source`: `runs` (default) or `preview`; `formula` or `preset` (+ `env_interactions`); `snr` (default 2), `alpha` (default 0.05), `power` (default 0.8), `half_width` (optional) | Design evaluation for a model. |
+| `evaluate.sample_size` | the parameters of `evaluate.run` (including the distribution parameters below), and `fds` (default 0.8) | Comparison of designs and run counts for the target power. Long; cancellable. |
 
 Without a formula or preset, the model is the preview's model (source
-`preview`) or the default model. `snr` is the effect size relative to σ
-used for power. The result is
-`{formula, stats, table, warnings, correlation, fds}`:
+`preview`) or the default model. The power parameters may be JSON numbers or
+text; empty text takes the default:
 
-- `stats`: runs, model coefficients, residual df, D- and G-efficiency, A,
-  average prediction variance. D-efficiency is relative to an orthogonal
-  design on the coded ±1 cube; for models with mixture components it stays
-  far below 100 % even for the best designs, and `warnings` (and the notes
-  of optimal designs) say so.
-- `table`: per term, the standard error / σ, VIF and power at α = 0.05.
+- `snr`: the effect size relative to σ used for power (> 0).
+- `alpha`: significance level of the tests (above 0 and below 0.5).
+- `power`: target power (above `alpha` and below 1).
+- `half_width`: target half-width of the 1 − `alpha` confidence interval of
+  a predicted mean, in units of σ (> 0). Without it there is no precision
+  target.
+- `fds`: target fraction of the design space for `half_width`
+  (above 0, at most 1), used by `evaluate.sample_size`.
+- `distribution` (default `Normal`), `link` (default of the distribution),
+  `baseline`, `trials` (default 1), `theta` (default 1), `cv` (default 0.3):
+  power for a GLM response. Each run gets the working weight at the
+  `baseline` mean (a probability for `Binomial`, a positive mean otherwise);
+  `snr` and `half_width` are on the link scale; the power is that of the
+  Wald chi-square test (F for `Gamma`), and the detectable-effect column is
+  titled `Detectable effect, link scale (…)`.
+
+`evaluate.run` returns
+`{formula, stats, table, power, warnings, correlation, fds}`:
+
+- `stats`: runs, model coefficients, residual df, pure error df (from runs
+  with equal settings of every factor), lack-of-fit df, D- and
+  G-efficiency, A, average prediction variance, and with `half_width` the
+  fraction of the design space with a half-width at most `half_width` σ.
+  D-efficiency is relative to an orthogonal design on the coded ±1 cube;
+  for models with mixture components it stays far below 100 % even for the
+  best designs, and `warnings` (and the notes of optimal designs) say so.
+- `table`: per model column, the standard error / σ and VIF.
+- `power`: per tested term (not the intercept, not the linear blending
+  terms of a mixture model), the numerator df, the power of the term's
+  partial F-test at level `alpha` and the effect / σ detected with the
+  target power. Numeric terms have the coefficient `snr` / 2; categorical
+  terms use the least favourable pair of levels differing by `snr`
+  (docs/designs.md, "Power table"). Rows below the target power have
+  emphasis `muted`.
+- `warnings` include notes on missing or few replicated runs.
 - `correlation`: heat map plot of |r| between model terms.
-- `fds`: fraction-of-design-space plot.
+- `fds`: fraction-of-design-space plot; with `half_width`, an `hline`
+  series at the scaled prediction variance of the target half-width (left
+  out when far above the curve).
+
+`evaluate.sample_size` returns `{formula, design_formula, table, notes}`.
+`design_formula` is the model of the generated designs: the model without
+terms with environmental or block factors. `table` has the columns Design,
+Runs, Residual df, Lowest power, Runs for the target power (as `r × n`
+replicates, up to 50; `> 50 × n` beyond), with `half_width` the fraction of
+the design space with the target half-width, and Note. Its rows are the
+evaluated runs (`Current runs` or `Design preview`, left out with a note
+when no run has values for the model factors), each available design method
+with default options, `Optimal (D), n runs`: the smallest run count whose
+D-optimal design reaches the target power for every term, and with
+`half_width`, `Optimal (I), n runs`: the smallest run count whose I-optimal
+design reaches the half-width over the `fds` fraction. Rows that reach the
+target power have emphasis `good`; rows whose model is not estimable,
+`muted`.
 
 ## Optimisation
 
@@ -622,7 +796,7 @@ Settings:
 | `import.apply` | `text`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. |
 | `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. Text fields (header cells included) that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so that a spreadsheet does not read them as formulas; numbers, including negative ones, are written as they are. Numbers use the shortest text that reads back to the same value, with an exponent (`1e-300`) below 1e-7 and from 1e16 up; `-0` is written as `0`. |
 | `export.report` | — | `{html}`: HTML report with the factors, the design notes, run counts and, for each response, the model, statistics, ANOVA, coefficients and actual-unit equations. |
-| `export.r` | — | `{text}`: R script (base R only), see below. |
+| `export.r` | — | `{text}`: R script (base R, and the AlgDesign package when installed), see below. |
 
 The R script contains the runs in actual units, a `code()` function that
 converts actual values to the engine's coded model columns (including
@@ -634,7 +808,13 @@ confidence intervals and VIF, and the prediction at the centre point with
 own values and lists those that differ from the R results by more than 1e-6
 (relative); without differences it prints `<response>: all <n> values agree
 with sdoe`. Model terms that are aliased in every column are left out of the
-R formula.
+R formula. The script ends with a design evaluation: the runs that break each
+constraint (base R), `AlgDesign::eval.design()` for the default model of
+`evaluate.run` (D-efficiency, A and the standard error / σ of every
+coefficient, compared with the engine's values as `Design evaluation: all
+<n> values agree with sdoe`), and for comparison an `AlgDesign::optFederov()`
+D-optimal design of the same size from a grid of the feasible region. The
+AlgDesign parts run only when the package is installed.
 
 Import target keys: `ignore`, `new_factor`, `new_env`, `new_noise`,
 `new_response`, `meta:run`, `meta:std`, `meta:status`, `meta:note`,
@@ -669,11 +849,11 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
 
 ## Project file format
 
-`project.save` produces JSON (format version 1):
+`project.save` produces JSON (format version 3):
 
 ```json
 {
-  "format": 1,
+  "format": 3,
   "title": "Frozen samples",
   "notes": "",
   "factors": [
@@ -697,6 +877,11 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
   "mixture_total": 1.0,
   "design": {"method": "Optimal (custom)", "notes": ["…"], "model": [[[1, 1]]]},
   "optimize": {"env": {}, "fixed": {}},
+  "constraints": [
+    {"type": "linear", "terms": [[1, 1.0]], "op": "<=", "rhs": 15.0},
+    {"type": "exclude", "clauses": [{"factor": 2, "op": "=", "values": ["Water"]},
+                                    {"factor": 1, "op": "<", "values": [-10.0]}]}
+  ],
   "next_id": 5
 }
 ```
@@ -715,7 +900,22 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
   intercept.
 - `transform.type`: `none`, `ln`, `log10`, `sqrt`, `inverse`, or `power`
   with `lambda`.
+- `family` of a model (format 3; left out for the normal distribution):
+  `{"distribution": "binomial", "link": "probit", "trials": 7, "quasi": true,
+  "firth": true}`; `distribution` is `normal`, `binomial`, `poisson`,
+  `negative_binomial` or `gamma`; `link` (`identity`, `logit`, `probit`,
+  `cloglog`, `log`; left out for the default), `trials` (a response id),
+  `quasi` and `firth` are optional. A family that breaks the rules of
+  `model.set`, trials from a missing response, or a transform with a
+  non-normal distribution are errors.
 - `optimize.env`: `{factor_id: {mode, value, mean, sd}}`;
   `optimize.fixed`: `{factor_id: value}`.
+- `constraints` (format 2; left out when empty): `linear` with `terms`
+  (`[factor_id, coefficient]`, actual units), `op` `<=` or `>=` and `rhs`;
+  `exclude` with `clauses` in the form of `condition`.
 - Top-level fields other than `format` and `next_id` may be left out and
   take their defaults.
+- Format 1 and 2 files (without constraints or families) load unchanged and
+  are saved as format 3. A format above 3 is an error (`the project was saved by a newer
+  version`), and so is a constraint that refers to a missing factor or fails
+  the checks above.

@@ -48,6 +48,12 @@ fn fraction_search_stops() {
 }
 
 #[test]
+fn sample_size_search_stops() {
+    let e = engine_with_project(&project(conts(8)));
+    assert_cancelled_quickly(&e, "evaluate.sample_size", json!({"preset": "quadratic", "snr": 0.2}));
+}
+
+#[test]
 fn latin_hypercube_stops() {
     let e = engine_with_project(&project(conts(10)));
     assert_cancelled_quickly(&e, "design.preview", json!({"method": "lhs", "options": {"runs": 5000, "iterations": 200000}}));

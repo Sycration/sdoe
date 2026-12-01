@@ -5,8 +5,9 @@
 
 use crate::analysis::center_point;
 use crate::condition::{CondOp, coded_conditions, run_activity};
+use crate::constraint::{CodedConstraints, Constraint, LinOp};
 use crate::model::fit::{AnovaRow, Fit};
-use crate::model::terms::{ColPart, format_formula};
+use crate::model::terms::{ColPart, ModelLayout, format_formula};
 use crate::project::{Coded, FactorKind, Project, Transform, Value};
 use crate::results::fit_for;
 use crate::stats;
@@ -163,6 +164,9 @@ fn pole_args(t: Transform) -> Vec<String> {
 
 struct Names {
     factors: Vec<String>,
+    /// R matrix variables of restricted categorical columns: factor index,
+    /// restricting factors, kept levels and the variable name.
+    restricted: Vec<(usize, Vec<usize>, Vec<usize>, String)>,
     responses: Vec<String>,
     run: String,
     std: String,
@@ -178,7 +182,34 @@ fn names(p: &Project) -> Names {
     let kind = ident("Type", &mut taken);
     let status = ident("Status", &mut taken);
     let responses = p.responses.iter().map(|r| ident(&r.name, &mut taken)).collect();
-    Names { factors, responses, run, std, kind, status }
+    Names { factors, restricted: Vec::new(), responses, run, std, kind, status }
+}
+
+/// Registers an R variable for each restricted categorical factor of the
+/// layouts (see `terms::Restriction`), named after the factor and the
+/// factors that restrict it, e.g. `B_C`.
+fn add_restricted(n: &mut Names, p: &Project, layouts: &[&ModelLayout]) {
+    let mut taken: Vec<String> = n.factors.iter().chain(&n.responses).chain([&n.run, &n.std, &n.kind, &n.status]).cloned().collect();
+    taken.extend(n.restricted.iter().map(|r| r.3.clone()));
+    for layout in layouts {
+        for r in layout.restricted.iter().flatten() {
+            if n.restricted.iter().any(|x| x.0 == r.factor && x.1 == r.by) {
+                continue;
+            }
+            let raw = std::iter::once(p.factors[r.factor].symbol.as_str()).chain(r.by.iter().map(|&f| p.factors[f].symbol.as_str())).collect::<Vec<_>>().join("_");
+            let name = ident(&raw, &mut taken);
+            n.restricted.push((r.factor, r.by.clone(), r.levels.clone(), name));
+        }
+    }
+}
+
+/// R variable of factor `f` in term `ti` of a layout: the restricted
+/// variable when its columns are restricted there.
+fn term_variable(n: &Names, layout: &ModelLayout, ti: usize, f: usize, pw: u32) -> String {
+    match layout.restricted.get(ti).and_then(|rs| rs.iter().find(|r| r.factor == f)) {
+        Some(r) => n.restricted.iter().find(|x| x.0 == f && x.1 == r.by).map(|x| x.3.clone()).unwrap_or_else(|| variable(n, f, pw)),
+        None => variable(n, f, pw),
+    }
 }
 
 /// R variable of a factor power in a formula: `A` or `I(A^2)`.
@@ -359,6 +390,13 @@ fn coding(out: &mut String, p: &Project, n: &Names) {
         let expr = if conditional[fi] { format!("applies({expr}, a_{name})") } else { expr };
         let _ = writeln!(out, "  x${name} <- {expr}");
     }
+    if !n.restricted.is_empty() {
+        out.push_str("  # Columns of a categorical factor in interactions with a factor that applies\n  # only on some of its levels: the levels where it applies, except the last.\n");
+    }
+    for (g, _, levels, name) in &n.restricted {
+        let names: Vec<String> = levels.iter().map(|&l| p.factors[*g].cat_levels()[l].clone()).collect();
+        let _ = writeln!(out, "  x${name} <- x${}[, {}, drop = FALSE]", n.factors[*g], strings(&names));
+    }
     out.push_str("  x\n}\n\n");
     out.push_str("coded <- code(runs)\n");
     out.push_str("# Design points (coded settings of every factor) for the lack-of-fit test.\n");
@@ -506,6 +544,85 @@ analyse <- function(fit, at, inverse = identity, mixture = character(), points =
 }
 "#;
 
+const ANALYSE_GLM: &str = r#"# analyse_glm() prints the statistics, the analysis of deviance and the
+# coefficients of a generalised linear model as sdoe reports them.
+# - `null` is the fit with the intercept only (theta held for the negative
+#   binomial); term rows are partial (drop1) tests: likelihood ratio
+#   chi-square, or F from the deviance with an estimated dispersion (gamma,
+#   quasi-likelihood).
+# - Confidence intervals are Wald intervals (normal quantile, or t with an
+#   estimated dispersion); the prediction interval is on the link scale.
+# - AICc and BIC count theta (negative binomial) and the dispersion (gamma).
+analyse_glm <- function(fit, at, null, theta = NULL) {
+  X <- model.matrix(fit)
+  b <- coef(fit)
+  n <- nrow(X)
+  p <- fit$rank
+  df <- fit$df.residual
+  fam <- family(fit)$family
+  estimated <- fam %in% c("Gamma", "quasibinomial", "quasipoisson")
+  dev <- deviance(fit)
+  dev0 <- deviance(null)
+  ll <- tryCatch(as.numeric(logLik(fit)), error = function(e) NA)
+  # The negative binomial has dispersion 1, as in summary() of MASS::glm.nb.
+  disp <- if (!is.null(theta)) 1 else summary(fit)$dispersion
+  k <- p + (if (!is.null(theta) || fam == "Gamma") 1 else 0)
+  stats <- c(
+    runs = n,
+    deviance = dev,
+    null_deviance = dev0,
+    dispersion = disp,
+    dev_r2 = 1 - dev / dev0,
+    adj_dev_r2 = 1 - (dev / df) / (dev0 / (n - 1)),
+    pearson = sum(residuals(fit, type = "pearson")^2),
+    aicc = if (n - k - 1 > 0) -2 * ll + 2 * k + 2 * k * (k + 1) / (n - k - 1) else NaN,
+    bic = -2 * ll + k * log(n)
+  )
+  if (!is.null(theta)) stats <- c(stats, theta = theta)
+  test <- function(dd, d) {
+    if (estimated) {
+      f <- (dd / d) / (dev / df)
+      c(SS = dd, df = d, F = f, p = pf(f, d, df, lower.tail = FALSE))
+    } else {
+      c(SS = dd, df = d, F = dd, p = pchisq(dd, d, lower.tail = FALSE))
+    }
+  }
+  rows <- list(Model = test(dev0 - dev, p - 1))
+  d1 <- drop1(fit, scope = attr(terms(fit), "term.labels"), test = if (estimated) "F" else "Chisq")
+  for (t in rownames(d1)[-1]) rows[[t]] <- test(max(0, d1[t, "Deviance"] - dev), d1[t, "Df"])
+  rows$Residual <- c(SS = dev, df = df, F = NA, p = NA)
+  anova <- as.data.frame(do.call(rbind, rows))
+
+  q <- if (estimated) qt(0.975, df) else qnorm(0.975)
+  cf <- summary(fit, dispersion = if (is.null(theta)) NULL else 1)$coefficients
+  coefficients <- cbind(estimate = b, se = NA, t = NA, p = NA, lwr = NA, upr = NA, vif = NA)
+  coefficients[rownames(cf), c("se", "t", "p")] <- cf[, 2:4]
+  coefficients[, "lwr"] <- coefficients[, "estimate"] - q * coefficients[, "se"]
+  coefficients[, "upr"] <- coefficients[, "estimate"] + q * coefficients[, "se"]
+  Xk <- X[, !is.na(b) & colnames(X) != "(Intercept)", drop = FALSE]
+  if (ncol(Xk) > 0 && n > 1) {
+    if ("(Intercept)" %in% colnames(X)) Xk <- scale(Xk, scale = FALSE)
+    G <- crossprod(Xk)
+    coefficients[colnames(Xk), "vif"] <- tryCatch(diag(solve(G)) * diag(G), error = function(err) NA)
+  }
+
+  pr <- predict(fit, at, type = "link", se.fit = TRUE, dispersion = disp)
+  inv <- family(fit)$linkinv
+  ends <- inv(pr$fit + c(-1, 1) * q * pr$se.fit)
+  prediction <- c(y = unname(inv(pr$fit)), ci1 = min(ends), ci2 = max(ends))
+
+  cat("\nStatistics\n")
+  print(signif(stats, 6))
+  cat("\nAnalysis of deviance\n")
+  print(signif(as.matrix(anova), 6), na.print = "")
+  cat("\nCoefficients (coded units) with 95% confidence intervals\n")
+  print(signif(coefficients, 6), na.print = "")
+  cat("\nPrediction (mean) at the centre point with a 95% confidence interval\n")
+  print(signif(prediction, 6))
+  invisible(list(stats = stats, anova = anova, coefficients = coefficients, prediction = prediction))
+}
+"#;
+
 const CHECK: &str = r#"# check() compares the R results with sdoe's and lists the values that differ
 # by more than 1e-6 (relative to the value, or to 1e-6 times the largest
 # value of the same kind for values near 0).
@@ -557,23 +674,13 @@ struct Model {
     left_out: Vec<String>,
 }
 
-fn model(p: &Project, n: &Names, fit: &Fit, lhs: &str) -> (Model, Vec<String>, Vec<Option<String>>) {
-    let layout = fit.layout();
-    // Terms without estimable columns stay out of the R formula.
-    let mut included = Vec::new();
-    let mut left_out = Vec::new();
-    for ti in 0..layout.terms.len() {
-        let cols = layout.term_columns(ti);
-        if cols.iter().any(|&c| !fit.aliased[c]) {
-            included.push(ti);
-        } else {
-            left_out.push(layout.term_labels[ti].clone());
-        }
-    }
+/// R formula terms (right side), R names of the model columns and R labels
+/// of the terms (None for terms not in `included`) of a model layout.
+fn r_terms(p: &Project, n: &Names, layout: &ModelLayout, included: &[usize]) -> (Vec<String>, Vec<String>, Vec<Option<String>>) {
     // R orders the variables of an interaction label by their first
     // appearance in the formula.
     let written: Vec<Vec<String>> =
-        included.iter().map(|&ti| layout.terms[ti].0.iter().map(|&(f, pw)| variable(n, f, pw)).collect()).collect();
+        included.iter().map(|&ti| layout.terms[ti].0.iter().map(|&(f, pw)| term_variable(n, layout, ti, f, pw)).collect()).collect();
     let mut order: Vec<String> = Vec::new();
     for t in &written {
         for v in t {
@@ -589,12 +696,12 @@ fn model(p: &Project, n: &Names, fit: &Fit, lhs: &str) -> (Model, Vec<String>, V
         parts.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(":")
     };
     let mut term_labels: Vec<Option<String>> = vec![None; layout.terms.len()];
-    for &ti in &included {
+    for &ti in included {
         let parts: Vec<(String, String)> = layout.terms[ti]
             .0
             .iter()
             .map(|&(f, pw)| {
-                let v = variable(n, f, pw);
+                let v = term_variable(n, layout, ti, f, pw);
                 (v.clone(), v)
             })
             .collect();
@@ -604,9 +711,10 @@ fn model(p: &Project, n: &Names, fit: &Fit, lhs: &str) -> (Model, Vec<String>, V
         .columns
         .iter()
         .map(|c| {
-            if c.term.is_none() {
+            let Some(ti) = c.term else {
                 return "(Intercept)".to_string();
-            }
+            };
+            let restricted = |f: usize| layout.restricted[ti].iter().find(|r| r.factor == f);
             let parts: Vec<(String, String)> = c
                 .parts
                 .iter()
@@ -616,14 +724,18 @@ fn model(p: &Project, n: &Names, fit: &Fit, lhs: &str) -> (Model, Vec<String>, V
                         (v.clone(), v)
                     }
                     // R names a one-column matrix by the variable alone.
-                    ColPart::Cat { factor, k: 2, .. } => {
-                        let v = variable(n, factor, 1);
-                        (v.clone(), v)
-                    }
-                    ColPart::Cat { factor, level, .. } => {
-                        let v = variable(n, factor, 1);
-                        let text = format!("{v}{}", p.factors[factor].cat_levels()[level]);
-                        (v, text)
+                    ColPart::Cat { factor, k, level } => {
+                        let v = term_variable(n, layout, ti, factor, 1);
+                        let one = match restricted(factor) {
+                            Some(r) => r.levels.len() == 1,
+                            None => k == 2,
+                        };
+                        if one {
+                            (v.clone(), v)
+                        } else {
+                            let text = format!("{v}{}", p.factors[factor].cat_levels()[level]);
+                            (v, text)
+                        }
                     }
                 })
                 .collect();
@@ -635,6 +747,23 @@ fn model(p: &Project, n: &Names, fit: &Fit, lhs: &str) -> (Model, Vec<String>, V
     if rhs.is_empty() {
         rhs.push("1".into());
     }
+    (rhs, col_names, term_labels)
+}
+
+fn model(p: &Project, n: &Names, fit: &Fit, lhs: &str) -> (Model, Vec<String>, Vec<Option<String>>) {
+    let layout = fit.layout();
+    // Terms without estimable columns stay out of the R formula.
+    let mut included = Vec::new();
+    let mut left_out = Vec::new();
+    for ti in 0..layout.terms.len() {
+        let cols = layout.term_columns(ti);
+        if cols.iter().any(|&c| !fit.aliased[c]) {
+            included.push(ti);
+        } else {
+            left_out.push(layout.term_labels[ti].clone());
+        }
+    }
+    let (rhs, col_names, term_labels) = r_terms(p, n, layout, &included);
     let formula = wrap(&format!("{lhs} ~ "), &rhs, " + ", 4, "");
     let mixture = if layout.intercept {
         Vec::new()
@@ -719,6 +848,365 @@ fn reference(out: &mut String, p: &Project, fit: &Fit, var: &str, col_names: &[S
     out.push_str(")\n");
 }
 
+/// R test of one constraint on data frame `d` (actual units): TRUE where it
+/// holds, NA where a value is missing.
+fn constraint_expr(p: &Project, n: &Names, c: &Constraint) -> String {
+    match c {
+        Constraint::Linear { terms, op, rhs } => {
+            let mut lhs = String::new();
+            let mut scale = rhs.abs();
+            for (i, &(id, a)) in terms.iter().enumerate() {
+                let Some(fi) = p.factor_index(id) else { continue };
+                let (lo, hi) = p.factors[fi].range();
+                scale += a.abs() * lo.abs().max(hi.abs());
+                let v = format!("d${}", n.factors[fi]);
+                let mag = a.abs();
+                let body = if (mag - 1.0).abs() < 1e-15 { v } else { format!("{} * {v}", num(mag)) };
+                lhs.push_str(match (i, a < 0.0) {
+                    (0, true) => "-",
+                    (0, false) => "",
+                    (_, true) => " - ",
+                    (_, false) => " + ",
+                });
+                lhs.push_str(&body);
+            }
+            let tol = 1e-9 * scale.max(1.0);
+            match op {
+                LinOp::Le => format!("{lhs} <= {} + {}", num(*rhs), num(tol)),
+                LinOp::Ge => format!("{lhs} >= {} - {}", num(*rhs), num(tol)),
+            }
+        }
+        Constraint::Exclude { clauses } => {
+            let parts: Vec<String> = clauses
+                .iter()
+                .filter_map(|cl| {
+                    let fi = p.factor_index(cl.factor)?;
+                    let x = format!("d${}", n.factors[fi]);
+                    let first = || cl.values.first().and_then(|v| v.as_num()).map(num).unwrap_or_else(|| "NA".into());
+                    let list = || match &p.factors[fi].kind {
+                        FactorKind::Categorical { .. } => strings(&cl.values.iter().map(|v| match v {
+                            Value::Text(t) => t.clone(),
+                            Value::Num(x) => num(*x),
+                        }).collect::<Vec<_>>()),
+                        _ => format!("c({})", cl.values.iter().filter_map(|v| v.as_num()).map(num).collect::<Vec<_>>().join(", ")),
+                    };
+                    Some(match cl.op {
+                        CondOp::Lt => format!("{x} < {}", first()),
+                        CondOp::Le => format!("{x} <= {}", first()),
+                        CondOp::Gt => format!("{x} > {}", first()),
+                        CondOp::Ge => format!("{x} >= {}", first()),
+                        CondOp::Eq => format!("{x} %in% {}", list()),
+                        CondOp::Ne => format!("!({x} %in% {})", list()),
+                    })
+                })
+                .collect();
+            format!("!({})", parts.join(" & "))
+        }
+    }
+}
+
+const CHECK_DESIGN: &str = r#"# check_design() compares named values of the design evaluation with sdoe's,
+# with the tolerance of check().
+check_design <- function(name, res, ref) {
+  bad <- NULL
+  total <- 0
+  for (key in names(ref)) {
+    want <- ref[[key]]
+    have <- unname(res[[key]][names(want)])
+    tiny <- 1e-6 * max(0, abs(want[is.finite(want)]))
+    same <- ifelse(is.na(want) | is.na(have), is.na(want) & is.na(have),
+                   want == have | abs(have - want) <= 1e-6 * pmax(abs(want), tiny))
+    total <- total + length(want)
+    if (!all(same)) {
+      bad <- rbind(bad, data.frame(value = key, term = names(want)[!same], sdoe = want[!same],
+                                   R = have[!same], row.names = NULL))
+    }
+  }
+  if (is.null(bad)) {
+    cat(sprintf("%s: all %d values agree with sdoe\n", name, total))
+  } else {
+    cat(sprintf("%s: %d of %d values differ from sdoe\n", name, nrow(bad), total))
+    print(bad)
+  }
+  invisible(bad)
+}
+"#;
+
+const DESIGN_EVAL: &str = r#"if (requireNamespace("AlgDesign", quietly = TRUE)) {
+  design <- coded[design_rows, , drop = FALSE]
+  ev <- AlgDesign::eval.design(design_model, design)
+  X <- model.matrix(design_model, design)
+  # eval.design: determinant = det(X'X)^(1/p) / n, A = trace((X'X)^-1) n / p.
+  res_design <- list(
+    stats = c(runs = nrow(X), d_eff = 100 * ev$determinant, a = ev$A * ncol(X) / nrow(X)),
+    se = sqrt(diag(solve(crossprod(X))))
+  )
+  cat("\nDesign evaluation (AlgDesign::eval.design): runs, D-efficiency %, A = trace((X'X)^-1)\n")
+  print(signif(res_design$stats, 6))
+  cat("\nStandard error / sigma of the coefficients\n")
+  print(signif(res_design$se, 6))
+  cat("\n")
+  check_design("Design evaluation", res_design, sdoe_design)
+} else {
+  cat("\nInstall the AlgDesign package (install.packages(\"AlgDesign\")) for the design evaluation.\n")
+}
+"#;
+
+/// The design evaluation section: the constraints checked on the runs, the
+/// design evaluated with AlgDesign for the default model of the Evaluate
+/// page, and a D-optimal design of the same size from a grid of the region.
+fn design_section(out: &mut String, p: &Project, n: &Names) {
+    heading(out, "Design evaluation");
+    out.push_str(CHECK_DESIGN);
+    out.push('\n');
+    let cc = CodedConstraints::new(p);
+    let mut breaking: Vec<(String, f64)> = Vec::new();
+    if !p.constraints.is_empty() {
+        out.push_str("# Constraints in actual units: TRUE where a run satisfies the constraint\n# (NA where a value is missing, which counts as satisfied).\n");
+        let items: Vec<String> = p
+            .constraints
+            .iter()
+            .map(|c| {
+                format!("{} = {}", string(&crate::constraint::format(p, c)), constraint_expr(p, n, c))
+            })
+            .collect();
+        out.push_str(&wrap("satisfies <- function(d) data.frame(\n  check.names = FALSE,\n  ", &items, ",\n  ", 2, "\n)\n"));
+        out.push_str("breaking <- colSums(!satisfies(runs[keep, , drop = FALSE]), na.rm = TRUE)\n");
+        out.push_str("cat(\"\\nRuns (not excluded) that break each constraint\\n\")\nprint(breaking)\n");
+        for (ci, c) in p.constraints.iter().enumerate() {
+            breaking.push((crate::constraint::format(p, c), crate::constraint::breaking_runs(p, &cc, ci).len() as f64));
+        }
+        out.push_str("check_design(\"Constraints\", list(breaking = breaking), list(breaking = ");
+        out.push_str(&wrap("c(", &named(&breaking), ", ", 4, ")))\n\n"));
+    }
+    let terms = crate::analysis::default_terms(p);
+    let points: Vec<Vec<Option<Coded>>> =
+        p.runs.iter().filter(|r| r.status != crate::project::RunStatus::Excluded).map(|r| p.coded_run(r)).collect();
+    let _ = writeln!(out, "# Default model of the Evaluate page (Current runs): {}", comment(&format_formula(p, &terms)));
+    let ev = match crate::design::evaluate::evaluate(p, &points, &terms, &crate::design::evaluate::EvalOptions::default()) {
+        Ok(ev) => ev,
+        Err(e) => {
+            let _ = writeln!(out, "# No design evaluation in sdoe: {}.", comment(&e));
+            return;
+        }
+    };
+    if ev.rank < ev.p {
+        let _ = writeln!(out, "# The runs cannot estimate every term of the model (aliased: {}); no design evaluation.", comment(&ev.aliased.join(", ")));
+        return;
+    }
+    let layout = ModelLayout::new(p, &terms);
+    let all: Vec<usize> = (0..layout.terms.len()).collect();
+    let (rhs, col_names, _) = r_terms(p, n, &layout, &all);
+    out.push_str(&wrap("design_model <- ~ ", &rhs, " + ", 4, "\n"));
+    out.push_str("design_rows <- keep & complete.cases(model.frame(design_model, coded, na.action = na.pass))\n");
+    let stats = vec![("runs".to_string(), ev.n as f64), ("d_eff".to_string(), ev.d_eff), ("a".to_string(), ev.a_value)];
+    let se: Vec<(String, f64)> = col_names.iter().cloned().zip(ev.se_unit.iter().copied()).collect();
+    out.push_str("sdoe_design <- list(\n");
+    vector(out, "  stats = ", &stats, ",\n");
+    vector(out, "  se = ", &se, "\n");
+    out.push_str(")\n");
+    out.push_str(DESIGN_EVAL);
+    optfederov(out, p, n, &terms, ev.n);
+}
+
+/// A D-optimal design of `runs` runs from a grid of the feasible region
+/// (AlgDesign::optFederov), for comparison with the D-efficiency of the runs.
+fn optfederov(out: &mut String, p: &Project, n: &Names, terms: &[crate::model::terms::Term], runs: usize) {
+    let mut used: Vec<usize> = terms.iter().flat_map(|t| t.factors()).collect();
+    used.sort_unstable();
+    used.dedup();
+    if used.iter().any(|&f| !p.factors[f].role.is_designed()) {
+        out.push_str("# The model has environmental or block factors, which a design does not set;\n# no D-optimal comparison.\n");
+        return;
+    }
+    let mix: Vec<usize> = used.iter().copied().filter(|&f| p.factors[f].is_mixture()).collect();
+    let other: Vec<usize> = used.iter().copied().filter(|&f| !p.factors[f].is_mixture()).collect();
+    // Grid size: continuous factors with 5 (or 3) levels, the levels of the
+    // others, and a lattice of the mixture with step 1/m (pseudo-components;
+    // the finest m of 10, 8, 6, 4 that keeps the grid small, since bounds and
+    // constraints leave only part of it).
+    let fixed: f64 = other.iter().filter(|&&f| !matches!(p.factors[f].kind, FactorKind::Continuous { .. })).map(|&f| p.factors[f].level_count() as f64).product();
+    let ncont = other.iter().filter(|&&f| matches!(p.factors[f].kind, FactorKind::Continuous { .. })).count() as i32;
+    let q = mix.len() as f64;
+    let lattice = |m: usize| if mix.is_empty() { 1.0 } else { (1..=m).map(|i| (q - 1.0 + i as f64) / i as f64).product::<f64>() };
+    let choice = [(5.0f64, 10usize), (5.0, 8), (5.0, 6), (5.0, 4), (3.0, 4)]
+        .into_iter()
+        .filter(|&(_, m)| !mix.is_empty() || m == 4)
+        .find(|&(l, m)| l.powi(ncont) * fixed * lattice(m) <= 20_000.0);
+    let Some((levels, step)) = choice else {
+        out.push_str("# The grid of the region would be too large; no D-optimal comparison.\n");
+        return;
+    };
+    let mut cols: Vec<String> = Vec::new();
+    for &f in &other {
+        let v = &n.factors[f];
+        cols.push(match &p.factors[f].kind {
+            FactorKind::Continuous { low, high } => format!("{v} = seq({}, {}, length.out = {})", num(*low), num(*high), levels),
+            FactorKind::Discrete { levels } => format!("{v} = c({})", levels.iter().map(|x| num(*x)).collect::<Vec<_>>().join(", ")),
+            FactorKind::Categorical { levels } => format!("{v} = {}", strings(levels)),
+            FactorKind::Mixture { .. } => unreachable!(),
+        });
+    }
+    out.push_str("# For comparison: a D-optimal design of the same number of runs chosen from\n# a grid of the feasible region with AlgDesign::optFederov.\n");
+    out.push_str("if (requireNamespace(\"AlgDesign\", quietly = TRUE)) {\n");
+    if cols.is_empty() {
+        out.push_str("  grid <- data.frame()\n");
+    } else {
+        out.push_str(&wrap("  grid <- expand.grid(list(", &cols, ", ", 4, "), stringsAsFactors = FALSE)\n"));
+    }
+    if !mix.is_empty() {
+        let mc = p.mixture_coding();
+        let names: Vec<String> = mix.iter().map(|&f| n.factors[f].clone()).collect();
+        let _ = writeln!(out, "  blends <- AlgDesign::gen.mixture({}, {})", step + 1, strings(&names));
+        for &f in &mix {
+            if let FactorKind::Mixture { low, high } = p.factors[f].kind {
+                let v = &n.factors[f];
+                let _ = writeln!(out, "  blends${v} <- {} + blends${v} * {}", num(low), num(mc.span()));
+                let _ = writeln!(out, "  blends <- blends[blends${v} <= {} + 1e-9, , drop = FALSE]", num(high));
+            }
+        }
+        out.push_str("  grid <- if (ncol(grid)) merge(grid, blends, by = NULL) else blends\n");
+    }
+    out.push_str("  cand <- centre[rep(1, nrow(grid)), , drop = FALSE]\n  cand[names(grid)] <- grid\n");
+    if !p.constraints.is_empty() {
+        out.push_str("  ok <- satisfies(cand)\n  cand <- cand[rowSums(!ok, na.rm = TRUE) == 0, , drop = FALSE]\n");
+    }
+    let _ = writeln!(out, "  set.seed(1)");
+    let _ = writeln!(out, "  fed <- tryCatch(AlgDesign::optFederov(design_model, code(cand), nTrials = {runs}, nRepeats = 20), error = function(e) NULL)");
+    out.push_str("  if (is.null(fed)) {\n");
+    out.push_str("    cat(sprintf(\"\\nAlgDesign::optFederov found no non-singular design of %d runs on the %d grid points of the region.\\n\", ");
+    let _ = writeln!(out, "{runs}, nrow(cand)))");
+    out.push_str("  } else {\n");
+    out.push_str("    fed_d <- 100 * AlgDesign::eval.design(design_model, fed$design)$determinant\n");
+    out.push_str("    cat(sprintf(\"\\nD-efficiency: these runs %.4g %%, a D-optimal design of %d runs from %d grid points of the region %.4g %%\\n\",\n");
+    out.push_str("                res_design$stats[[\"d_eff\"]], nrow(fed$design), nrow(cand), fed_d))\n  }\n}\n");
+}
+
+/// Writes the R fit of a GLM response (`fit_<var>`, `null_<var>`,
+/// `res_<var>`). A Firth fit uses the brglm2 package, and runs only when
+/// it is installed.
+fn glm_response(out: &mut String, p: &Project, n: &Names, fit: &Fit, i: usize, fam: &crate::project::Family) -> bool {
+    use crate::project::{Distribution, Link};
+    let var = &n.responses[i];
+    let _ = writeln!(out, "# Model in sdoe: {}", comment(&format_formula(p, &fit.layout().terms)));
+    let _ = writeln!(out, "# Distribution: {}, {} link", fam.distribution.label().to_lowercase(), fam.link().label().to_lowercase());
+    let trials = fam.trials.and_then(|t| p.response_index(t)).map(|ti| n.responses[ti].clone());
+    let lhs = match &trials {
+        Some(t) => format!("cbind({var}, {t} - {var})"),
+        None => var.clone(),
+    };
+    let (m, _, _) = model(p, n, fit, &lhs);
+    if !m.left_out.is_empty() {
+        let _ = writeln!(out, "# Left out (aliased with these runs): {}", m.left_out.join(", "));
+    }
+    let valid = match (fam.distribution, &trials) {
+        (Distribution::Binomial, Some(t)) => format!("!is.na(coded${t}) & coded${t} > 0 & coded${var} >= 0 & coded${var} <= coded${t}"),
+        (Distribution::Binomial, None) => format!("coded${var} >= 0 & coded${var} <= 1"),
+        (Distribution::Gamma, _) => format!("coded${var} > 0"),
+        _ => format!("coded${var} >= 0"),
+    };
+    let _ = writeln!(out, "use <- keep & !is.na(coded${var}) & {valid}");
+    let link = match fam.link() {
+        Link::Logit => "logit",
+        Link::Probit => "probit",
+        Link::Cloglog => "cloglog",
+        Link::Log => "log",
+        Link::Identity => "identity",
+    };
+    let family = match fam.distribution {
+        Distribution::Binomial => format!("{}binomial(link = \"{link}\")", if fam.quasi { "quasi" } else { "" }),
+        Distribution::Poisson => format!("{}poisson(link = \"{link}\")", if fam.quasi { "quasi" } else { "" }),
+        Distribution::Gamma => format!("Gamma(link = \"{link}\")"),
+        Distribution::NegativeBinomial => format!("MASS::negative.binomial(nb_{var}$theta)"),
+        Distribution::Normal => "gaussian()".into(),
+    };
+    let formula = m.formula.replace('\n', "\n  ");
+    let ctl = if fam.firth {
+        "method = brglm2::brglmFit, type = \"AS_mean\", control = list(epsilon = 1e-14, maxit = 500)"
+    } else {
+        "control = glm.control(epsilon = 1e-14, maxit = 200)"
+    };
+    if fam.firth {
+        out.push_str("# Firth correction: brglm2::brglmFit with type = \"AS_mean\" (needs the brglm2\n# package; without it this response is not compared).\n");
+        out.push_str("if (requireNamespace(\"brglm2\", quietly = TRUE)) {\n");
+    }
+    if fam.distribution == Distribution::NegativeBinomial {
+        out.push_str("# The negative binomial shape theta comes from MASS::glm.nb(); the tests\n# hold it at that value, as sdoe does.\n");
+        let _ = writeln!(out, "nb_{var} <- suppressWarnings(MASS::glm.nb(\n  {formula},\n  data = coded[use, ], {ctl}\n))");
+    }
+    let _ = writeln!(out, "fit_{var} <- suppressWarnings(glm(\n  {formula},\n  family = {family}, data = coded[use, ], {ctl}\n))");
+    let _ = writeln!(out, "null_{var} <- suppressWarnings(glm(update(formula(fit_{var}), . ~ 1), family = family(fit_{var}),\n  data = coded[use, ], {ctl}))");
+    let _ = writeln!(out, "cat(\"\\n==\", {}, \"==\\n\")", string(&with_units(&p.responses[i].name, &p.responses[i].units)));
+    let theta = if fam.distribution == Distribution::NegativeBinomial { format!(", theta = nb_{var}$theta") } else { String::new() };
+    let _ = writeln!(out, "res_{var} <- analyse_glm(fit_{var}, at = code(centre), null = null_{var}{theta})");
+    if fam.firth {
+        out.push_str("} else {\n  cat(\"\\nInstall the brglm2 package (install.packages(\\\"brglm2\\\")) to compare the Firth fit.\\n\")\n}\n");
+    }
+    true
+}
+
+/// Engine reference values of a GLM response, in the layout of
+/// `analyse_glm()`.
+fn reference_glm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str) {
+    let g = fit.glm.as_ref().expect("GLM fit");
+    let (_, col_names, term_labels) = model(p, n, fit, var);
+    let mut stats = vec![
+        ("runs".to_string(), fit.n as f64),
+        ("deviance".into(), fit.sse),
+        ("null_deviance".into(), g.null_deviance),
+        ("dispersion".into(), fit.mse),
+        ("dev_r2".into(), fit.r2),
+        ("adj_dev_r2".into(), fit.adj_r2),
+        ("pearson".into(), g.pearson_chi2),
+        ("aicc".into(), fit.aicc),
+        ("bic".into(), fit.bic),
+    ];
+    if g.family.distribution == crate::project::Distribution::NegativeBinomial {
+        stats.push(("theta".into(), g.theta));
+    }
+    let _ = writeln!(out, "sdoe${var} <- list(");
+    vector(out, "  stats = ", &stats, ",\n");
+    let mut rows: Vec<(String, &AnovaRow)> = vec![("Model".into(), &fit.model_row)];
+    for r in &fit.anova {
+        if let Some(l) = r.term.and_then(|ti| term_labels[ti].clone()) {
+            rows.push((l, r));
+        }
+    }
+    rows.push(("Residual".into(), &fit.resid_row));
+    out.push_str("  anova = list(\n");
+    let col = |f: &dyn Fn(&AnovaRow) -> f64| rows.iter().map(|(k, r)| (k.clone(), f(r))).collect::<Vec<_>>();
+    vector(out, "    SS = ", &col(&|r| r.ss), ",\n");
+    vector(out, "    df = ", &col(&|r| r.df), ",\n");
+    vector(out, "    F = ", &col(&|r| r.f), ",\n");
+    vector(out, "    p = ", &col(&|r| r.p), "\n");
+    out.push_str("  ),\n");
+    let q = if g.estimated {
+        if fit.df_resid > 0.0 { stats::t_quantile(0.975, fit.df_resid) } else { f64::NAN }
+    } else {
+        stats::normal_quantile(0.975)
+    };
+    let coef = |f: &dyn Fn(usize) -> f64| col_names.iter().enumerate().map(|(i, k)| (k.clone(), f(i))).collect::<Vec<_>>();
+    let layout = fit.layout();
+    out.push_str("  coefficients = list(\n");
+    vector(out, "    estimate = ", &coef(&|i| fit.coef[i]), ",\n");
+    vector(out, "    se = ", &coef(&|i| fit.se[i]), ",\n");
+    vector(out, "    t = ", &coef(&|i| fit.t[i]), ",\n");
+    vector(out, "    p = ", &coef(&|i| fit.p[i]), ",\n");
+    vector(out, "    lwr = ", &coef(&|i| fit.coef[i] - q * fit.se[i]), ",\n");
+    vector(out, "    upr = ", &coef(&|i| fit.coef[i] + q * fit.se[i]), ",\n");
+    vector(out, "    vif = ", &coef(&|i| if layout.columns[i].term.is_some() { fit.vif[i] } else { f64::NAN }), "\n");
+    out.push_str("  )");
+    match fit.predict_point(&center_point(p), 0.05) {
+        Some(pr) => {
+            out.push_str(",\n");
+            let items: Vec<(String, f64)> = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1)].iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            vector(out, "  prediction = ", &items, "\n");
+        }
+        None => out.push('\n'),
+    }
+    out.push_str(")\n");
+}
+
 fn kind_text(k: &FactorKind) -> String {
     match k {
         FactorKind::Continuous { low, high } => format!("continuous, {} to {}", num(*low), num(*high)),
@@ -734,7 +1222,12 @@ fn with_units(name: &str, units: &str) -> String {
 
 /// The R script for the project.
 pub fn script(p: &Project) -> String {
-    let n = names(p);
+    let mut n = names(p);
+    let fits: Vec<Result<Fit, String>> = p.responses.iter().map(|r| fit_for(p, r.id)).collect();
+    let design_layout = ModelLayout::new(p, &crate::analysis::default_terms(p));
+    let mut layouts: Vec<&ModelLayout> = fits.iter().filter_map(|f| f.as_ref().ok()).map(|f| f.layout()).collect();
+    layouts.push(&design_layout);
+    add_restricted(&mut n, p, &layouts);
     let mut out = String::new();
     if !p.title.is_empty() {
         let _ = writeln!(out, "# {}", comment(&p.title));
@@ -744,7 +1237,7 @@ pub fn script(p: &Project) -> String {
         let _ = writeln!(out, "# {}", comment(line).trim_end());
     }
     out.push_str("#\n# Running the script fits each response's model with lm() and prints the\n");
-    out.push_str("# statistics sdoe reports. The last section compares them with the values\n# sdoe computed. Base R only.\n");
+    out.push_str("# statistics sdoe reports. The next section compares them with the values\n# sdoe computed. The last section evaluates the design (with the AlgDesign\n# package, when installed) and checks the constraints. Otherwise base R.\n");
 
     heading(&mut out, "Runs (actual units)");
     out.push_str("# Factors\n");
@@ -778,18 +1271,28 @@ pub fn script(p: &Project) -> String {
 
     heading(&mut out, "Analysis");
     out.push_str(ANALYSE);
+    if fits.iter().any(|f| f.as_ref().is_ok_and(|f| f.glm.is_some())) {
+        out.push('\n');
+        out.push_str(ANALYSE_GLM);
+    }
 
     let mut fitted: Vec<(usize, Fit, Vec<String>, Vec<Option<String>>)> = Vec::new();
     for (i, r) in p.responses.iter().enumerate() {
         let var = &n.responses[i];
         heading(&mut out, &with_units(&r.name, &r.units));
-        let fit = match fit_for(p, r.id) {
+        let fit = match fits[i].clone() {
             Ok(f) => f,
             Err(e) => {
                 let _ = writeln!(out, "# No fit in sdoe: {}.", comment(&e));
                 continue;
             }
         };
+        if let Some(g) = &fit.glm {
+            if glm_response(&mut out, p, &n, &fit, i, &g.family) {
+                fitted.push((i, fit.clone(), Vec::new(), Vec::new()));
+            }
+            continue;
+        }
         let tr = fit.input.transform;
         let (lhs, finite, inverse, tr_name) = transform_parts(tr, var);
         let (m, col_names, term_labels) = model(p, &n, &fit, &lhs);
@@ -826,15 +1329,24 @@ pub fn script(p: &Project) -> String {
         out.push_str(CHECK);
         out.push_str("\nsdoe <- list()\n\n");
         for (i, fit, col_names, term_labels) in &fitted {
-            reference(&mut out, p, fit, &n.responses[*i], col_names, term_labels);
+            if fit.glm.is_some() {
+                reference_glm(&mut out, p, &n, fit, &n.responses[*i]);
+            } else {
+                reference(&mut out, p, fit, &n.responses[*i], col_names, term_labels);
+            }
             out.push('\n');
         }
         out.push_str("cat(\"\\n\")\n");
-        for (i, _, _, _) in &fitted {
+        for (i, fit, _, _) in &fitted {
             let var = &n.responses[*i];
-            let _ = writeln!(out, "check({}, res_{var}, sdoe${var})", string(&p.responses[*i].name));
+            if fit.glm.as_ref().is_some_and(|g| g.family.firth) {
+                let _ = writeln!(out, "if (exists(\"res_{var}\")) check({}, res_{var}, sdoe${var})", string(&p.responses[*i].name));
+            } else {
+                let _ = writeln!(out, "check({}, res_{var}, sdoe${var})", string(&p.responses[*i].name));
+            }
         }
     }
+    design_section(&mut out, p, &n);
     out
 }
 

@@ -17,6 +17,8 @@ Related pages:
 
 The program predicts every response on the original scale. If a response model uses a transformation, the prediction is transformed back before the desirability is computed. With block factors, the prediction is the average over all block levels.
 
+Responses with a [distribution](models.md#response-distributions-generalised-linear-models) other than normal are optimised on the response scale: the predicted probability of a binomial response, the mean count of a Poisson or negative binomial response. For a binomial response the lower and upper limits of the goal are proportions, and when they are empty the program takes the observed range of the proportions.
+
 ## Goals and desirability
 
 Each response with a goal is converted to an individual desirability `d` between 0 (unacceptable) and 1 (fully acceptable). The overall desirability `D` combines them. The method is the one of Derringer and Suich.
@@ -116,7 +118,8 @@ Pressing Optimize runs the following search:
 2. Categorical factors are enumerated over their levels. Discrete factors are also enumerated when the number of level combinations is at most 48. With more combinations, 48 random combinations of categorical levels are used and discrete factors are searched as continuous factors and rounded to the nearest level afterwards.
 3. For each combination, 30 random starting points are scored. The four best starts are refined with a Nelder-Mead simplex search. A warm start from a previous solution is used by the adjustment law.
 4. The levels of discrete and categorical factors are then adjusted one factor at a time, and the continuous factors are searched again with the levels held. This repeats up to three times while the score improves.
-5. The results are sorted by `D`. Settings closer than 0.04 coded units on every numeric factor, with identical levels, count as the same solution. Only the best of such a group is kept.
+5. With [constraints](setup-and-data.md#constraints), a setting outside the region scores below every setting inside it, by the size of its violation (the excess of the linear constraints in coded units, plus 1 for each excluded combination it hits). The search therefore moves into the region and stays there, and only settings inside the region are kept as solutions. If no setting inside the region is found (for example because held factors force a violation), the program reports *no setting satisfies the constraints*. Factors held at their centre count with that value.
+6. The results are sorted by `D`. Settings closer than 0.04 coded units on every numeric factor, with identical levels, count as the same solution. Only the best of such a group is kept.
 
 The search uses a fixed random seed. The same project and settings give the same result. The result is a local search from many starts and does not prove that no better setting exists.
 

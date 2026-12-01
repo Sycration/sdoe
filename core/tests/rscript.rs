@@ -31,10 +31,18 @@ fn rscript() -> bool {
 /// Exports the project, runs the script and returns its text after checking
 /// that every response sdoe can fit agrees with R.
 fn check_in_r(e: &mut Engine, name: &str) -> String {
+    check_in_r_output(e, name).0
+}
+
+/// As [`check_in_r`], also returning the output of R.
+fn check_in_r_output(e: &mut Engine, name: &str) -> (String, String) {
     let ids: Vec<String> =
         call(e, "responses.list", json!({})).as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
     let fitted = ids.iter().filter(|id| reply(e, "analysis.fit", json!({"response": id}))["ok"] == json!(true)).count();
     let text = call(e, "export.r", json!({}))["text"].as_str().unwrap().to_string();
+    // Firth fits need brglm2 in R.
+    let firth = text.matches("# Firth correction: brglm2").count();
+    let fitted = if brglm2() { fitted } else { fitted - firth };
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.R"));
     std::fs::write(&path, &text).unwrap();
     let out = Command::new("Rscript").arg(&path).output().unwrap();
@@ -42,9 +50,81 @@ fn check_in_r(e: &mut Engine, name: &str) -> String {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{name}: R failed ({})\n{stderr}", path.display());
     assert!(!stdout.contains("differ from sdoe"), "{name}: {}\n{stdout}", path.display());
-    let agree = stdout.lines().filter(|l| l.contains("values agree with sdoe")).count();
+    let agree = stdout.lines().filter(|l| l.contains("values agree with sdoe") && !l.starts_with("Design evaluation") && !l.starts_with("Constraints")).count();
     assert_eq!(agree, fitted, "{name}: {}\n{stdout}", path.display());
-    text
+    // The design evaluation (with AlgDesign when installed) and the
+    // constraint counts agree as well.
+    if text.contains("\nsatisfies <- function(d)") {
+        assert!(stdout.lines().any(|l| l.starts_with("Constraints: all")), "{name}: {}\n{stdout}", path.display());
+    }
+    if text.contains("\nsdoe_design <- list(") && !stdout.contains("Install the AlgDesign package") {
+        assert!(stdout.lines().any(|l| l.starts_with("Design evaluation: all")), "{name}: {}\n{stdout}", path.display());
+    }
+    (text, stdout.to_string())
+}
+
+fn brglm2() -> bool {
+    Command::new("Rscript").args(["-e", "quit(status = !requireNamespace('brglm2', quietly = TRUE))"]).output().is_ok_and(|o| o.status.success())
+}
+
+fn algdesign() -> bool {
+    Command::new("Rscript").args(["-e", "quit(status = !requireNamespace('AlgDesign', quietly = TRUE))"]).output().is_ok_and(|o| o.status.success())
+}
+
+/// The design evaluation with AlgDesign: a categorical factor and a
+/// conditional factor, a constrained mixture with a process factor, and a
+/// design that cannot estimate its model.
+#[test]
+fn design_evaluation_agrees_with_algdesign() {
+    if !rscript() || !algdesign() {
+        eprintln!("AlgDesign not installed; design evaluation checks skipped");
+        return;
+    }
+    let run_r = |e: &mut Engine, name: &str| check_in_r_output(e, name).1;
+    // Categorical (3 levels) and conditional factors, optimal design.
+    let mut e = Engine::new();
+    for (i, (name, kind, levels, cond)) in
+        [("Temp", "Continuous", "", ""), ("Gas", "Categorical", "Air, N2, Ar", ""), ("Flow", "Continuous", "", "Gas != Air")].iter().enumerate()
+    {
+        set(&mut e, "factors", i, 1, name);
+        set(&mut e, "factors", i, 3, kind);
+        if !levels.is_empty() {
+            set(&mut e, "factors", i, 7, levels);
+        }
+        if !cond.is_empty() {
+            set(&mut e, "factors", i, 8, cond);
+        }
+    }
+    set(&mut e, "constraints", 0, 0, "not (Gas = Ar and Temp > 0.5)");
+    call(&mut e, "design.preview", json!({"method": "optimal", "options": {"model": "quadratic", "runs": 18}}));
+    call(&mut e, "design.apply", json!({}));
+    let out = run_r(&mut e, "design_categorical");
+    assert!(out.contains("Design evaluation: all") && out.contains("Constraints: all 1 values agree"), "{out}");
+    assert!(out.contains("D-efficiency: these runs"), "{out}");
+    // A constrained mixture with a process factor.
+    let mut e = Engine::new();
+    for (i, (name, kind, lo, hi)) in [("P", "Mixture", "0.2", "0.7"), ("Q", "Mixture", "0.1", "0.6"), ("R", "Mixture", "0.1", "0.5"), ("T", "Continuous", "10", "30")].iter().enumerate() {
+        set(&mut e, "factors", i, 1, name);
+        set(&mut e, "factors", i, 3, kind);
+        set(&mut e, "factors", i, 6, hi);
+        set(&mut e, "factors", i, 5, lo);
+    }
+    set(&mut e, "constraints", 0, 0, "Q + R <= 0.7");
+    call(&mut e, "design.preview", json!({"method": "optimal", "options": {"model": "custom", "formula": "A + B + C + A*B + A*C + B*C + A*D + B*D", "runs": 16}}));
+    call(&mut e, "design.apply", json!({}));
+    let out = run_r(&mut e, "design_mixture");
+    assert!(out.contains("Design evaluation: all") && out.contains("D-efficiency: these runs"), "{out}");
+    // Runs that cannot estimate the model: no evaluation, a comment.
+    let mut e = Engine::new();
+    for (i, name) in ["X1", "X2", "X3"].iter().enumerate() {
+        set(&mut e, "factors", i, 1, name);
+    }
+    call(&mut e, "design.preview", json!({"method": "plackett_burman", "options": {}}));
+    call(&mut e, "design.apply", json!({}));
+    call(&mut e, "design.preview", json!({"method": "full_factorial", "options": {}}));
+    let text = call(&mut e, "export.r", json!({}))["text"].as_str().unwrap().to_string();
+    assert!(text.contains("design_model <- ~ A + B + C"), "{text}");
+    let _ = run_r(&mut e, "design_pb");
 }
 
 /// Sets every response of every run from `f(row, factor cell texts)`;
@@ -248,4 +328,62 @@ fn inverse_transform_pole_agrees_with_r() {
     let pred = call(&mut e, "analysis.predict", json!({"response": "2", "values": {"1": "0"}}));
     assert!(pred["pi"].to_string().contains("inf") || pred["pi"].to_string().contains("∞"), "expected an unbounded PI: {pred}");
     check_in_r(&mut e, "inverse_pole");
+}
+
+/// Every distribution and link of the generalised linear models, through
+/// glm() and MASS::glm.nb().
+#[test]
+fn generalised_linear_models_agree_with_r() {
+    if !rscript() {
+        return;
+    }
+    let a = [-1.0, -1.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.5];
+    let b = [-1.0, 1.0, -0.5, 0.5, -1.0, 1.0, -0.5, 0.5, -1.0, 1.0, -0.5, 0.5, 0.0, -0.2];
+    let trials = [20.0, 25.0, 30.0, 20.0, 22.0, 24.0, 26.0, 28.0, 20.0, 21.0, 23.0, 25.0, 24.0, 22.0];
+    let succ = [3.0, 10.0, 9.0, 12.0, 8.0, 15.0, 12.0, 20.0, 12.0, 16.0, 15.0, 22.0, 13.0, 14.0];
+    let count = [2.0, 5.0, 3.0, 9.0, 4.0, 7.0, 6.0, 12.0, 9.0, 14.0, 10.0, 25.0, 6.0, 8.0];
+    let time = [1.2, 2.5, 1.9, 3.8, 2.2, 3.1, 2.9, 4.4, 3.5, 5.2, 4.1, 6.3, 2.8, 3.0];
+    let pass = [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0];
+    let mut e = Engine::new();
+    for (i, name) in ["Temp", "Speed"].iter().enumerate() {
+        set(&mut e, "factors", i, 1, name);
+    }
+    for (i, name) in ["Successes", "Trials", "Count", "Time", "Pass", "Quasi"].iter().enumerate() {
+        set(&mut e, "responses", i, 0, name);
+    }
+    for i in 0..a.len() {
+        let vals = [a[i], b[i], succ[i], trials[i], count[i], time[i], pass[i], succ[i]];
+        for (c, v) in vals.iter().enumerate() {
+            set(&mut e, "runs", i, 4 + c, &v.to_string());
+        }
+    }
+    let rid: Vec<String> = call(&mut e, "responses.list", json!({})).as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
+    for r in [0, 2, 3, 4, 5] {
+        call(&mut e, "model.set", json!({"response": rid[r], "formula": "A + B + A*B"}));
+    }
+    call(&mut e, "model.set", json!({"response": rid[4], "formula": "A + B"}));
+    call(&mut e, "model.set", json!({"response": rid[0], "distribution": "Binomial", "trials": rid[1]}));
+    call(&mut e, "model.set", json!({"response": rid[5], "distribution": "Binomial", "trials": rid[1], "quasi": true}));
+    call(&mut e, "model.set", json!({"response": rid[3], "distribution": "Gamma"}));
+    call(&mut e, "model.set", json!({"response": rid[4], "distribution": "Binomial"}));
+    for (link, count_dist) in [("Logit", ("Poisson", false)), ("Probit", ("Poisson", true)), ("Complementary log-log", ("Negative binomial", false))] {
+        call(&mut e, "model.set", json!({"response": rid[0], "link": link}));
+        call(&mut e, "model.set", json!({"response": rid[2], "distribution": count_dist.0}));
+        if count_dist.1 {
+            call(&mut e, "model.set", json!({"response": rid[2], "quasi": true}));
+        }
+        let text = check_in_r(&mut e, &format!("glm_{}", link.replace(' ', "_")));
+        assert!(text.contains("analyse_glm(fit_Successes"), "{text}");
+    }
+    // Firth fits through brglm2 (compared when it is installed).
+    call(&mut e, "model.set", json!({"response": rid[4], "firth": true}));
+    call(&mut e, "model.set", json!({"response": rid[0], "link": "Logit", "firth": true}));
+    call(&mut e, "model.set", json!({"response": rid[2], "distribution": "Poisson", "firth": true}));
+    let (text, out) = check_in_r_output(&mut e, "glm_firth");
+    assert!(text.contains("brglm2::brglmFit"));
+    if brglm2() {
+        for name in ["Successes", "Count", "Pass"] {
+            assert!(out.contains(&format!("{name}: all")), "{name}: {out}");
+        }
+    }
 }

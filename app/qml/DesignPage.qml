@@ -44,6 +44,16 @@ Item {
         page.preview = null
     }
 
+    // Selects method `id` with the given option values and previews it.
+    function showMethod(id, options) {
+        reload()
+        const m = page.methods.find(x => x.id === id && x.available)
+        if (!m) return
+        select(m)
+        form.values = Object.assign({}, form.values, options)
+        runPreview()
+    }
+
     function runPreview() {
         if (!page.current) return
         const opts = form.collect()

@@ -58,11 +58,11 @@ The history holds up to 200 steps. New, Open and Open example clear it. Saving d
 
 ## Setup page
 
-The Setup page has the project title, the Factors sheet, the Responses sheet and a Notes field. The title is saved when the field loses focus; so is the notes text. The report and the R script include the title and the notes.
+The Setup page has the project title, the Factors sheet, the Responses sheet, the Constraints sheet and a Notes field. The title is saved when the field loses focus; so is the notes text. The report and the R script include the title and the notes.
 
 When the project has a mixture factor, a Mixture total field appears next to the title. It holds the sum that the mixture components must reach (default 1). It must be a positive number. Other text is rejected with an error, and the total keeps its value.
 
-Both sheets end with an empty row. Typing a name in that row adds a factor or response. Other cells of that row add an entry with a default name when a value is typed.
+The sheets end with an empty row. Typing a name in that row adds a factor or response, and typing a constraint adds a constraint. Other cells of that row add an entry with a default name when a value is typed.
 
 ### Editing sheets
 
@@ -249,6 +249,51 @@ With the factors above, a paste starting at the Temperature column of the Runs s
 
 The first two rows are kept. In the third row the temperature is 20, so Defrosting does not apply and the pasted `Air` is not stored.
 
+### Constraints
+
+Constraints remove part of the factor region: settings that the process cannot run, that are unsafe or that make no sense. A reactor may not run at the highest temperature and the highest pressure together; a formulation needs its filler and plasticiser below a combined share; a catalyst may not work below a temperature. Type one constraint per row of the Constraints sheet.
+
+| Kind | Form | Examples |
+|---|---|---|
+| Linear | Terms joined by `+` and `-`, an operator `<=` or `>=`, another linear expression. A term is a number, a factor, or a number times a factor (`2*A`, `2 A`, `0.5*Pressure`). | `Temperature + 4*Pressure <= 260`, `Filler - 2*Plasticiser >= -0.2`, `A + 5 <= B` |
+| Excluded combination | `not`, then clauses joined by `and` (or `&`), optionally in parentheses. Each clause has the form of a [condition](#conditional-factors). | `not (Catalyst = Ni and Temperature < 150)`, `not (M = Air, Water and N = 3)` |
+
+Rules:
+
+- Linear constraints use the factor values in actual units, the same as on the Runs sheet. Continuous, discrete and mixture factors can appear; categorical factors cannot (use an excluded combination for their levels). `<` and `>` are accepted and mean the same as `<=` and `>=`; `≤` and `≥` are accepted too. Terms of both sides move to the left: `A + 5 <= B` is shown as `A - B <= -5`.
+- An excluded combination removes the settings where every clause holds. The clauses can name categorical, discrete and numeric factors.
+- Constraints apply to controlled and noise factors; environmental and block factors are not set by a design.
+- Factors are named by symbol or name, as in conditions; names with spaces go in backquotes or double quotes. The sheet shows the constraint with symbols and follows renames of symbols and of categorical levels.
+- **Type** shows Linear or Excluded combination. **Runs breaking it** counts the runs (not excluded) that do not satisfy the constraint; the cells of the factors of a broken constraint have the warning colour on the Runs sheet.
+- Clearing the text, or deleting the row, removes the constraint. **Insert row** is not available on this sheet.
+
+An entry is rejected when:
+
+- it has an equality (`=`) or a chain of comparisons (`0 <= A + B <= 1`); enter two constraints instead;
+- a term multiplies two factors, or a factor appears in no term;
+- it names an unknown factor, a categorical factor in a linear constraint, or an environmental or block factor;
+- no setting within the factor ranges satisfies it, or every setting does (then it does not restrict the region). This check uses the ranges of the single factors; whether all constraints together leave a region shows when a design is made.
+- a clause of an excluded combination breaks the rules of conditions (a value that is not a level, a clause that holds for every value).
+
+The program removes a constraint when one of its factors is deleted, or when a change of type, levels or role makes it invalid. A change of a range keeps the constraint.
+
+Where constraints take effect:
+
+- **Designs.** Optimal designs, extreme vertices designs and the augmenting designs are built inside the region (see [designs](designs.md#constraints)); the other design types leave out the runs that break a constraint, and a note gives their number.
+- **Evaluate page.** The prediction variance, the fraction of design space plot and G-efficiency cover the feasible region only; a warning lists runs that break a constraint.
+- **Optimize page and Next run.** The search stays inside the region ([optimisation](optimisation.md#search)).
+- **Report.** The HTML report lists the constraints with the number of runs that break each.
+
+**Example.** For the example project `chem-hydrogenation-constrained`:
+
+```
+Constraint                                   Type                   Runs breaking it
+A + 4*B <= 260                               Linear                 0
+not (C = Ni and A < 150)                     Excluded combination   0
+```
+
+with A the temperature (120 to 200 °C), B the pressure (5 to 25 bar) and C the catalyst. At 25 bar the temperature stays at or below 160 °C, and nickel runs at 150 °C or more.
+
 ## Runs page
 
 The Runs page is the run sheet: one row per run, and an empty row at the end for new runs.
@@ -272,7 +317,7 @@ Typing in the empty row adds a run with the point type `added`. The Run, Std and
 | Appearance | Meaning |
 |---|---|
 | Yellow tint | A value is missing: a factor setting that is empty, or a response without a measurement. |
-| Warning colour text | A continuous or mixture value outside the range of its factor. The value is still used. |
+| Warning colour text | A continuous or mixture value outside the range of its factor, or a value of a factor in a constraint that the run breaks. The value is still used. |
 | Error colour text | A categorical value that is not a level. |
 | Grey text, struck through for responses | The run is Excluded. |
 | Empty, flat cell | The factor does not apply in this run. |
@@ -440,6 +485,7 @@ The report contains:
 
 - the project title and notes;
 - a table of the factors (symbol, name, units, type, role, range or levels), with an Applies when column if any factor is conditional;
+- a table of the constraints, with the number of runs that break each, when the project has constraints;
 - the design method and the design notes, when a design was applied;
 - the number of runs and how many are Done;
 - for each response, the model formula (and the transform when one is set), warnings about the fit, the model statistics, the analysis of variance, the coefficients in coded units, the equation in actual units (one per region for conditional factors), a stationary-point or canonical analysis line when one applies, and four plots: predicted against actual, normal plot of residuals, Pareto chart of effects and residuals against fitted values.
@@ -448,7 +494,7 @@ The report uses the model that is currently set for each response (the default m
 
 ## R script
 
-File > Export analysis (R)… writes a script, `analysis.R` by default, that repeats the model fits in R and checks the results of sdoe against R. Use it to confirm the numbers independently or to continue the analysis in R. The script requires R 4.0 or newer and base R only.
+File > Export analysis (R)… writes a script, `analysis.R` by default, that repeats the model fits in R and checks the results of sdoe against R. Use it to confirm the numbers independently or to continue the analysis in R. The script requires R 4.0 or newer. The design evaluation at the end uses the [AlgDesign](https://cran.r-project.org/package=AlgDesign) package and Firth fits use the [brglm2](https://cran.r-project.org/package=brglm2) package when they are installed (`install.packages(c("AlgDesign", "brglm2"))`); negative binomial fits use MASS, which comes with R; everything else uses base R.
 
 Run it with `Rscript analysis.R`, or source it in an R session. It prints the results for each response and ends with a comparison.
 
@@ -459,8 +505,9 @@ Run it with `Rscript analysis.R`, or source it in an R session. It prints the re
 | Header comments | Title, notes, factor and response list with their R names, the design method. |
 | Runs (actual units) | The data frame `runs`, written as an inline table. Factor columns are named by symbol (`A`, `B`, …), response columns by name made into valid R identifiers (`Tensile strength (MPa)` becomes `Tensile_strength_MPa`). Values of conditional factors are `NA` where the factor does not apply. |
 | Coding | The function `code()`, which converts actual values to the coded model columns exactly as sdoe does: continuous and discrete factors to -1 … +1, mixture components to pseudo-components, categorical factors to sum-to-zero effect coding, conditional factors to 0 where they do not apply. The vector `keep` removes Excluded runs. |
-| Analysis | The function `analyse()`, then for each response a call of `lm()` with the model of sdoe (including its transform and the back-transformation of predictions). Terms that sdoe aliases are left out of the formula and listed in a comment. |
+| Analysis | The function `analyse()`, then for each response a call of `lm()` with the model of sdoe (including its transform and the back-transformation of predictions). Terms that sdoe aliases are left out of the formula and listed in a comment. Responses with another [distribution](models.md#response-distributions-generalised-linear-models) use `glm()` with the family and link (`cbind(successes, trials - successes)` with a trials response; `MASS::glm.nb()` for the negative binomial shape, then `glm()` with that shape held) and the function `analyse_glm()`, which prints the GLM statistics, the analysis of deviance (partial `drop1()` tests), the coefficients with Wald intervals and the mean at the centre point with its confidence interval. A Firth fit uses the brglm2 package (`method = brglm2::brglmFit, type = "AS_mean"`) and is compared only when brglm2 is installed; otherwise the script prints how to install it. |
 | Comparison with sdoe | The values that sdoe computed, and `check()` calls that compare them with the R results. |
+| Design evaluation | The runs that break each [constraint](#constraints), the design evaluated with AlgDesign, and a D-optimal design from a grid of the region for comparison (see [below](#design-evaluation)). |
 
 Responses without a fit in sdoe get a comment `# No fit in sdoe: …` and no R model.
 
@@ -489,3 +536,17 @@ Impurity: all 189 values agree with sdoe
 The number is the count of values compared. When some values differ, the line reads `Yield: 3 of 156 values differ from sdoe`, followed by a table with the columns `value` (which table), `term`, `sdoe` and `R`.
 
 The objects `fit_<response>` (the `lm` fit), `res_<response>` (the results list), `runs`, `coded` and `points` stay available in the R session after the script runs.
+
+### Design evaluation
+
+The last section of the script checks the design itself, with the runs that are not excluded.
+
+1. **Constraints** (only with constraints). The function `satisfies()` tests every constraint on a data frame in actual units; a linear constraint allows a tolerance of 1e-9 relative to its size. The script prints the number of runs that break each constraint and compares it with the **Runs breaking it** column of the Constraints sheet: `Constraints: all 2 values agree with sdoe`. This part uses base R.
+2. **Evaluation with AlgDesign.** The model is the default model of the Evaluate page for **Current runs** (`design_model`). `AlgDesign::eval.design()` gives `determinant` = det(X'X)^(1/p) / n and `A` = trace((X'X)^-1) n / p. The script turns them into the D-efficiency of the Evaluate page (100 × determinant) and its A (trace of (X'X)^-1), adds the standard error / σ of every coefficient (square roots of the diagonal of (X'X)^-1), and compares them with sdoe's values: `Design evaluation: all 14 values agree with sdoe`. Without AlgDesign, the script prints how to install it and skips this part. When the runs cannot estimate every term of the model, or sdoe cannot evaluate them (for example, environmental values not yet measured), a comment says so and there is no evaluation.
+3. **D-optimal comparison.** For comparison only, `AlgDesign::optFederov()` chooses a D-optimal design with the same number of runs from a grid of the feasible region: 5 levels of each continuous factor (3 for many factors), the levels of discrete and categorical factors, and a lattice of the mixture components (step 1/10 down to 1/4 in pseudo-components, the finest that keeps the grid at 20 000 points or fewer), filtered by the component bounds and the constraints. Factors outside the model stay at the centre point. The script prints a line such as
+
+   ```
+   D-efficiency: these runs 42.04 %, a D-optimal design of 24 runs from 170 grid points of the region 40.49 %
+   ```
+
+   The two values need not agree: the grid of AlgDesign is coarser than the candidates of sdoe's optimal designs (which include the vertices of a constrained region), and a design built for another criterion (I-optimal, a classical design) has a lower D-efficiency than a D-optimal one. A model with environmental or block factors has no comparison, since a design does not set them; neither has a grid above 20 000 points. When optFederov finds no non-singular design on the grid, the script says so.

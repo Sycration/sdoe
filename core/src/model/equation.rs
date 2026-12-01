@@ -4,7 +4,7 @@ use super::fit::Fit;
 use super::terms::{ColPart, Column, MAX_POWER};
 use crate::format;
 use crate::condition::{coded_conditions, format_named};
-use crate::project::{Coded, FactorKind, Project, Transform};
+use crate::project::{Coded, FactorKind, Link, Project, Transform};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,6 +251,42 @@ fn explicit(expr: &str, tr: Transform, syntax: Syntax) -> String {
     }
 }
 
+/// Left side on the link scale of a GLM, e.g. `logit(Y)`.
+fn link_lhs(name: &str, link: Link, syntax: Syntax) -> String {
+    let latex = syntax == Syntax::Latex;
+    match link {
+        Link::Identity => name.to_string(),
+        Link::Log => if latex { format!("\\ln({name})") } else { format!("ln({name})") },
+        Link::Logit => if latex { format!("\\operatorname{{logit}}({name})") } else { format!("logit({name})") },
+        Link::Probit => if latex { format!("\\Phi^{{-1}}({name})") } else { format!("probit({name})") },
+        Link::Cloglog => if latex { format!("\\ln(-\\ln(1 - {name}))") } else { format!("cloglog({name})") },
+    }
+}
+
+/// Wraps `expr` (link scale) in the inverse link.
+fn link_explicit(expr: &str, link: Link, syntax: Syntax) -> String {
+    let e = format!("({expr})");
+    match (link, syntax) {
+        (Link::Identity, _) => expr.to_string(),
+        (Link::Log, _) => explicit(expr, Transform::Ln, syntax),
+        (Link::Logit, Syntax::Excel) => format!("1/(1+EXP(-{e}))"),
+        (Link::Logit, Syntax::Python) => format!("1/(1 + math.exp(-{e}))"),
+        (Link::Logit, Syntax::C) => format!("1.0/(1.0 + exp(-{e}))"),
+        (Link::Logit, Syntax::Latex) => format!("\\frac{{1}}{{1 + e^{{-{e}}}}}"),
+        (Link::Logit, Syntax::Plain) => format!("1/(1 + exp(-{e}))"),
+        (Link::Probit, Syntax::Excel) => format!("NORM.S.DIST({expr},TRUE)"),
+        (Link::Probit, Syntax::Python) => format!("0.5*(1 + math.erf({e}/math.sqrt(2)))"),
+        (Link::Probit, Syntax::C) => format!("0.5*(1.0 + erf({e}/sqrt(2.0)))"),
+        (Link::Probit, Syntax::Latex) => format!("\\Phi\\left({expr}\\right)"),
+        (Link::Probit, Syntax::Plain) => format!("Phi{e}"),
+        (Link::Cloglog, Syntax::Excel) => format!("1-EXP(-EXP{e})"),
+        (Link::Cloglog, Syntax::Python) => format!("1 - math.exp(-math.exp{e})"),
+        (Link::Cloglog, Syntax::C) => format!("1.0 - exp(-exp{e})"),
+        (Link::Cloglog, Syntax::Latex) => format!("1 - e^{{-e^{{{expr}}}}}"),
+        (Link::Cloglog, Syntax::Plain) => format!("1 - exp(-exp{e})"),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Equation {
     /// Categorical level combination this equation applies to (empty if none).
@@ -288,7 +324,18 @@ pub fn equations(p: &Project, fit: &Fit, response_name: &str, actual: bool, synt
         _ => sanitize_ident(response_name),
     };
     let lhs_t = lhs(&resp, tr, syntax);
+    let link = fit.glm.as_ref().map(|g| g.family.link());
     let make = |rhs: String, cond: String| {
+        // A GLM: the equation on the link scale and its solved form (only the
+        // solved form for code and spreadsheet syntaxes).
+        if let Some(link) = link {
+            let solved = wrap(syntax, &resp, &link_explicit(&rhs, link, syntax));
+            return if matches!(syntax, Syntax::Plain | Syntax::Latex) {
+                Equation { condition: cond, text: wrap(syntax, &link_lhs(&resp, link, syntax), &rhs), explicit: Some(solved) }
+            } else {
+                Equation { condition: cond, text: solved, explicit: None }
+            };
+        }
         let text = if tr == Transform::None || matches!(syntax, Syntax::Plain | Syntax::Latex) {
             wrap(syntax, &lhs_t, &rhs)
         } else {
