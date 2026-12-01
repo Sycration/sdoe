@@ -499,8 +499,10 @@ ApplicationWindow {
             if (s.edit) runsPage.startEdit(s.edit[0], s.edit[1], s.edit.length > 2 ? s.edit[2] : null)
             if (s.evaluate) evaluatePage.configure(s.evaluate)
             if (s.sampleSize) evaluatePage.openSampleSize()
+            if (s.band) { analysisPage.setBand(s.band); optimizePage.setBand(s.band) }
             if (s.optimize) optimizePage.optimize()
             if (s.law) optimizePage.computeLaw()
+            if (s.simulate) optimizePage.configureSimulation(s.simulate)
             if (s.help !== undefined) helpWindow.openAt(s.help)
             if (s.helpLink) helpWindow.follow(s.helpLink)
             if (s.helpSearch) helpWindow.searchFor(s.helpSearch)

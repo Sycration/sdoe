@@ -573,7 +573,7 @@ fn run_ids(p: &Project, fit: &Fit) -> Vec<i64> {
     fit.input.rows.iter().map(|&r| p.runs[r].run_order as i64).collect()
 }
 
-fn resp_label(p: &Project, rid: u64) -> String {
+pub fn resp_label(p: &Project, rid: u64) -> String {
     p.response_index(rid).map(|i| {
         let r = &p.responses[i];
         // A binomial model describes the proportion of successes.
@@ -1001,9 +1001,58 @@ fn x_axis_for(p: &Project, fi: usize) -> Axis {
     }
 }
 
-/// Profiler: one plot per model factor with prediction and 95% CI, other
+/// Interval drawn around the curves of a profiler.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Band {
+    None,
+    /// 95% confidence interval of the mean.
+    Confidence,
+    /// 95% prediction interval of a new run.
+    Prediction,
+}
+
+impl Band {
+    pub fn parse(s: &str) -> Result<Band, String> {
+        match s {
+            "none" => Ok(Band::None),
+            "ci" => Ok(Band::Confidence),
+            "pi" => Ok(Band::Prediction),
+            _ => Err(format!("unknown band '{s}' (ci, pi or none)")),
+        }
+    }
+
+    /// The ends of the band of a prediction (NaN without one).
+    pub fn ends(self, pr: &crate::model::fit::Prediction) -> (f64, f64) {
+        match self {
+            Band::None => (f64::NAN, f64::NAN),
+            Band::Confidence => pr.ci,
+            Band::Prediction => pr.pi,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Band::None => "",
+            Band::Confidence => "95% CI",
+            Band::Prediction => "95% PI",
+        }
+    }
+}
+
+/// Band series of a profiler curve; None without finite ends (no band, or a
+/// prediction interval of a GLM).
+pub fn band_series(band: Band, xs: &[f64], lo: Vec<f64>, hi: Vec<f64>, bars: bool, color: i32) -> Option<Series> {
+    if band == Band::None || !lo.iter().chain(&hi).any(|v| v.is_finite()) {
+        return None;
+    }
+    let mut s = Series::new(band.name(), if bars { "errorbars" } else { "band" }, xs.to_vec(), lo, color);
+    s.y2 = hi;
+    Some(s)
+}
+
+/// Profiler: one plot per model factor with prediction and a band, other
 /// factors at `current`. All plots share a y range.
-pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>]) -> (Vec<Plot>, Json) {
+pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], band: Band) -> (Vec<Plot>, Json) {
     let factors = fit.layout().factors_used();
     let mut plots = Vec::new();
     let mut all_y = Vec::new();
@@ -1022,8 +1071,9 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>]) -> 
             if let Some(pr) = fit.predict_point(&pt, 0.05) {
                 xs.push(actual_x(p, fi, c));
                 ys.push(pr.y);
-                lo.push(pr.ci.0);
-                hi.push(pr.ci.1);
+                let (a, b) = band.ends(&pr);
+                lo.push(a);
+                hi.push(b);
             }
         }
         all_y.extend(ys.iter().cloned());
@@ -1031,8 +1081,7 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>]) -> 
         all_y.extend(hi.iter().cloned().filter(|v| v.is_finite()));
         let cat = p.factors[fi].is_categorical();
         let disc = is_discrete(p, fi);
-        let mut band = Series::new("95% CI", if cat || disc { "errorbars" } else { "band" }, xs.clone(), lo, 0);
-        band.y2 = hi;
+        let band_s = band_series(band, &xs, lo, hi, cat || disc, 0);
         let line = Series::new("Prediction", if cat { "points" } else if disc { "linepoints" } else { "line" }, xs.clone(), ys, 0);
         let cur_x = current[fi].map(|c| actual_x(p, fi, c)).unwrap_or(f64::NAN);
         let mut v = Series::new("Current", "vline", vec![cur_x], vec![], -3);
@@ -1043,7 +1092,7 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>]) -> 
             y_label: resp_label(p, rid),
             x: x_axis_for(p, fi),
             y: Axis::default(),
-            series: vec![band, line, v],
+            series: band_s.into_iter().chain([line, v]).collect(),
             kind: "xy",
             note: p.factors[fi].id.to_string(),
             ..Default::default()

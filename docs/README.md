@@ -18,7 +18,7 @@ forward.
 | [Designs](designs.md) | Every design type and its options, design evaluation, choosing a design |
 | [Models](models.md) | Formula language, coding, transforms, distributions (generalised linear models), random effects, model selection, equations |
 | [Analysis](analysis.md) | ANOVA, fit statistics, coefficients, generalised linear and mixed models, diagnostics, screening, canonical analysis, plots, signal-to-noise |
-| [Optimisation](optimisation.md) | Desirability, environmental and robust optimisation, adjustment law, next run, confirmation runs |
+| [Optimisation](optimisation.md) | Desirability, uncertainty at a solution (probability of meeting the goals, simulation), environmental and robust optimisation, adjustment law, next run, confirmation runs |
 
 ## Workflow
 

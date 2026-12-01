@@ -80,7 +80,12 @@ for (const [method, params] of sources) {
         run("analysis.equation", { response: r.id, units: "actual", syntax: "plain" });
         run("analysis.equation", { response: r.id, units: "coded", syntax: "python" });
     }
-    run("optimize.run", {});
+    const opt = run("optimize.run", {});
+    const best = opt.ok ? opt.result.solutions[0] : null;
+    if (best) {
+        run("optimize.profile", { values: best.values, band: "pi" });
+        run("optimize.simulate", { values: best.values, runs: 2000 });
+    }
     run("export.csv");
     run("export.report");
     run("export.r");

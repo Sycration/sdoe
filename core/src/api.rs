@@ -794,6 +794,7 @@ impl Engine {
             }
             "optimize.run" => self.optimize_run(a),
             "optimize.profile" => self.optimize_profile(a),
+            "optimize.simulate" => self.optimize_simulate(a),
             "optimize.control_law" => self.control_law(a),
 
             // Import / export ----------------------------------------------
@@ -944,7 +945,7 @@ impl Engine {
             "contour" => results::contour(p, &f, rid, factor("x")?, factor("y")?, &current)?,
             "surface" => results::surface(p, &f, rid, factor("x")?, factor("y")?, &current, opt_f64(a, "azimuth", 35.0), opt_f64(a, "elevation", 30.0))?,
             "profiler" => {
-                let (plots, info) = results::profiler(p, &f, rid, &current);
+                let (plots, info) = results::profiler(p, &f, rid, &current, results::Band::parse(opt_str(a, "band", "ci"))?);
                 return Ok(json!({ "plots": plots, "prediction": info }));
             }
             _ => return Err(format!("unknown plot '{kind}'")),
@@ -1316,7 +1317,126 @@ impl Engine {
             .iter()
             .map(|r| json!({ "name": r.name, "goal": r.goal.label(), "lower": r.lower, "target": r.target, "upper": r.upper }))
             .collect();
-        json!({ "env": env, "fixed": fixed, "goals": goals })
+        // Simulation: the settings, and the controlled factors that can vary
+        // around their setting (numeric ones, held or not).
+        let sim = p.optimize.simulation.clone().unwrap_or_default();
+        let variation: Vec<Json> = p
+            .factors
+            .iter()
+            .filter(|f| f.role == Role::Controlled && matches!(f.kind, FactorKind::Continuous { .. } | FactorKind::Discrete { .. }))
+            .map(|f| json!({ "id": f.id.to_string(), "name": f.name, "units": f.units, "sd": sim.sd.get(&f.id).map(|v| num(*v, 6)).unwrap_or_default() }))
+            .collect();
+        let simulation = json!({ "factors": variation, "coefficients": sim.coefficients, "error": sim.error, "runs": sim.runs });
+        json!({ "env": env, "fixed": fixed, "goals": goals, "simulation": simulation })
+    }
+
+    /// Monte Carlo simulation around a setting. The settings in the
+    /// arguments are stored with the project.
+    fn optimize_simulate(&mut self, a: &Map<String, Json>) -> R {
+        let p = &self.project;
+        let mut sim = p.optimize.simulation.clone().unwrap_or_default();
+        if let Some(sd) = a.get("sd") {
+            let Json::Object(sd) = sd else { return Err("sd must be an object of factor ids and standard deviations".into()) };
+            sim.sd.clear();
+            for (k, v) in sd {
+                let fi = k.parse::<u64>().ok().and_then(|id| p.factor_index(id)).ok_or_else(|| format!("unknown factor '{k}'"))?;
+                let f = &p.factors[fi];
+                let x = match v {
+                    Json::Null => continue,
+                    Json::String(t) if t.trim().is_empty() => continue,
+                    Json::String(t) => format::parse_num(t).ok_or_else(|| format!("the SD of {} is not a number", f.name))?,
+                    Json::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+                    _ => return Err(format!("the SD of {} is not a number", f.name)),
+                };
+                if !(x >= 0.0 && x.is_finite()) {
+                    return Err(format!("the SD of {} must be 0 or more", f.name));
+                }
+                if !(f.role == Role::Controlled && matches!(f.kind, FactorKind::Continuous { .. } | FactorKind::Discrete { .. })) {
+                    return Err(format!("{} cannot vary in the simulation (only numeric controlled factors)", f.name));
+                }
+                if x > 0.0 {
+                    sim.sd.insert(f.id, x);
+                }
+            }
+        }
+        for (key, slot) in [("coefficients", &mut sim.coefficients), ("error", &mut sim.error)] {
+            if let Some(v) = a.get(key) {
+                *slot = v.as_bool().ok_or_else(|| format!("{key} must be true or false"))?;
+            }
+        }
+        if let Some(v) = a.get("runs") {
+            let n = v.as_u64().filter(|n| (100..=100_000).contains(n)).ok_or("runs must be a whole number from 100 to 100000")?;
+            sim.runs = n as usize;
+        }
+        let seed = a.get("seed").map(|v| v.as_u64().ok_or("seed must be a whole number")).transpose()?.unwrap_or(1);
+        let stored = if sim == SimulationSettings::default() { None } else { Some(sim.clone()) };
+        if stored != p.optimize.simulation {
+            self.mutate(|p| {
+                p.optimize.simulation = stored;
+                Ok(json!(null))
+            })?;
+        }
+        let p = &self.project;
+        let pt = point_from_json(p, a.get("values"))?;
+        let (models, _) = optimize::response_models(p);
+        let prob = optimize::Problem::new(p, &p.optimize, models)?;
+        let sd: Vec<(usize, f64)> = sim
+            .sd
+            .iter()
+            .filter_map(|(id, &v)| {
+                let fi = p.factor_index(*id)?;
+                Some((fi, v / p.factors[fi].center_half().1))
+            })
+            .collect();
+        let res = prob.simulate(&pt, &optimize::Simulation { sd, coefficients: sim.coefficients, error: sim.error, runs: sim.runs, seed });
+
+        let mut t = Table::new(&["Response", "Mean", "SD", "2.5%", "Median", "97.5%", "Outside limits (%)"], &[false, true, true, true, true, true, true]);
+        let mut plots = Vec::new();
+        let mut outside_any = vec![false; sim.runs];
+        let summary = |v: &[f64]| {
+            let mut f: Vec<f64> = v.iter().cloned().filter(|x| x.is_finite()).collect();
+            f.sort_by(f64::total_cmp);
+            let q = |pr: f64| crate::uncertainty::quantile_sorted(&f, pr);
+            (crate::stats::mean(&f), crate::stats::std_dev(&f), q(0.025), q(0.5), q(0.975), f)
+        };
+        for (k, m) in prob.models.iter().enumerate() {
+            let r = &p.responses[m.index];
+            let ys = &res.responses[k];
+            let (mean, sd, q1, q2, q3, sorted) = summary(ys);
+            let limits = m.spec.limits();
+            let outside = limits.map(|(lo, hi)| {
+                let mut n = 0;
+                for (i, &y) in ys.iter().enumerate() {
+                    if !(y >= lo && y <= hi) {
+                        n += 1;
+                        outside_any[i] = true;
+                    }
+                }
+                100.0 * n as f64 / ys.len().max(1) as f64
+            });
+            t.push(
+                vec![r.name.clone(), num(mean, 5), num(sd, 4), num(q1, 5), num(q2, 5), num(q3, 5), outside.map_or("—".to_string(), |v| format::fixed(v, 2))],
+                &k.to_string(),
+                "",
+            );
+            plots.push(histogram(&sorted, &results::resp_label(p, r.id), limits, false));
+        }
+        let has_goal = prob.models.iter().any(|m| m.spec.limits().is_some());
+        if has_goal {
+            let (mean, sd, q1, q2, q3, sorted) = summary(&res.d);
+            let out = 100.0 * outside_any.iter().filter(|&&o| o).count() as f64 / sim.runs.max(1) as f64;
+            t.push(vec!["Desirability".into(), format::fixed(mean, 4), format::fixed(sd, 4), format::fixed(q1, 4), format::fixed(q2, 4), format::fixed(q3, 4), format::fixed(out, 2)], "d", "strong");
+            plots.push(histogram(&sorted, "Desirability", None, true));
+        }
+        let mut notes = Vec::new();
+        let names: Vec<String> = prob.models.iter().zip(&res.no_run_model).filter(|(_, n)| **n).map(|(m, _)| p.responses[m.index].name.clone()).collect();
+        if sim.error && !names.is_empty() {
+            notes.push(format!("No distribution of single runs with an estimated dispersion: {} simulated without run-to-run variation.", names.join(", ")));
+        }
+        if prob.models.iter().any(|m| m.fit.mixed.is_some()) && sim.error {
+            notes.push("Mixed models: each simulated run is in a new whole plot (and block).".into());
+        }
+        Ok(json!({ "table": t, "plots": plots, "notes": notes, "runs": sim.runs }))
     }
 
     fn optimize_run(&mut self, a: &Map<String, Json>) -> R {
@@ -1341,7 +1461,7 @@ impl Engine {
         let dec: Vec<usize> = prob.cont.iter().chain(&prob.discrete).chain(&prob.mixture).chain(&prob.cats).cloned().collect();
         let mut dec_sorted = dec.clone();
         dec_sorted.sort_unstable();
-        let mut cols: Vec<String> = vec!["#".into(), "Desirability".into()];
+        let mut cols: Vec<String> = vec!["#".into(), "Desirability".into(), "P(all goals)".into()];
         cols.extend(dec_sorted.iter().map(|&f| p.factors[f].name.clone()));
         for m in &prob.models {
             let r = &p.responses[m.index];
@@ -1363,7 +1483,7 @@ impl Engine {
             .collect();
         let snap = |x: f64, scale: f64| if x.abs() <= 1e-9 * scale { 0.0 } else { x };
         let refs: Vec<&str> = cols.iter().map(String::as_str).collect();
-        let mut numeric = vec![true, true];
+        let mut numeric = vec![true, true, true];
         numeric.extend(dec_sorted.iter().map(|&f| p.factors[f].is_numeric()));
         numeric.extend(std::iter::repeat_n(true, cols.len() - numeric.len()));
         let mut t = Table::new(&refs, &numeric);
@@ -1384,6 +1504,19 @@ impl Engine {
                     values.insert(fac.id.to_string(), json!(display_value(p, fi, pt[fi])));
                 }
             }
+            // The probability at the setting as listed: the optimum itself
+            // is only determined to the flatness of the desirability, and the
+            // probability is not flat there.
+            let mut listed = pt.clone();
+            if let Ok(q) = point_from_json(p, Some(&Json::Object(values.clone()))) {
+                for (fi, f) in p.factors.iter().enumerate() {
+                    if values.contains_key(&f.id.to_string()) {
+                        listed[fi] = q[fi];
+                    }
+                }
+            }
+            let (_, joint) = prob.goal_probabilities(&listed);
+            row.insert(2, if joint.is_finite() { format::fixed(joint, 4) } else { "—".to_string() });
             for ((mean, sd, _), &scale) in e.responses.iter().zip(&scales) {
                 row.push(num(snap(*mean, scale), 5));
                 if robust {
@@ -1391,7 +1524,7 @@ impl Engine {
                 }
             }
             t.push(row, &i.to_string(), if i == 0 { "good" } else { "" });
-            out_sols.push(json!({ "values": values, "d": e.d }));
+            out_sols.push(json!({ "values": values, "d": e.d, "p_all": if joint.is_finite() { json!(joint) } else { json!(null) } }));
         }
         let mut notes = problems;
         if !prob.unused.is_empty() {
@@ -1422,9 +1555,14 @@ impl Engine {
             v
         };
         let base = prob.evaluate(&pt);
+        // Bands only without random factors: with them a curve is the mean
+        // over their scenarios.
+        let robust = prob.scenarios.len() > 1;
+        let band = if robust { results::Band::None } else { results::Band::parse(opt_str(a, "band", "none"))? };
         let mut rows: Vec<Vec<Plot>> = Vec::new();
         let nr = prob.models.len();
         let mut curves: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); nr + 1];
+        let mut bands: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); nr];
         for &fi in &dec {
             let mix_pos = prob.mixture.iter().position(|&f| f == fi);
             let sweep: Vec<Coded> = match &p.factors[fi].kind {
@@ -1440,6 +1578,8 @@ impl Engine {
             };
             let mut xs = Vec::new();
             let mut ys = vec![Vec::new(); nr + 1];
+            let mut los = vec![Vec::new(); nr];
+            let mut his = vec![Vec::new(); nr];
             for c in sweep {
                 let mut q = pt.clone();
                 match mix_pos {
@@ -1454,15 +1594,24 @@ impl Engine {
                 });
                 for (k, r) in e.responses.iter().enumerate() {
                     ys[k].push(r.0);
+                    let (lo, hi) = if band == results::Band::None { (f64::NAN, f64::NAN) } else { prob.prediction(k, &q, 0.05).map_or((f64::NAN, f64::NAN), |pr| band.ends(&pr)) };
+                    los[k].push(lo);
+                    his[k].push(hi);
                 }
                 ys[nr].push(e.d);
             }
             for k in 0..=nr {
                 curves[k].push((xs.clone(), ys[k].clone()));
             }
+            for k in 0..nr {
+                bands[k].push((std::mem::take(&mut los[k]), std::mem::take(&mut his[k])));
+            }
         }
         for k in 0..=nr {
-            let all: Vec<f64> = curves[k].iter().flat_map(|c| c.1.clone()).collect();
+            let mut all: Vec<f64> = curves[k].iter().flat_map(|c| c.1.clone()).collect();
+            if k < nr {
+                all.extend(bands[k].iter().flat_map(|(lo, hi)| lo.iter().chain(hi)).filter(|v| v.is_finite()));
+            }
             let yax = if k == nr { nice_axis(0.0, 1.0, 3, true) } else { data_axis(&all, 4) };
             let label = if k == nr { "Desirability".to_string() } else { p.responses[prob.models[k].index].name.clone() };
             let mut row = Vec::new();
@@ -1471,7 +1620,9 @@ impl Engine {
                 let cur_x = pt[fi].map(|c| if p.factors[fi].is_categorical() { c.num() } else { p.decode(fi, c).as_num().unwrap_or(0.0) }).unwrap_or(0.0);
                 let mut v = Series::new("", "vline", vec![cur_x], vec![], -3);
                 v.dashed = true;
-                let kind = if matches!(p.factors[fi].kind, FactorKind::Categorical { .. } | FactorKind::Discrete { .. }) { "linepoints" } else { "line" };
+                let stepped = matches!(p.factors[fi].kind, FactorKind::Categorical { .. } | FactorKind::Discrete { .. });
+                let kind = if stepped { "linepoints" } else { "line" };
+                let band_s = if k < nr { results::band_series(band, xs, bands[k][j].0.clone(), bands[k][j].1.clone(), stepped, 0) } else { None };
                 let x = match &p.factors[fi].kind {
                     FactorKind::Categorical { levels } => crate::plot::category_axis(levels),
                     _ => {
@@ -1484,7 +1635,7 @@ impl Engine {
                     y_label: if j == 0 { label.clone() } else { String::new() },
                     x,
                     y: yax.clone(),
-                    series: vec![Series::new("", kind, xs.clone(), ys.clone(), if k == nr { 2 } else { 0 }), v],
+                    series: band_s.into_iter().chain([Series::new("", kind, xs.clone(), ys.clone(), if k == nr { 2 } else { 0 }), v]).collect(),
                     kind: "xy",
                     note: p.factors[fi].id.to_string(),
                     ..Default::default()
@@ -1493,7 +1644,18 @@ impl Engine {
             rows.push(row);
         }
         let values: Vec<String> = base.responses.iter().map(|r| num(r.0, 5)).collect();
-        Ok(json!({ "rows": rows, "desirability": base.d, "values": values }))
+        // Uncertainty at the point: intervals (without random factors) and
+        // the probability of meeting each goal.
+        let (probs, joint) = prob.goal_probabilities(&pt);
+        let mut t = Table::new(&["Response", "Prediction", "95% CI", "95% PI", "P(within limits)"], &[false, true, false, false, true]);
+        let interval = |a: f64, b: f64| if a.is_finite() || b.is_finite() { format!("{} to {}", num(a, 5), num(b, 5)) } else { "—".to_string() };
+        for (k, m) in prob.models.iter().enumerate() {
+            let pr = if robust { None } else { prob.prediction(k, &pt, 0.05) };
+            let (ci, pi) = pr.map_or(("—".to_string(), "—".to_string()), |pr| (interval(pr.ci.0, pr.ci.1), interval(pr.pi.0, pr.pi.1)));
+            let pg = if probs[k].is_finite() { format::fixed(probs[k], 4) } else { "—".to_string() };
+            t.push(vec![p.responses[m.index].name.clone(), num(base.responses[k].0, 5), ci, pi, pg], &k.to_string(), "");
+        }
+        Ok(json!({ "rows": rows, "desirability": base.d, "values": values, "uncertainty": t, "p_all": if joint.is_finite() { json!(joint) } else { json!(null) } }))
     }
 
     fn control_law(&self, a: &Map<String, Json>) -> R {
@@ -1564,8 +1726,56 @@ impl Engine {
     }
 }
 
+/// Histogram of sorted values in about 30 classes (percent of the values),
+/// with dashed lines at the finite limits within one span of the values (a
+/// limit far away would squeeze the histogram). Whole numbers (counts) get
+/// classes of whole numbers centred on them; `unit` fixes the axis to 0 to 1
+/// (desirability).
+fn histogram(sorted: &[f64], label: &str, limits: Option<(f64, f64)>, unit: bool) -> Plot {
+    let n = sorted.len().max(1) as f64;
+    let (lo, hi) = (sorted.first().copied().unwrap_or(0.0), sorted.last().copied().unwrap_or(1.0));
+    let counts_only = sorted.iter().all(|v| v.fract() == 0.0);
+    let (start, w, k) = if counts_only {
+        let w = ((hi - lo + 1.0) / 30.0).ceil().max(1.0);
+        (lo - 0.5, w, ((hi - lo + 1.0) / w).ceil() as usize)
+    } else if hi > lo {
+        (lo, (hi - lo) / 30.0, 30)
+    } else {
+        (lo - 0.5, 1.0, 1)
+    };
+    let mut counts = vec![0.0; k.max(1)];
+    for &v in sorted {
+        let i = (((v - start) / w).max(0.0) as usize).min(counts.len() - 1);
+        counts[i] += 100.0 / n;
+    }
+    let xs: Vec<f64> = (0..counts.len()).map(|i| start + (i as f64 + 0.5) * w).collect();
+    let ymax = counts.iter().cloned().fold(0.0, f64::max);
+    let (mut xmin, mut xmax) = (start, start + counts.len() as f64 * w);
+    let mut series = vec![Series::new("", "histogram", xs, counts, 0)];
+    if let Some((a, b)) = limits {
+        let span = (hi - lo).max(w);
+        for v in [a, b].into_iter().filter(|v| v.is_finite() && *v >= lo - span && *v <= hi + span) {
+            // A little room beyond a line so that it stays off the frame.
+            xmin = xmin.min(v - 0.03 * span);
+            xmax = xmax.max(v + 0.03 * span);
+            let mut line = Series::new("", "vline", vec![v], vec![], -2);
+            line.dashed = true;
+            series.push(line);
+        }
+    }
+    Plot {
+        x_label: label.to_string(),
+        y_label: "% of runs".into(),
+        x: if unit { nice_axis(0.0, 1.0, 5, false) } else { nice_axis(xmin, xmax, 5, false) },
+        y: nice_axis(0.0, ymax.max(1e-9), 4, false),
+        series,
+        kind: "xy",
+        ..Default::default()
+    }
+}
+
 fn parse_opt_settings(p: &Project, a: &Map<String, Json>) -> Result<OptimizeSettings, String> {
-    let mut s = OptimizeSettings::default();
+    let mut s = OptimizeSettings { simulation: p.optimize.simulation.clone(), ..Default::default() };
     if let Some(Json::Object(env)) = a.get("env") {
         for (k, v) in env {
             let Ok(id) = k.parse::<u64>() else { continue };

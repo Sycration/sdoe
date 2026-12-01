@@ -1,6 +1,6 @@
 # Optimisation
 
-On the Optimize page, the program searches the factor space for the settings that give the best compromise between all response goals, based on the models fitted on the Analysis page and the goals set on the Responses sheet. This page also covers environmental and noise factors, adjustment laws, and the Next run dialog on the Runs page.
+On the Optimize page, the program searches the factor space for the settings that give the best compromise between all response goals, based on the models fitted on the Analysis page and the goals set on the Responses sheet. It also shows how certain the result is: the intervals of the predictions, the probability that a run at a solution meets the goals, and a simulation of runs around it. This page also covers environmental and noise factors, adjustment laws, and the Next run dialog on the Runs page.
 
 Related pages:
 
@@ -131,6 +131,7 @@ The Solutions tab lists up to 8 solutions. The list can be shorter, because dupl
 |---|---|
 | `#` | Rank by `D`. Row 1 is highlighted. |
 | Desirability | Overall desirability `D` of the setting. |
+| P(all goals) | Probability that a new run at the setting, as listed, lies within the limits of every goal. See [Probability of meeting the goals](#probability-of-meeting-the-goals). |
 | One column per free decision factor | Setting in original units. A factor that a condition makes inactive shows `—`. |
 | One column per modelled response | Predicted value. In robust mode, the mean over the scenarios. |
 | `<response> SD` | Robust mode only. Standard deviation of the prediction over the scenarios. |
@@ -161,10 +162,90 @@ Below the solution table the page shows a grid of small plots for the selected s
 - The dashed vertical line marks the current setting of the factor.
 - Categorical factors show one point per level. Discrete factors show points at their levels. Mixture components vary over their feasible range, and the other free components rescale in proportion so that the blend keeps its total.
 - The bold line above the plots, Desirability, gives `D` at the current setting.
+- The drop-down next to it draws a band around the response curves: **No band** (the default), **95% confidence band** (the mean response) or **95% prediction band** (a new run), as in the [profiler of the Analysis page](analysis.md#profiler-tab). A GLM has no prediction band. With a random environmental or noise factor there are no bands, since each curve is a mean over the scenarios.
+- A table between the line and the plots gives, for each modelled response at the current setting, the prediction, its 95% confidence and prediction intervals (without random factors; a GLM has no prediction interval) and **P(within limits)**, the probability that a new run lies within the limits of the response's goal (`—` for a response without a goal).
 
 Click in a plot to move that factor to the clicked value. All plots and `D` update. For a categorical factor the click selects the nearest level. The modified setting replaces the selected solution until the next Optimize run. Use this to test how much `D` falls when a factor is moved away from the optimum, for example to a rounder value.
 
 The plots show the response curves that the optimum depends on. A flat curve means the factor has little effect on that response near the solution. A curve of `D` with a sharp peak means that the solution is sensitive to the factor.
+
+## Uncertainty at a solution
+
+The desirability of a solution is computed from the predicted means. A run at the solution differs from the prediction by the error of the fitted model and by its own run-to-run variation, and in production the factors themselves vary around their settings. The probability of meeting the goals and the simulation show what that means for the goals.
+
+### Probability of meeting the goals
+
+A run meets the goal of a response when it lies within the goal's limits, limits included: above the lower limit to maximise, below the upper limit to minimise, between the limits for a target or a range. (This differs from `d > 0` only for a value exactly on a limit, which matters for counts.) The limits are those of the desirability, with the observed range for limits left empty.
+
+The probability comes from the distribution of a new run at the setting:
+
+| Model | Distribution of a new run |
+|---|---|
+| Normal (linear model) | On the transformed scale, ŷ + s · T with T a t variable with the residual df and s² = SE_fit² + MSE: the distribution behind the 95% prediction interval. The limits are transformed with the response, so the probability holds on the original scale. |
+| Mixed model | As for the normal model, with s² = SE_fit² + σ² + Σ σ_k² and the Satterthwaite df of the prediction interval: a new run in a new whole plot (and block). |
+| GLM | For a mean μ, the distribution of the family (binomial with the median number of trials of the data, rounded; Poisson; negative binomial with the fitted θ; gamma with the estimated dispersion). The linear predictor is normal with the prediction on the link scale and its standard error, and the probability is averaged over it (Gauss–Hermite quadrature with 40 nodes). |
+| Estimated dispersion (quasi-likelihood) | No distribution of single runs: the probability is not available (`—`). |
+
+**P(all goals)** is the product of the probabilities of the responses with a goal: the responses are fitted separately, so their errors are taken as independent. With random environmental or noise factors, both probabilities are averaged over the scenarios of the robust optimisation.
+
+The search ranks solutions by `D`, not by the probability. A goal with a flat desirability (In range, or a limit beyond which `d` stays 1) gives the search no reason to stay away from its limits, and the optimum can lie on one. A probability near 0.5 then means that half of the runs would miss that goal.
+
+Example, project `mfg-laser-welding-fractional-data.sdoe`:
+
+```
+#  Desirability  P(all goals)  Laser power  ...  Penetration depth  Porosity   Tensile strength
+1  0.9603        0.5000        3.7929       ...  3                  -0.016334  231.02
+```
+
+Penetration depth has the goal In range 3 to 3.6, and the solution predicts exactly 3, on the lower limit. The table above the profiler gives:
+
+```
+Response           Prediction  95% CI            95% PI            P(within limits)
+Penetration depth  3           2.939 to 3.061    2.8476 to 3.1524  0.5000
+Porosity           -0.016332   -0.13139 to ...   -0.26449 to ...   1.0000
+Tensile strength   231.02      227.78 to 234.26  223.94 to 238.1   1.0000
+```
+
+Moving Laser power to 4.05 kW (a click in its plot) moves the predicted depth to 3.1844: `D` falls to 0.9587, and P(within limits) of Penetration depth rises to 0.9890.
+
+### Simulation
+
+The Simulation tab draws runs around the selected solution (including changes made in the profiler) and summarises the responses. Its controls:
+
+| Control | Meaning |
+|---|---|
+| SD of *factor* | Standard deviation of a numeric controlled factor around its setting, in actual units, for example the drift of an oven temperature. Empty: the factor stays at its setting. Held factors can vary too. Categorical factors and mixture components do not vary. |
+| Coefficient uncertainty | Each simulated run uses coefficients drawn from their sampling distribution: multivariate t with the residual df around the estimates for a linear model, normal for a GLM or a mixed model. This is the uncertainty of the fitted model. |
+| Run-to-run variation | Each simulated run adds the variation of single runs: normal with the residual SD on the transformed scale (for a mixed model a new whole plot and block), or a draw from the family of a GLM. Without a distribution of single runs (estimated dispersion), the response has no run-to-run variation and a note says so. |
+| Runs | Number of simulated runs, 100 to 100000 (default 10000). |
+| Simulate | Runs the simulation. |
+
+Environmental and noise factors set to Random vary as in the robust optimisation: numeric ones normal with their mean and SD, categorical ones over their levels with equal probability. Factor values are not clamped to the factor ranges, so a large SD near the edge of the region extrapolates the model.
+
+The table has one row per modelled response and a last row, Desirability:
+
+| Column | Meaning |
+|---|---|
+| Mean, SD | Mean and standard deviation of the simulated values. |
+| 2.5%, Median, 97.5% | Quantiles (R's default type 7). The 2.5% and 97.5% quantiles bound 95% of the simulated runs. |
+| Outside limits (%) | Share of the runs outside the limits of the goal (`—` without a goal), the defect rate. For Desirability, the share of runs outside the limits of at least one goal. |
+
+Below the table, a histogram per response shows the simulated values as a percentage of the runs, with dashed lines at the goal limits within the range of the plot; the last histogram shows the desirability. Counts get one class per whole number (or per group of whole numbers).
+
+The simulation uses a fixed random seed, so the same settings give the same result. The share of runs outside the limits is an estimate: with 10000 runs, a share of 1% has a standard error of 0.1%.
+
+Example, laser welding as above with Laser power at 4.05 kW, SD of Laser power 0.05 kW, both check boxes on:
+
+```
+Response           Mean      SD        2.5%      Median    97.5%    Outside limits (%)
+Penetration depth  3.1848    0.08395   3.0217    3.1842    3.3491   1.25
+Porosity           0.026776  0.1233    -0.21413  0.027352  0.26687  0.00
+Tensile strength   230.71    3.493     223.82    230.76    237.52   0.00
+Top bead width     2.9775    0.09103   2.7995    2.9771    3.1538   —
+Desirability       0.9453    0.1077    0.9146    0.9578    0.9887   1.25
+```
+
+At the solution of the search (3.7929 kW, no factor variation), 49.49% of the simulated runs miss the depth goal, and the mean desirability is 0.4845, although `D` of the predicted means is 0.9603.
 
 ## Confirmation runs
 
@@ -181,9 +262,7 @@ To compare a confirmation run with the prediction:
 
 1. Perform the run and enter the measured responses on the Runs page.
 2. Compare them with the predicted values in the Solutions table (the response columns of the same row).
-3. A measured value outside the prediction interval of the model indicates that the model is inadequate at that point. Prediction intervals are shown for a setting by the Next run dialog (see below) and by the prediction tools in [analysis.md](analysis.md).
-
-The Optimize page itself does not compute the interval and does not mark the difference.
+3. A measured value outside the 95% prediction interval in the table above the profiler indicates that the model is inadequate at that point. One run in 20 falls outside it by chance.
 
 ## Environmental and noise factors
 
@@ -369,4 +448,4 @@ Add as planned run appends a run with status `planned`. The point type is `seque
 
 ## Settings that persist
 
-The settings of the Optimize page (mode, value, mean and SD of environmental and noise factors, and held values) are saved in the project file when Optimize or Compute is pressed. They apply to Optimize, the profiler, the adjustment law and Best predicted. Deleting a factor removes its settings. The page clears the result list, the profiler and the law when another project is opened.
+The settings of the Optimize page (mode, value, mean and SD of environmental and noise factors, and held values) are saved in the project file when Optimize or Compute is pressed. They apply to Optimize, the profiler, the simulation, the adjustment law and Best predicted. The settings of the Simulation tab (factor SDs, check boxes, runs) are saved when Simulate is pressed. Deleting a factor removes its settings. The page clears the result list, the profiler, the law and the simulation when another project is opened.

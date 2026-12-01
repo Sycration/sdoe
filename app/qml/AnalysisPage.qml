@@ -131,6 +131,12 @@ Item {
         })
     }
 
+    // Band of the profiler: "ci", "pi" or "none" (screenshot tours).
+    function setBand(b) {
+        profBand.currentIndex = Math.max(0, ["ci", "pi", "none"].indexOf(b))
+        refreshPlots()
+    }
+
     function refreshPlots() {
         if (!page.rid) return
         const t = tabs.currentIndex
@@ -149,7 +155,7 @@ Item {
         } else if (t === 2) {
             if (!page.fit) return
             const g = page.gen
-            Api.fetchLatest("plot:profiler", "analysis.plot", { response: page.rid, kind: "profiler", values: page.current }, r => {
+            Api.fetchLatest("plot:profiler", "analysis.plot", { response: page.rid, kind: "profiler", values: page.current, band: profBand.band }, r => {
                 if (g !== page.gen) return
                 profiler.model = r.ok ? r.result.plots : []
                 profiler.prediction = r.ok ? r.result.prediction : null
@@ -592,6 +598,12 @@ Item {
                                 color: Theme.muted
                             }
                             Item { Layout.fillWidth: true }
+                            FitComboBox {
+                                id: profBand
+                                readonly property string band: ["ci", "pi", "none"][currentIndex]
+                                model: [qsTr("95% confidence band"), qsTr("95% prediction band"), qsTr("No band")]
+                                onActivated: page.refreshPlots()
+                            }
                             Button {
                                 text: qsTr("Center")
                                 onClicked: {

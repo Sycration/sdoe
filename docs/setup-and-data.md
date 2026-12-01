@@ -521,7 +521,7 @@ For each response, the script prints:
 1. Statistics: runs, standard deviation, mean, coefficient of variation, R², adjusted R², predicted R², adequate precision, PRESS, AICc and BIC;
 2. the analysis of variance with partial tests per term, lack of fit and pure error where replicates exist, and the corrected total;
 3. the coefficients in coded units with standard errors, t values, p values, 95% confidence intervals and variance inflation factors;
-4. the prediction at the centre point with 95% confidence and prediction intervals. The centre point uses the first level of each categorical factor.
+4. the prediction at the centre point with 95% confidence and prediction intervals. The centre point uses the first level of each categorical factor. For a response with a goal, `p_goal` is the probability that a new run at the centre point lies within the goal's limits ([optimisation.md](optimisation.md#probability-of-meeting-the-goals)). R computes it its own way: `goal_prob()` searches the axis of the transformed response for the points where the back-transformed value crosses a limit (with `uniroot()`) and sums the t probabilities between them; for a GLM, `integrate()` averages the distribution function of the family (`pbinom()`, `ppois()`, `pnbinom()`, `pgamma()`) over the normal distribution of the linear predictor.
 
 [Analysis](analysis.md) defines these quantities.
 

@@ -27,5 +27,6 @@ pub mod rng;
 pub mod sheet;
 pub mod stats;
 pub mod table;
+pub mod uncertainty;
 
 pub use api::Engine;

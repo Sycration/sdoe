@@ -312,11 +312,13 @@ fn conditional_factors() {
     set(&mut e, "responses", 0, 2, "Maximize");
     let opt = call(&mut e, "optimize.run", json!({}));
     let rows = opt["table"]["rows"].as_array().unwrap();
-    let k = rows.iter().position(|r| r[2].as_str().unwrap().parse::<f64>().unwrap() > 19.0).unwrap_or_else(|| panic!("no optimum at T = 20: {opt}"));
-    assert_eq!(rows[k][3], json!("—"), "{opt}");
+    let column = |name: &str| opt["table"]["columns"].as_array().unwrap().iter().position(|c| c == name).unwrap();
+    let (tc, mc) = (column("Temperature"), column("Thawing"));
+    let k = rows.iter().position(|r| r[tc].as_str().unwrap().parse::<f64>().unwrap() > 19.0).unwrap_or_else(|| panic!("no optimum at T = 20: {opt}"));
+    assert_eq!(rows[k][mc], json!("—"), "{opt}");
     assert_eq!(opt["solutions"][k]["values"][ids[1].clone()], json!(""), "{opt}");
     for (r, s) in rows.iter().zip(opt["solutions"].as_array().unwrap()) {
-        let t: f64 = r[2].as_str().unwrap().parse().unwrap();
+        let t: f64 = r[tc].as_str().unwrap().parse().unwrap();
         assert_eq!(s["values"][ids[1].clone()] == json!(""), t >= 0.0, "{opt}");
     }
 

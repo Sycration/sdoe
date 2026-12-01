@@ -718,7 +718,7 @@ minus 1.
 | `boxcox` | — | Box-Cox log-likelihood over λ. |
 | `pareto` | — | Pareto chart of standardised effects. |
 | `halfnormal` | — | Half-normal plot of effects. |
-| `profiler` | `values` | One plot per model factor with 95% CI, the other factors at `values`. Returns `{plots, prediction}`. |
+| `profiler` | `values`, `band` | One plot per model factor with a band, the other factors at `values`. `band`: `ci` (default, 95% confidence interval), `pi` (95% prediction interval; none for a GLM) or `none`. Returns `{plots, prediction}`. |
 | `interaction` | `x`, `y` (factor ids), `values` | Response over `x` for levels of `y`. |
 | `contour` | `x`, `y`, `values` | Contour plot (heat map) over two factors. |
 | `surface` | `x`, `y`, `values`, `azimuth` (default 35), `elevation` (default 30) | Projected 3D surface. |
@@ -808,10 +808,11 @@ sheet).
 
 | Method | Parameters | Result |
 |---|---|---|
-| `optimize.get` | — | `{env, fixed, goals}`. `env`: noise and environmental factors with `{id, name, symbol, role, categorical, levels, mode, value, mean, sd}`. `fixed`: controlled factors with `{id, name, symbol, categorical, levels, value}`. `goals`: `{name, goal, lower, target, upper}`. |
+| `optimize.get` | — | `{env, fixed, goals, simulation}`. `env`: noise and environmental factors with `{id, name, symbol, role, categorical, levels, mode, value, mean, sd}`. `fixed`: controlled factors with `{id, name, symbol, categorical, levels, value}`. `goals`: `{name, goal, lower, target, upper}`. `simulation`: the stored simulation settings `{factors, coefficients, error, runs}`; `factors`: the numeric controlled factors that can vary, `{id, name, units, sd}` (`sd` text, empty when the factor does not vary). |
 | `optimize.set` | `env`, `fixed` (see below) | Stores the settings. |
-| `optimize.run` | `env`, `fixed` (optional, stored first), `solutions` (default 8) | `{table, solutions, notes, robust}`. `solutions`: `[{values, d}]` best first. `robust`: desirability averaged over random factors. Controlled factors in no model (and not the parent of a conditional factor in a model) are held at their centre; a note names them. |
-| `optimize.profile` | `values` (point) | Desirability profiler: `{rows, desirability, values}`. `rows`: plot rows, one per response plus the desirability, with one plot per decision factor. `values`: predicted responses at the point. |
+| `optimize.run` | `env`, `fixed` (optional, stored first), `solutions` (default 8) | `{table, solutions, notes, robust}`. `solutions`: `[{values, d, p_all}]` best first; `p_all` (column P(all goals)) is the probability that a new run at `values` lies within the limits of every goal (null when a response with a goal has no distribution of single runs). `robust`: desirability averaged over random factors. Controlled factors in no model (and not the parent of a conditional factor in a model) are held at their centre; a note names them. |
+| `optimize.profile` | `values` (point), `band` (`none` default, `ci`, `pi`) | Desirability profiler: `{rows, desirability, values, uncertainty, p_all}`. `rows`: plot rows, one per response plus the desirability, with one plot per decision factor; the response plots have the band (none with random factors). `values`: predicted responses at the point. `uncertainty`: table of Response, Prediction, 95% CI, 95% PI (`—` with random factors, PI `—` for a GLM) and P(within limits), the probability that a new run lies within the limits of the goal. `p_all`: the probability for all goals, their product (null when not available). |
+| `optimize.simulate` | `values` (point); optional `sd` (`{factor_id: sd}` in actual units, numeric controlled factors), `coefficients`, `error` (booleans), `runs` (100 to 100000), `seed` (default 1) | Monte Carlo simulation of runs around the point (optimisation.md, Simulation). The settings given are stored with the project (`sd` replaces the stored SDs). `{table, plots, notes, runs}`: `table` has Response, Mean, SD, 2.5%, Median, 97.5%, Outside limits (%) per modelled response and a Desirability row; `plots`: a histogram per response and of the desirability. |
 | `optimize.control_law` | `factor`: id of an environmental factor | Best controlled settings over the range of the environmental factor: `{plots, formulas, table}`. `formulas`: fitted polynomial adjustment laws of the controlled factors that are not held, e.g. `Feed = 12 + 0.3*Humidity (R² = 0.998)`. |
 
 Settings:
@@ -950,7 +951,9 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
   `model.set`, trials from a missing response, or a transform with a
   non-normal distribution are errors.
 - `optimize.env`: `{factor_id: {mode, value, mean, sd}}`;
-  `optimize.fixed`: `{factor_id: value}`.
+  `optimize.fixed`: `{factor_id: value}`; `optimize.simulation` (optional,
+  left out at the defaults): `{sd: {factor_id: sd}, coefficients, error,
+  runs}`, the settings of the simulation (defaults: no SDs, both true, 10000).
 - `constraints` (left out when empty): `linear` with `terms`
   (`[factor_id, coefficient]`, actual units), `op` `<=` or `>=` and `rhs`;
   `exclude` with `clauses` in the form of `condition`.

@@ -38,12 +38,15 @@ until background commands end) and saves the picture named by `shot`.
 | `edit` | `[row, column, text]` | Starts editing a cell of the Runs sheet (`[-1, -1]` ends it). |
 | `evaluate` | `{source, model, formula, snr, alpha, power, halfWidth, distribution, baseline, trials, theta, cv}` | Sets the Evaluate page controls and evaluates. |
 | `sampleSize` | `true` | Opens the Sample size dialog. |
+| `band` | `"ci"`, `"pi"`, `"none"` | Sets the band of the profilers (Analysis and Optimize pages). |
 | `optimize`, `law` | `true` | Runs the optimiser, the adjustment law. |
+| `simulate` | `{sd, coefficients, error, runs}` | Sets the simulation controls of the Optimize page (`sd`: factor id to standard deviation) and simulates the selected solution. |
 | `help`, `helpLink`, `helpSearch` | page, link, query | Opens the documentation window (use `"target": "help"` to save it instead of the main window). |
 | `close` | `true` | Closes open dialogs and the documentation window. |
 | `wait` | milliseconds | Delay before the picture. |
 | `shot` | name | Saves a picture after the step. |
 
 `review.json` visits the features added with constraints, augmentation,
-power and GLMs; `narrow.json` visits every page at the smallest window size
+power and GLMs; `uncertainty.json` the profiler bands, goal probabilities and
+simulation; `narrow.json` visits every page at the smallest window size
 (900 × 600).

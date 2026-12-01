@@ -596,6 +596,40 @@ pub struct OptimizeSettings {
     /// Controlled factors held at a fixed value during optimisation.
     #[serde(default)]
     pub fixed: BTreeMap<u64, Value>,
+    /// Settings of the simulation around a solution; None: the defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simulation: Option<SimulationSettings>,
+}
+
+/// Settings of the Monte Carlo simulation around a solution.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SimulationSettings {
+    /// Standard deviation of controlled factors around their setting, in
+    /// actual units, by factor id.
+    #[serde(default)]
+    pub sd: BTreeMap<u64, f64>,
+    /// Draw the coefficients of the models from their sampling distribution.
+    #[serde(default = "yes")]
+    pub coefficients: bool,
+    /// Draw single runs around the predicted mean.
+    #[serde(default = "yes")]
+    pub error: bool,
+    #[serde(default = "default_sim_runs")]
+    pub runs: usize,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn default_sim_runs() -> usize {
+    10000
+}
+
+impl Default for SimulationSettings {
+    fn default() -> Self {
+        SimulationSettings { sd: BTreeMap::new(), coefficients: true, error: true, runs: default_sim_runs() }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

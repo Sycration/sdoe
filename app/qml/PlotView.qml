@@ -320,10 +320,12 @@ Item {
             }
             break
         }
-        case "bars": {
+        case "bars":
+        case "histogram": {
             let step = pw / Math.max(1, n)
             if (n > 1 && PM.allOk(s.x[0], s.x[1])) step = Math.min(step, Math.abs(sx(s.x[1]) - sx(s.x[0])))
-            const bw = Math.max(2, Math.min(28, step * 0.7))
+            // Histogram classes touch; bars stand apart.
+            const bw = s.kind === "histogram" ? Math.max(1, step - 1) : Math.max(2, Math.min(28, step * 0.7))
             const base = sy(Math.max(root.plot.y.min, Math.min(0, root.plot.y.max)))
             for (let i = 0; i < n; i++) {
                 if (!PM.allOk(s.x[i], s.y[i])) continue

@@ -173,7 +173,10 @@ and equations in actual or coded units as plain text, LaTeX, Excel, Python or
 C.
 
 **Optimisation** — Derringer-Suich desirability over multiple responses with
-goals, limits, weights and importance; held factors; desirability profiler;
+goals, limits, weights and importance; held factors; desirability profiler with
+confidence and prediction bands; the probability that a run at a solution meets
+each goal; Monte Carlo simulation of factor variation, model uncertainty and
+run-to-run variation with defect rates and an interval on the desirability;
 confirmation runs.
 
 **Data entry** — spreadsheet editing with typing, Enter/Tab navigation,

@@ -15,6 +15,8 @@ Item {
     property int selected: 0
     property var profile: null
     property var law: null
+    property var sim: null
+    property var simSd: ({})
     property int seenRevision: -1
     property int seenEpoch: -1
 
@@ -29,6 +31,7 @@ Item {
             page.result = null
             page.profile = null
             page.law = null
+            page.sim = null
             page.selected = 0
             tabs.currentIndex = 0
             lawFactor.currentIndex = 0
@@ -40,6 +43,12 @@ Item {
         const f = {}
         for (const x of i.fixed) if (x.value !== "") f[x.id] = x.value
         page.fixed = f
+        const sd = {}
+        for (const x of i.simulation.factors) if (x.sd !== "") sd[x.id] = x.sd
+        page.simSd = sd
+        simCoef.checked = i.simulation.coefficients
+        simErr.checked = i.simulation.error
+        simRuns.text = String(i.simulation.runs)
         page.seenRevision = Backend.revision
     }
 
@@ -52,6 +61,7 @@ Item {
         p.solutions = 8
         Api.run("optimize.run", p, r => {
             page.result = r
+            page.sim = null
             page.selected = 0
             page.showProfile()
             tabs.currentIndex = 0
@@ -62,9 +72,32 @@ Item {
         if (!page.result || page.result.solutions.length === 0) { page.profile = null; return }
         const vals = page.result.solutions[page.selected].values
         const res = page.result
-        Api.fetchLatest("optimize.profile", "optimize.profile", { values: vals }, r => {
+        Api.fetchLatest("optimize.profile", "optimize.profile", { values: vals, band: profBand.band }, r => {
             if (page.result === res) page.profile = r.ok ? r.result : null
         })
+    }
+
+    // Band of the profile: "ci", "pi" or "none" (screenshot tours).
+    function setBand(b) {
+        profBand.currentIndex = Math.max(0, ["none", "ci", "pi"].indexOf(b))
+        showProfile()
+    }
+
+    // Sets the simulation controls ({sd, coefficients, error, runs}) and
+    // simulates the selected solution (screenshot tours).
+    function configureSimulation(o) {
+        if (o.sd !== undefined) page.simSd = o.sd
+        if (o.coefficients !== undefined) simCoef.checked = o.coefficients
+        if (o.error !== undefined) simErr.checked = o.error
+        if (o.runs !== undefined) simRuns.text = String(o.runs)
+        simulate()
+    }
+
+    function simulate() {
+        if (!page.result || page.result.solutions.length === 0) return
+        const p = { values: page.result.solutions[page.selected].values, sd: page.simSd,
+                    coefficients: simCoef.checked, error: simErr.checked, runs: Number(simRuns.text) }
+        Api.run("optimize.simulate", p, r => { page.sim = r; tabs.currentIndex = 2 })
     }
 
     function computeLaw() {
@@ -259,6 +292,7 @@ Item {
                 Layout.fillWidth: true
                 TabButton { text: qsTr("Solutions"); width: implicitWidth }
                 TabButton { text: qsTr("Adjustment law"); width: implicitWidth; enabled: page.law !== null }
+                TabButton { text: qsTr("Simulation"); width: implicitWidth; enabled: !!(page.result && page.result.solutions.length > 0) }
             }
             StackLayout {
                 Layout.fillWidth: true
@@ -292,6 +326,12 @@ Item {
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
+                        FitComboBox {
+                            id: profBand
+                            readonly property string band: ["none", "ci", "pi"][currentIndex]
+                            model: [qsTr("No band"), qsTr("95% confidence band"), qsTr("95% prediction band")]
+                            onActivated: page.showProfile()
+                        }
                         Button {
                             text: qsTr("Add as confirmation run")
                             onClicked: {
@@ -300,6 +340,12 @@ Item {
                                     Api.message(qsTr("Added a planned run on the Runs page."))
                             }
                         }
+                    }
+                    ResultTable {
+                        visible: page.profile !== null
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        table: page.profile ? page.profile.uncertainty : null
                     }
                     ScrollView {
                         id: profScroll
@@ -328,7 +374,7 @@ Item {
                                         vals[fid] = f.categorical ? f.levels[Math.max(0, Math.min(f.levels.length - 1, Math.round(x)))] : String(Number(x.toPrecision(5)))
                                         const res = page.result
                                         const sel = page.selected
-                                        Api.fetchLatest("optimize.profile", "optimize.profile", { values: vals }, r => {
+                                        Api.fetchLatest("optimize.profile", "optimize.profile", { values: vals, band: profBand.band }, r => {
                                             if (!r.ok || page.result !== res || page.selected !== sel) return
                                             res.solutions[sel].values = vals
                                             page.profile = r.result
@@ -372,6 +418,89 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: implicitHeight
                             table: page.law ? page.law.table : null
+                        }
+                    }
+                }
+
+                ScrollView {
+                    id: simScroll
+                    contentWidth: availableWidth
+                    clip: true
+                    ColumnLayout {
+                        width: simScroll.availableWidth
+                        spacing: 6
+                        Label {
+                            text: qsTr("Solution %1").arg(page.selected + 1)
+                            font.bold: true
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            Repeater {
+                                model: page.info ? page.info.simulation.factors : []
+                                delegate: RowLayout {
+                                    id: sdcell
+                                    required property var modelData
+                                    Label { text: qsTr("SD of %1").arg(sdcell.modelData.name) + (sdcell.modelData.units ? " [" + sdcell.modelData.units + "]" : "") }
+                                    ValueField {
+                                        Layout.preferredWidth: 70
+                                        allowEmpty: true
+                                        text: page.simSd[sdcell.modelData.id] || ""
+                                        onApplied: (v) => {
+                                            const sd = Object.assign({}, page.simSd)
+                                            if (v === "") delete sd[sdcell.modelData.id]
+                                            else sd[sdcell.modelData.id] = v
+                                            page.simSd = sd
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            CheckBox { id: simCoef; text: qsTr("Coefficient uncertainty"); checked: true }
+                            CheckBox { id: simErr; text: qsTr("Run-to-run variation"); checked: true }
+                            RowLayout {
+                                Label { text: qsTr("Runs") }
+                                ValueField { id: simRuns; Layout.preferredWidth: 70; text: "10000" }
+                            }
+                            Button {
+                                text: qsTr("Simulate")
+                                highlighted: true
+                                enabled: !Api.busy
+                                onClicked: page.simulate()
+                            }
+                        }
+                        Repeater {
+                            model: page.sim ? page.sim.notes : []
+                            delegate: Label {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                text: modelData
+                                wrapMode: Text.WordWrap
+                                color: Theme.muted
+                            }
+                        }
+                        ResultTable {
+                            visible: page.sim !== null
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: implicitHeight
+                            table: page.sim ? page.sim.table : null
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Repeater {
+                                model: page.sim ? page.sim.plots : []
+                                delegate: PlotView {
+                                    required property var modelData
+                                    width: Math.max(260, (simScroll.availableWidth - 12) / 2)
+                                    height: 220
+                                    compact: true
+                                    plot: modelData
+                                }
+                            }
                         }
                     }
                 }

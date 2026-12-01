@@ -1,0 +1,9 @@
+[
+  {"size": [1320, 860], "example": "reactor", "tab": "analysis", "response": "Yield", "analysisTab": "profiler", "band": "pi", "wait": 2500, "shot": "analysis-prediction-band"},
+  {"tab": "optimize", "band": "ci", "optimize": true, "wait": 3000, "shot": "optimize-bands"},
+  {"simulate": {"sd": {"1": "2", "2": "1"}, "coefficients": true, "error": true, "runs": 10000}, "wait": 3000, "shot": "simulation"},
+  {"open": "../../examples/mfg-solder-defects-counts-data.sdoe", "tab": "optimize", "band": "ci", "optimize": true, "wait": 3000, "shot": "optimize-glm"},
+  {"simulate": {"sd": {"1": "1.5"}, "runs": 10000}, "wait": 3000, "shot": "simulation-glm"},
+  {"size": [900, 600], "wait": 1500, "shot": "simulation-narrow"},
+  {"tab": "optimize", "optimize": true, "wait": 3000, "shot": "optimize-narrow"}
+]

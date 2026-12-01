@@ -145,6 +145,22 @@ fn transform_parts(t: Transform, y: &str) -> (String, Option<String>, String, St
     }
 }
 
+/// Goal limits of the response of `fit` and the probability that a new run
+/// at the centre point lies within them; None without a goal or without a
+/// distribution of single runs.
+fn goal_at_centre(p: &Project, fit: &Fit) -> Option<((f64, f64), f64)> {
+    let i = p.response_index(fit.input.response_id)?;
+    let lim = crate::optimize::spec_for(p, i, fit).limits()?;
+    let row = fit.layout().row(&center_point(p))?;
+    let pr = fit.predictive(&row).prob_between(lim.0, lim.1);
+    pr.is_finite().then_some((lim, pr))
+}
+
+/// The `goal` argument of the analyse functions.
+fn goal_arg(p: &Project, fit: &Fit) -> Option<String> {
+    goal_at_centre(p, fit).map(|((lo, hi), _)| format!("goal = c({}, {})", num(lo), num(hi)))
+}
+
 fn power_is_odd(l: f64) -> bool {
     l.fract() == 0.0 && (l as i64) % 2 != 0
 }
@@ -428,7 +444,45 @@ fn centre(out: &mut String, p: &Project, n: &Names) {
     out.push_str(&wrap("centre <- data.frame(", &items, ", ", 2, ")\n"));
 }
 
-const ANALYSE: &str = r#"# analyse() prints the statistics, the analysis of variance and the
+const ANALYSE: &str = r#"# goal_prob() is the probability that a new run lies within the limits
+# `goal` (lower, upper; -Inf or Inf when open) when its transformed response
+# is loc + s * T with df degrees of freedom and `inverse` gives the response.
+# The z axis is searched on a grid of quantiles of that distribution (and 0,
+# the pole of the inverse transforms); each change between within and outside
+# the limits is located by uniroot() on inverse(z) minus the limit crossed.
+goal_prob <- function(inverse, loc, s, df, goal) {
+  z <- sort(unique(c(loc + s * qt(seq(1e-9, 1 - 1e-9, length.out = 20001), df), 0)))
+  inside <- function(z) {
+    y <- suppressWarnings(inverse(z))
+    !is.na(y) & y >= goal[1] & y <= goal[2]
+  }
+  ins <- inside(z)
+  cuts <- numeric(0)
+  for (i in which(ins[-1] != ins[-length(ins)])) {
+    a <- z[i]
+    b <- z[i + 1]
+    cut <- if (a == 0 || b == 0) 0 else (a + b) / 2
+    # At the pole the inverse is infinite: a limit crossed next to it is
+    # searched from just inside the interval.
+    a1 <- if (a == 0) b * 1e-12 else a
+    b1 <- if (b == 0) a * 1e-12 else b
+    for (lim in goal[is.finite(goal)]) {
+      g <- function(x) suppressWarnings(inverse(x)) - lim
+      if (is.finite(g(a1)) && is.finite(g(b1)) && sign(g(a1)) != sign(g(b1)))
+        cut <- uniroot(g, c(a1, b1), tol = 1e-14 * max(1, abs(a1), abs(b1)))$root
+    }
+    cuts <- c(cuts, cut)
+  }
+  ends <- c(-Inf, cuts, Inf)
+  F <- function(x) pt((x - loc) / s, df)
+  pieces <- seq_len(length(ends) - 1)
+  # The pieces alternate between within and outside, from the status of the
+  # first grid point.
+  within <- if (ins[1]) pieces %% 2 == 1 else pieces %% 2 == 0
+  sum(F(ends[-1][within]) - F(ends[-length(ends)][within]))
+}
+
+# analyse() prints the statistics, the analysis of variance and the
 # coefficients of a fit as sdoe reports them, and returns them as a list.
 # - Term rows of the analysis of variance are partial (drop1) tests.
 # - `mixture` holds the linear blending terms of a model without an intercept
@@ -440,8 +494,10 @@ const ANALYSE: &str = r#"# analyse() prints the statistics, the analysis of vari
 # - AICc and BIC leave out the constant n * (log(2 * pi) + 1) of -2 log L;
 #   BIC is NaN without residual degrees of freedom.
 # - The prediction at `at` is back-transformed with `inverse`.
+# - With `goal` (lower and upper limit, -Inf or Inf when open), p_goal is the
+#   probability that a new run at `at` lies within the limits (goal_prob()).
 analyse <- function(fit, at, inverse = identity, mixture = character(), points = NULL,
-                    pole = FALSE, odd = FALSE) {
+                    pole = FALSE, odd = FALSE, goal = NULL) {
   X <- model.matrix(fit)
   y <- model.response(model.frame(fit))
   b <- coef(fit)
@@ -531,6 +587,10 @@ analyse <- function(fit, at, inverse = identity, mixture = character(), points =
   }
   prediction <- c(y = unname(inverse(conf[1, "fit"])), ci = back(conf[1, 2], conf[1, 3]),
                   pi = back(pred[1, 2], pred[1, 3]))
+  if (!is.null(goal)) {
+    se <- predict(fit, at, se.fit = TRUE)
+    prediction["p_goal"] <- goal_prob(inverse, se$fit[1], sqrt(se$se.fit[1]^2 + se$residual.scale^2), se$df, goal)
+  }
 
   cat("\nStatistics\n")
   print(signif(stats, 6))
@@ -553,7 +613,11 @@ const ANALYSE_GLM: &str = r#"# analyse_glm() prints the statistics, the analysis
 # - Confidence intervals are Wald intervals (normal quantile, or t with an
 #   estimated dispersion); the prediction interval is on the link scale.
 # - AICc and BIC count theta (negative binomial) and the dispersion (gamma).
-analyse_glm <- function(fit, at, null, theta = NULL) {
+# - With `goal` (lower and upper limit), p_goal is the probability that a new
+#   run at `at` (binomial: with the median trials, rounded) lies within the
+#   limits: the distribution of the family for the mean inv(eta), integrated
+#   over the normal distribution of eta, the prediction on the link scale.
+analyse_glm <- function(fit, at, null, theta = NULL, goal = NULL) {
   X <- model.matrix(fit)
   b <- coef(fit)
   n <- nrow(X)
@@ -610,6 +674,28 @@ analyse_glm <- function(fit, at, null, theta = NULL) {
   inv <- family(fit)$linkinv
   ends <- inv(pr$fit + c(-1, 1) * q * pr$se.fit)
   prediction <- c(y = unname(inv(pr$fit)), ci1 = min(ends), ci2 = max(ends))
+  if (!is.null(goal)) {
+    fam <- family(fit)$family
+    trials <- max(1, floor(median(weights(fit, "prior")) + 0.5))
+    phi <- sum(residuals(fit, "pearson")^2) / fit$df.residual
+    counts <- function(per) c(ceiling(goal[1] * per - 1e-9), floor(goal[2] * per + 1e-9))
+    within <- function(mu) {
+      if (fam == "binomial") {
+        k <- counts(trials)
+        pbinom(k[2], trials, mu) - pbinom(k[1] - 1, trials, mu)
+      } else if (fam == "poisson") {
+        k <- counts(1)
+        ppois(k[2], mu) - ppois(k[1] - 1, mu)
+      } else if (startsWith(fam, "Negative Binomial")) {
+        k <- counts(1)
+        pnbinom(k[2], size = theta, mu = mu) - pnbinom(k[1] - 1, size = theta, mu = mu)
+      } else {
+        pgamma(goal[2], shape = 1 / phi, scale = mu * phi) - pgamma(goal[1], shape = 1 / phi, scale = mu * phi)
+      }
+    }
+    f <- function(e) sapply(e, function(x) within(inv(x))) * dnorm(e, pr$fit, pr$se.fit)
+    prediction["p_goal"] <- integrate(f, pr$fit - 12 * pr$se.fit, pr$fit + 12 * pr$se.fit, rel.tol = 1e-11)$value
+  }
 
   cat("\nStatistics\n")
   print(signif(stats, 6))
@@ -628,15 +714,15 @@ const ANALYSE_MIXED: &str = r#"# analyse_mixed() prints the statistics, the F te
 # - `random` names the grouping columns of the random intercepts, outermost
 #   first (nlme nests them in that order).
 # - The variances of nlme are polished by BFGS on the REML criterion.
-# - Degrees of freedom are Satterthwaite's, from the REML criterion of the
-#   variances (residual and one per random factor) by numeric differences,
-#   with lmerTest's method for terms with several df. A variance below 1e-6
+# - Degrees of freedom are Satterthwaite's, from the exact derivatives of the
+#   REML criterion with respect to the variances (residual and one per random
+#   factor), with lmerTest's method for terms with several df. A variance below 1e-6
 #   times the residual variance counts as 0.
 # - The REML criterion leaves out log det(X'X), as lme4 does (nlme's logLik
 #   includes it); AICc and BIC use the likelihood at the REML variance ratios.
 # - The prediction interval is for a new run in a new group of every random
-#   factor.
-analyse_mixed <- function(fit, random, at, inverse = identity) {
+#   factor, as is p_goal with `goal` (goal_prob()).
+analyse_mixed <- function(fit, random, at, inverse = identity, goal = NULL) {
   d <- nlme::getData(fit)
   X <- model.matrix(formula(fit), d)
   y <- model.response(model.frame(formula(fit), d))
@@ -743,6 +829,7 @@ analyse_mixed <- function(fit, random, at, inverse = identity) {
   q2 <- qt(0.975, satt(x0, new = TRUE))
   prediction <- c(y = inverse(yh), ci = range(inverse(yh + c(-1, 1) * q1 * sf)),
                   pi = range(inverse(yh + c(-1, 1) * q2 * sp)))
+  if (!is.null(goal)) prediction["p_goal"] <- goal_prob(inverse, yh, sp, satt(x0, new = TRUE), goal)
 
   cat("\nStatistics\n")
   print(signif(stats, 6))
@@ -974,7 +1061,8 @@ fn reference(out: &mut String, p: &Project, fit: &Fit, var: &str, col_names: &[S
         Some(pr) => {
             out.push_str(",\n");
             let items = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1), ("pi1", pr.pi.0), ("pi2", pr.pi.1)];
-            let items: Vec<(String, f64)> = items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            let mut items: Vec<(String, f64)> = items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            items.extend(goal_at_centre(p, fit).map(|(_, pg)| ("p_goal".to_string(), pg)));
             vector(out, "  prediction = ", &items, "\n");
         }
         None => out.push('\n'),
@@ -1272,7 +1360,8 @@ fn glm_response(out: &mut String, p: &Project, n: &Names, fit: &Fit, i: usize, f
     let _ = writeln!(out, "null_{var} <- suppressWarnings(glm(update(formula(fit_{var}), . ~ 1), family = family(fit_{var}),\n  data = coded[use, ], {ctl}))");
     let _ = writeln!(out, "cat(\"\\n==\", {}, \"==\\n\")", string(&with_units(&p.responses[i].name, &p.responses[i].units)));
     let theta = if fam.distribution == Distribution::NegativeBinomial { format!(", theta = nb_{var}$theta") } else { String::new() };
-    let _ = writeln!(out, "res_{var} <- analyse_glm(fit_{var}, at = code(centre), null = null_{var}{theta})");
+    let goal = goal_arg(p, fit).map(|g| format!(", {g}")).unwrap_or_default();
+    let _ = writeln!(out, "res_{var} <- analyse_glm(fit_{var}, at = code(centre), null = null_{var}{theta}{goal})");
     if fam.firth {
         out.push_str("} else {\n  cat(\"\\nInstall the brglm2 package (install.packages(\\\"brglm2\\\")) to compare the Firth fit.\\n\")\n}\n");
     }
@@ -1333,7 +1422,8 @@ fn reference_glm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str)
     match fit.predict_point(&center_point(p), 0.05) {
         Some(pr) => {
             out.push_str(",\n");
-            let items: Vec<(String, f64)> = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1)].iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            let mut items: Vec<(String, f64)> = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1)].iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            items.extend(goal_at_centre(p, fit).map(|(_, pg)| ("p_goal".to_string(), pg)));
             vector(out, "  prediction = ", &items, "\n");
         }
         None => out.push('\n'),
@@ -1394,6 +1484,7 @@ fn mixed_response(out: &mut String, p: &Project, n: &Names, fit: &Fit, i: usize,
     if inverse != "identity" {
         args.push(format!("inverse = {inverse}"));
     }
+    args.extend(goal_arg(p, fit));
     out.push_str(&wrap(&format!("res_{var} <- analyse_mixed("), &args, ", ", 2, ")\n"));
 }
 
@@ -1444,7 +1535,8 @@ fn reference_mixed(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &st
         Some(pr) => {
             out.push_str(",\n");
             let items = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1), ("pi1", pr.pi.0), ("pi2", pr.pi.1)];
-            let items: Vec<(String, f64)> = items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            let mut items: Vec<(String, f64)> = items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            items.extend(goal_at_centre(p, fit).map(|(_, pg)| ("p_goal".to_string(), pg)));
             vector(out, "  prediction = ", &items, "\n");
         }
         None => out.push('\n'),
@@ -1574,6 +1666,7 @@ pub fn script(p: &Project) -> String {
             args.push(format!("mixture = {}", strings(&m.mixture)));
         }
         args.extend(pole_args(tr));
+        args.extend(goal_arg(p, &fit));
         out.push_str(&wrap(&format!("res_{var} <- analyse("), &args, ", ", 2, ")\n"));
         fitted.push((i, fit, col_names, term_labels));
     }

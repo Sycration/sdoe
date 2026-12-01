@@ -805,6 +805,9 @@ pub fn delete_rows(p: &mut Project, name: &str, rows: &[usize]) -> Result<(), St
                 }
                 p.optimize.env.remove(&id);
                 p.optimize.fixed.remove(&id);
+                if let Some(sim) = &mut p.optimize.simulation {
+                    sim.sd.remove(&id);
+                }
                 crate::condition::prune(p);
                 crate::constraint::prune(p);
             }

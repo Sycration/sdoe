@@ -756,6 +756,7 @@ Controls:
 - Each plot has a value box under it. The value box holds the **current** setting of the factor in actual units (a drop-down for categorical factors). The other factors in each plot are held at their current values.
 - A click in a plot sets the current value of that factor to the clicked position.
 - **Center** resets all factors to their centre (first level for categorical factors, the centre point for mixtures).
+- The drop-down next to it chooses the band around the curves: **95% confidence band** (the default), **95% prediction band** or **No band**. A GLM has no prediction interval, so its prediction band is empty.
 
 The heading line above the plots reads
 
@@ -778,12 +779,12 @@ In each plot:
 | Item | Content |
 |---|---|
 | Line **Prediction** | The prediction along the factor (41 points; levels for discrete and categorical factors). |
-| Band or error bars **95% CI** | The confidence interval of the mean response (a band for continuous factors, error bars for discrete and categorical ones). |
+| Band or error bars **95% CI** or **95% PI** | The confidence interval of the mean response, or the prediction interval of a new run (a band for continuous factors, error bars for discrete and categorical ones). The shared axis includes the band. |
 | Dashed vertical line **Current** | The current value of the factor. |
 
 All plots share one vertical axis, so the slopes are comparable: a steep line indicates a large effect over the range of the factor, a flat line a small effect. Curvature indicates squared terms, and a plot whose shape changes when another factor is moved indicates an interaction.
 
-Use the profiler to explore settings, to see the interval of a candidate setting, and to compare it with a specification. The prediction interval is the one that applies to individual runs.
+Use the profiler to explore settings, to see the interval of a candidate setting, and to compare it with a specification. The prediction interval is the one that applies to individual runs. The probability that a run meets the goals, and a simulation of factor variation around a setting, are on the Optimize page ([optimisation.md](optimisation.md#uncertainty-at-a-solution)).
 
 Pitfalls:
 

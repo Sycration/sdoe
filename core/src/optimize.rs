@@ -3,6 +3,7 @@
 //! factors, plus environment-to-setting adjustment laws.
 
 use crate::analysis::{fit_response, response_range};
+use crate::linalg::{Mat, sym_eigen};
 use crate::model::fit::Fit;
 use crate::project::{Coded, FactorKind, Goal, OptimizeSettings, Project, Role, Value};
 use crate::rng::Rng;
@@ -65,6 +66,18 @@ impl DesirSpec {
         }
     }
 
+    /// Limits of the goal (limits included): above the lower limit to
+    /// maximise, below the upper one to minimise, between them for a target
+    /// or range. None without a goal.
+    pub fn limits(&self) -> Option<(f64, f64)> {
+        match self.goal {
+            Goal::None => None,
+            Goal::Maximize => Some((self.lower, f64::INFINITY)),
+            Goal::Minimize => Some((f64::NEG_INFINITY, self.upper)),
+            Goal::Target | Goal::InRange => Some((self.lower, self.upper)),
+        }
+    }
+
     /// Unclamped closeness score in roughly [0, 1] with a nonzero slope where
     /// the desirability is flat at zero.
     pub fn soft(&self, y: f64) -> f64 {
@@ -124,28 +137,40 @@ pub fn response_models(p: &Project) -> (Vec<RespModel>, Vec<String>) {
             problems.push(format!("{} has no fitted model", r.name));
             continue;
         };
-        // The default limits are the observed range of the modelled
-        // response: for a binomial GLM, the proportions of successes.
-        let (dlo, dhi) = if fit.glm.is_some() && !fit.input.y_raw.is_empty() {
-            let v = &fit.input.y_raw;
-            (v.iter().cloned().fold(f64::INFINITY, f64::min), v.iter().cloned().fold(f64::NEG_INFINITY, f64::max))
-        } else {
-            response_range(p, r.id).unwrap_or((0.0, 1.0))
-        };
-        let lower = r.lower.unwrap_or(dlo);
-        let upper = r.upper.unwrap_or(dhi);
-        let target = r.target.unwrap_or((lower + upper) / 2.0);
-        out.push(RespModel {
-            index: i,
-            fit,
-            spec: DesirSpec { goal: r.goal, lower, target, upper, weight: r.weight, importance: r.importance.clamp(0.1, 10.0) },
-        });
+        let spec = spec_for(p, i, &fit);
+        out.push(RespModel { index: i, fit, spec });
     }
     (out, problems)
 }
 
+/// Desirability of response `i` with the limits that are left empty set to
+/// the observed range of the modelled response (for a binomial GLM, the
+/// proportions of successes).
+pub fn spec_for(p: &Project, i: usize, fit: &Fit) -> DesirSpec {
+    let r = &p.responses[i];
+    let (dlo, dhi) = if fit.glm.is_some() && !fit.input.y_raw.is_empty() {
+        let v = &fit.input.y_raw;
+        (v.iter().cloned().fold(f64::INFINITY, f64::min), v.iter().cloned().fold(f64::NEG_INFINITY, f64::max))
+    } else {
+        response_range(p, r.id).unwrap_or((0.0, 1.0))
+    };
+    let lower = r.lower.unwrap_or(dlo);
+    let upper = r.upper.unwrap_or(dhi);
+    let target = r.target.unwrap_or((lower + upper) / 2.0);
+    DesirSpec { goal: r.goal, lower, target, upper, weight: r.weight, importance: r.importance.clamp(0.1, 10.0) }
+}
+
 /// One environment/noise scenario: weight and coded values.
 type Scenario = (f64, Vec<(usize, Coded)>);
+
+/// Distribution of a random environmental or noise factor, for simulation.
+#[derive(Clone, Copy, Debug)]
+pub enum RandomFactor {
+    /// Normal with this mean and standard deviation (coded units).
+    Normal(f64, f64),
+    /// Each of this many levels equally likely.
+    Levels(usize),
+}
 
 pub struct Problem<'a> {
     pub p: &'a Project,
@@ -159,6 +184,8 @@ pub struct Problem<'a> {
     pub unused: Vec<usize>,
     pub base: Vec<Option<Coded>>,
     pub scenarios: Vec<Scenario>,
+    /// The random factors that the scenarios discretise.
+    pub random: Vec<(usize, RandomFactor)>,
     /// Sum of the free mixture components in pseudo-component units: 1 minus
     /// the share of the fixed components.
     pub mix_sum: f64,
@@ -185,6 +212,29 @@ pub struct Evaluation {
     pub responses: Vec<(f64, f64, f64)>,
 }
 
+/// Settings of a simulation around a setting.
+#[derive(Clone, Debug)]
+pub struct Simulation {
+    /// Standard deviation of each varied factor (index, coded units).
+    pub sd: Vec<(usize, f64)>,
+    /// Draw the coefficients from their sampling distribution.
+    pub coefficients: bool,
+    /// Draw single runs around the mean (residual variation).
+    pub error: bool,
+    pub runs: usize,
+    pub seed: u64,
+}
+
+pub struct SimulationResult {
+    /// Simulated responses of each model.
+    pub responses: Vec<Vec<f64>>,
+    /// Overall desirability of each simulated run.
+    pub d: Vec<f64>,
+    /// Models without a distribution of single runs (quasi-likelihood),
+    /// simulated without run-to-run variation.
+    pub no_run_model: Vec<bool>,
+}
+
 impl<'a> Problem<'a> {
     pub fn new(p: &'a Project, settings: &OptimizeSettings, models: Vec<RespModel>) -> Result<Problem<'a>, String> {
         for m in &models {
@@ -196,6 +246,7 @@ impl<'a> Problem<'a> {
         let mut cats = Vec::new();
         let mut mixture = Vec::new();
         let mut random: Vec<(usize, Vec<(f64, Coded)>)> = Vec::new();
+        let mut random_dists: Vec<(usize, RandomFactor)> = Vec::new();
         let mut block_levels: Vec<(usize, usize)> = Vec::new();
         let mut fixed_mix = 0.0;
         let span = p.mixture_coding().span();
@@ -285,12 +336,14 @@ impl<'a> Problem<'a> {
                     if f.is_categorical() {
                         let k = f.level_count().max(1);
                         random.push((fi, (0..k).map(|l| (1.0 / k as f64, Coded::Level(l))).collect()));
+                        random_dists.push((fi, RandomFactor::Levels(k)));
                     } else {
                         let (c, h) = f.center_half();
                         let obs = crate::analysis::factor_stats(p, fi);
                         let mean = s.and_then(|s| s.mean).or(obs.map(|o| o.0)).unwrap_or(c);
                         let sd = s.and_then(|s| s.sd).or(obs.map(|o| o.1)).unwrap_or(h / 2.0);
                         let (mc, sc) = ((mean - c) / h, sd / h);
+                        random_dists.push((fi, RandomFactor::Normal(mc, sc)));
                         let r3 = 3f64.sqrt();
                         random.push((
                             fi,
@@ -377,15 +430,20 @@ impl<'a> Problem<'a> {
             }
         }
         let cons = crate::constraint::CodedConstraints::new(p);
-        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, mix_sum: mix_sum.max(0.0), blocks, cons })
+        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, random: random_dists, mix_sum: mix_sum.max(0.0), blocks, cons })
     }
 
     /// Prediction of one response on the original scale. With block factors
     /// the model row is averaged over the block levels (the average block;
     /// with sum-to-zero coding the block columns average to zero).
     fn predict(&self, m: &RespModel, q: &mut [Option<Coded>]) -> f64 {
+        self.model_row(m, q).map(|row| m.fit.response(m.fit.predict_row(&row).0)).unwrap_or(f64::NAN)
+    }
+
+    /// Model row of a response at `q`, averaged over the block levels.
+    fn model_row(&self, m: &RespModel, q: &mut [Option<Coded>]) -> Option<Vec<f64>> {
         let layout = m.fit.layout();
-        let row = if self.blocks.len() <= 1 {
+        if self.blocks.len() <= 1 {
             layout.row(q)
         } else {
             let saved: Vec<Option<Coded>> = self.blocks[0].iter().map(|&(fi, _)| q[fi]).collect();
@@ -407,8 +465,7 @@ impl<'a> Problem<'a> {
                 q[fi] = v;
             }
             acc.map(|a| a.into_iter().map(|v| v / self.blocks.len() as f64).collect())
-        };
-        row.map(|row| m.fit.response(m.fit.predict_row(&row).0)).unwrap_or(f64::NAN)
+        }
     }
 
     pub fn evaluate(&self, pt: &[Option<Coded>]) -> Evaluation {
@@ -454,6 +511,135 @@ impl<'a> Problem<'a> {
             })
             .collect();
         Evaluation { d: dsum / wsum, soft: softsum / wsum, responses }
+    }
+
+    /// Prediction with confidence and prediction intervals of model `mi` at
+    /// `pt` (block levels averaged; random factors as in `pt`).
+    pub fn prediction(&self, mi: usize, pt: &[Option<Coded>], alpha: f64) -> Option<crate::model::fit::Prediction> {
+        let m = &self.models[mi];
+        let row = self.model_row(m, &mut pt.to_vec())?;
+        Some(m.fit.predict_row_interval(&row, alpha))
+    }
+
+    /// Probability that a new run at `pt` lies within the limits of each
+    /// goal (NaN for a response without a goal or without a distribution of
+    /// single runs), and within all of them: the product, as the responses
+    /// are modelled independently. Both are averaged over the scenarios of
+    /// the random factors.
+    pub fn goal_probabilities(&self, pt: &[Option<Coded>]) -> (Vec<f64>, f64) {
+        let mut probs = vec![0.0; self.models.len()];
+        let mut joint = 0.0;
+        let mut wsum = 0.0;
+        let mut q = pt.to_vec();
+        for (w, sc) in &self.scenarios {
+            for &(fi, c) in sc {
+                q[fi] = Some(c);
+            }
+            let mut all = 1.0;
+            for (mi, m) in self.models.iter().enumerate() {
+                let Some((lo, hi)) = m.spec.limits() else {
+                    probs[mi] = f64::NAN;
+                    continue;
+                };
+                let pr = self.model_row(m, &mut q).map_or(f64::NAN, |row| m.fit.predictive(&row).prob_between(lo, hi));
+                probs[mi] += w * pr;
+                all *= pr;
+            }
+            joint += w * all;
+            wsum += w;
+        }
+        (probs.into_iter().map(|v| v / wsum).collect(), joint / wsum)
+    }
+
+    /// Overall desirability of responses `ys` (one per model).
+    pub fn overall_d(&self, ys: &[f64]) -> f64 {
+        let total_imp: f64 = self.models.iter().filter(|m| m.spec.goal != Goal::None).map(|m| m.spec.importance).sum();
+        let mut logd = 0.0;
+        for (m, &y) in self.models.iter().zip(ys) {
+            if m.spec.goal == Goal::None {
+                continue;
+            }
+            let d = m.spec.d(y);
+            if d <= 0.0 {
+                return 0.0;
+            }
+            logd += m.spec.importance / total_imp * d.ln();
+        }
+        logd.exp()
+    }
+
+    /// Monte Carlo simulation of runs around the setting `pt`: factor
+    /// variation, the random factors, and optionally the uncertainty of the
+    /// coefficients and the variation of single runs. Returns the responses
+    /// of each model and the overall desirability of each simulated run.
+    pub fn simulate(&self, pt: &[Option<Coded>], s: &Simulation) -> SimulationResult {
+        let mut rng = Rng::new(s.seed);
+        // Per model: the kept coefficients, a factor F of their covariance
+        // (F F' = Cov, from the eigen decomposition, which also holds for a
+        // covariance that is only semi-definite) and the df of the
+        // multivariate t of a linear model (infinite: normal).
+        let draws: Vec<(Vec<f64>, Mat, f64)> = self
+            .models
+            .iter()
+            .map(|m| {
+                let beta = m.fit.kept_coefs();
+                let (vals, vecs) = sym_eigen(&m.fit.xtx_inv);
+                let k = beta.len();
+                let mut f = Mat::zeros(k, k);
+                for c in 0..k {
+                    let sv = (vals[c].max(0.0) * m.fit.mse).sqrt();
+                    for r in 0..k {
+                        f[(r, c)] = vecs[(r, c)] * sv;
+                    }
+                }
+                let df = if m.fit.glm.is_none() && m.fit.mixed.is_none() { m.fit.df_resid } else { f64::INFINITY };
+                (beta, f, df)
+            })
+            .collect();
+        let run_models: Vec<crate::uncertainty::RunModel> = self.models.iter().map(|m| m.fit.run_model()).collect();
+        let nm = self.models.len();
+        let mut responses = vec![Vec::with_capacity(s.runs); nm];
+        let mut d = Vec::with_capacity(s.runs);
+        let mut ys = vec![0.0; nm];
+        let mut q = pt.to_vec();
+        for _ in 0..s.runs {
+            q.copy_from_slice(pt);
+            for &(fi, sd) in &s.sd {
+                if let Some(Coded::Num(z)) = q[fi] {
+                    q[fi] = Some(Coded::Num(z + sd * rng.normal()));
+                }
+            }
+            for &(fi, r) in &self.random {
+                q[fi] = Some(match r {
+                    RandomFactor::Normal(mean, sd) => Coded::Num(mean + sd * rng.normal()),
+                    RandomFactor::Levels(k) => Coded::Level(rng.below(k)),
+                });
+            }
+            for (mi, m) in self.models.iter().enumerate() {
+                let (beta, f, df) = &draws[mi];
+                let mut b = beta.clone();
+                if s.coefficients && !b.is_empty() {
+                    let z: Vec<f64> = (0..b.len()).map(|_| rng.normal()).collect();
+                    let scale = if df.is_finite() && *df > 0.0 { (df / (2.0 * crate::uncertainty::gamma_draw(&mut rng, df / 2.0))).sqrt() } else { 1.0 };
+                    for (r, br) in b.iter_mut().enumerate() {
+                        *br += scale * (0..z.len()).map(|c| f[(r, c)] * z[c]).sum::<f64>();
+                    }
+                }
+                ys[mi] = match self.model_row(m, &mut q) {
+                    Some(row) => {
+                        let eta: f64 = m.fit.decomp.kept.iter().zip(&b).map(|(&c, bc)| row[c] * bc).sum();
+                        match run_models[mi] {
+                            rm if s.error && !matches!(rm, crate::uncertainty::RunModel::None) => rm.sample(eta, &mut rng),
+                            _ => m.fit.response(eta),
+                        }
+                    }
+                    None => f64::NAN,
+                };
+                responses[mi].push(ys[mi]);
+            }
+            d.push(self.overall_d(&ys));
+        }
+        SimulationResult { responses, d, no_run_model: run_models.iter().map(|r| matches!(r, crate::uncertainty::RunModel::None)).collect() }
     }
 
     /// Search score: [`rank`] inside the constrained region, and below

@@ -947,8 +947,61 @@ impl Fit {
     }
 
     pub fn predict_point(&self, point: &[Option<Coded>], alpha: f64) -> Option<Prediction> {
-        let row = self.layout().row(point)?;
-        let (yt, se) = self.predict_row(&row);
+        Some(self.predict_row_interval(&self.layout().row(point)?, alpha))
+    }
+
+    /// Variance of a single run around its mean on the transformed scale:
+    /// the residual variance, and for a mixed model a new run in new groups
+    /// of every random factor.
+    fn run_variance(&self) -> f64 {
+        match &self.mixed {
+            Some(mx) => mx.fit.sigma2 * (1.0 + mx.fit.gammas.iter().sum::<f64>()),
+            None => self.mse,
+        }
+    }
+
+    /// Distribution of single runs of a GLM response, None for normal
+    /// responses and quasi-likelihood. A binomial run has the median trials
+    /// of the data.
+    fn glm_model(&self) -> Option<crate::uncertainty::GlmModel> {
+        let g = self.glm.as_ref()?;
+        if g.family.quasi {
+            return None;
+        }
+        let trials = if g.family.distribution == Distribution::Binomial { stats::median(&self.input.weights).round().max(1.0) } else { 1.0 };
+        Some(crate::uncertainty::GlmModel { distribution: g.family.distribution, link: g.family.link(), trials, theta: g.theta, dispersion: self.mse })
+    }
+
+    /// Distribution of single runs around a linear predictor, for simulation.
+    pub fn run_model(&self) -> crate::uncertainty::RunModel {
+        use crate::uncertainty::RunModel;
+        if self.glm.is_some() {
+            return self.glm_model().map_or(RunModel::None, RunModel::Glm);
+        }
+        RunModel::Normal { sd: self.run_variance().sqrt(), transform: self.input.transform }
+    }
+
+    /// Distribution of the response of a new run with the model row `row`.
+    pub fn predictive(&self, row: &[f64]) -> crate::uncertainty::Predictive {
+        use crate::uncertainty::Predictive;
+        let (yt, se) = self.predict_row(row);
+        if self.glm.is_some() {
+            return self.glm_model().map_or(Predictive::None, |model| Predictive::Glm { eta: yt, se, model });
+        }
+        let df = match &self.mixed {
+            Some(mx) => {
+                let xk: Vec<f64> = self.decomp.kept.iter().map(|&c| row[c]).collect();
+                mx.fit.df(&xk, true)
+            }
+            None => self.df_resid,
+        };
+        Predictive::T { loc: yt, scale: (se * se + self.run_variance()).sqrt(), df, transform: self.input.transform }
+    }
+
+    /// Prediction with confidence and prediction intervals at the model row
+    /// `row`.
+    pub fn predict_row_interval(&self, row: &[f64], alpha: f64) -> Prediction {
+        let (yt, se) = self.predict_row(row);
         if let Some(mx) = &self.mixed {
             // Satterthwaite df for the mean and for a new run in a new group
             // (its variance adds every variance component).
@@ -961,7 +1014,7 @@ impl Fit {
             let ci = back(yt - q(df_ci) * se, yt + q(df_ci) * se);
             let spi = (se * se + mx.fit.sigma2 * (1.0 + mx.fit.gammas.iter().sum::<f64>())).sqrt();
             let pi = back(yt - q(df_pi) * spi, yt + q(df_pi) * spi);
-            return Some(Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi });
+            return Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi };
         }
         if let Some(g) = &self.glm {
             // Interval on the link scale, mapped to the response scale; a
@@ -972,7 +1025,7 @@ impl Fit {
                 stats::normal_quantile(1.0 - alpha / 2.0)
             };
             let (a, b) = (self.response(yt - q * se), self.response(yt + q * se));
-            return Some(Prediction { y: self.response(yt), y_t: yt, se_fit: se, ci: (a.min(b), a.max(b)), pi: (f64::NAN, f64::NAN) });
+            return Prediction { y: self.response(yt), y_t: yt, se_fit: se, ci: (a.min(b), a.max(b)), pi: (f64::NAN, f64::NAN) };
         }
         let tq = if self.df_resid > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, self.df_resid) } else { f64::NAN };
         let s = self.rmse();
@@ -981,7 +1034,7 @@ impl Fit {
         let ci = back(yt - tq * se, yt + tq * se);
         let spi = (se * se + s * s).sqrt();
         let pi = back(yt - tq * spi, yt + tq * spi);
-        Some(Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi })
+        Prediction { y: tr.inverse(yt), y_t: yt, se_fit: se, ci, pi }
     }
 
     /// Internally studentised residuals.
