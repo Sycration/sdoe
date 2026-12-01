@@ -169,13 +169,15 @@ and quasi-likelihood), mixed models for split plots and random blocks (REML
 with Satterthwaite degrees of freedom),
 diagnostics, Box-Cox, Lenth/half-normal screening, leave-one-out and k-fold
 cross-validation, validation and test runs, a side-by-side comparison of
-candidate models, model averaging, canonical analysis,
+candidate models, model averaging, variance models (the log of the variance as
+a model of the factors, by REML), canonical analysis,
 profiler, contours, 3D surfaces, interaction plots, signal-to-noise analysis,
 and equations in actual or coded units as plain text, LaTeX, Excel, Python or
 C.
 
 **Optimisation** — Derringer-Suich desirability over multiple responses with
-goals, limits, weights and importance; held factors; desirability profiler with
+goals, limits, weights and importance, or the probability of meeting every goal;
+held factors; desirability profiler with
 confidence and prediction bands; the probability that a run at a solution meets
 each goal; Monte Carlo simulation of factor variation, model uncertainty and
 run-to-run variation with defect rates and an interval on the desirability;

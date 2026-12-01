@@ -110,6 +110,25 @@ Hold factors:
 - Mixture components can be held. The held components reduce the sum that the free components must reach. The program reports an error if the held components leave no valid blend within the component bounds.
 - Settings in the panel are stored with the project when Optimize or Compute is pressed.
 
+### Search criterion
+
+The drop-down above Optimize chooses what the search maximises:
+
+- **Maximize desirability** (the default): the overall desirability `D` of the predicted means.
+- **Maximize probability of meeting all goals**: P(all goals), the probability that a new run lies within the limits of every goal ([Probability of meeting the goals](#probability-of-meeting-the-goals)), with `D` as a tie-breaker (the score is P + 0.0001 × the desirability rank). It weighs the mean against the spread of single runs: it prefers settings where the prediction is certain and, with a [variance model](models.md#variance-models), where runs vary little. Without a distribution of single runs (estimated dispersion), the search falls back on `D`.
+
+A note above the table names the probability criterion when it is used. The choice is saved with the other settings.
+
+Example, `mfg-tablet-press-variance-data.sdoe` (Tablet weight on target 250 mg within 247 to 253 mg, with a variance model; Hardness maximised from 80 N):
+
+```
+Criterion     Desirability  P(all goals)  Turret speed  Feed frame speed  Compression force  Tablet weight  Tablet weight run SD  Hardness
+Desirability  0.8064        0.8146        36.537        10                16                 250            2.203                 106.01
+Probability   0.4040        0.9556        33.04         29.176            9.1566             250.6          1.332                 88.146
+```
+
+The desirability rewards hardness up to 120 N and pushes the compression force to its maximum; the mean weight is then on target only with the slowest feed frame, where tablets vary most (SD 2.2 mg): 19 % of them miss a goal. The probability criterion accepts a hardness of 88 N (within its goal) for a fast feed frame and a low force, where the tablets vary less (SD 1.3 mg): 4 % miss a goal.
+
 ### Search
 
 Pressing Optimize runs the following search:
@@ -134,6 +153,7 @@ The Solutions tab lists up to 8 solutions. The list can be shorter, because dupl
 | P(all goals) | Probability that a new run at the setting, as listed, lies within the limits of every goal. See [Probability of meeting the goals](#probability-of-meeting-the-goals). |
 | One column per free decision factor | Setting in original units. A factor that a condition makes inactive shows `—`. |
 | One column per modelled response | Predicted value. In robust mode, the mean over the scenarios. |
+| `<response> run SD` | Responses with a [variance model](models.md#variance-models): the predicted standard deviation of single runs at the setting. |
 | `<response> SD` | Robust mode only. Standard deviation of the prediction over the scenarios. |
 
 Notes above the table:
@@ -157,7 +177,7 @@ Electricity gives `d = (250 - 147.34) / 200 = 0.5133`. Discomfort is 0, so `d = 
 
 Below the solution table the page shows a grid of small plots for the selected solution.
 
-- One column per free decision factor. One row per response with a goal or a model, plus a last row, Desirability.
+- One column per free decision factor. One row per response with a goal or a model, then a row **<response> run SD** for each response with a [variance model](models.md#variance-models) (its band is the 95% confidence interval of the SD), and a last row, Desirability.
 - Each plot shows the predicted response (or `D`) while one factor varies over its range. All other factors stay at the selected solution.
 - The dashed vertical line marks the current setting of the factor.
 - Categorical factors show one point per level. Discrete factors show points at their levels. Mixture components vary over their feasible range, and the other free components rescale in proportion so that the blend keeps its total.

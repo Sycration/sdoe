@@ -24,8 +24,9 @@ pub fn coefficient_table(fit: &Fit) -> Table {
     if let Some(mx) = &fit.mixed {
         return mixed_coefficient_table(fit, mx);
     }
-    // A GLM with a fixed dispersion has z statistics and normal intervals.
-    let z = fit.glm.as_ref().is_some_and(|g| !g.estimated);
+    // A GLM with a fixed dispersion, and a model with a variance model,
+    // have z statistics and normal intervals.
+    let z = fit.glm.as_ref().is_some_and(|g| !g.estimated) || fit.dispersion.is_some();
     let mut t = Table::new(
         &["Term", "Coefficient", "Std. error", if z { "z" } else { "t" }, "p", "95% CI low", "95% CI high", "VIF"],
         &[false, true, true, true, true, true, true, true],
@@ -78,7 +79,39 @@ pub fn coefficient_table(fit: &Fit) -> Table {
     t
 }
 
+/// Wald chi-square tests: the model row, then the terms of `layout`.
+fn wald_table(model_row: &crate::model::fit::AnovaRow, rows: &[crate::model::fit::AnovaRow], layout: &crate::model::terms::ModelLayout) -> Table {
+    let mut t = Table::new(&["Source", "df", "Chi-square", "p"], &[false, true, true, true]);
+    let row = |r: &crate::model::fit::AnovaRow| vec![r.source.clone(), num(r.df, 4), if r.f.is_nan() { String::new() } else { format::fixed(r.f, 3) }, pval(r.p)];
+    t.push(row(model_row), "", "strong");
+    for r in rows {
+        let em = if r.p < 0.05 { "good" } else if r.p > 0.10 { "muted" } else { "" };
+        let tag = r.term.map(|ti| layout.term_labels[ti].clone()).unwrap_or_default();
+        t.push(row(r), &tag, em);
+    }
+    t
+}
+
+/// Coefficients of the variance model log σ² (z tests, normal intervals).
+pub fn dispersion_coefficient_table(dm: &crate::model::fit::DispersionInfo) -> Table {
+    let mut t = Table::new(&["Term", "Coefficient", "Std. error", "z", "p", "95% CI low", "95% CI high"], &[false, true, true, true, true, true, true]);
+    let z = stats::normal_quantile(0.975);
+    for (ci, col) in dm.layout.columns.iter().enumerate() {
+        if dm.coef[ci].is_nan() {
+            t.push(vec![col.label.clone(), "aliased".into(), String::new(), String::new(), String::new(), String::new(), String::new()], "", "muted");
+            continue;
+        }
+        let em = if col.term.is_none() { "" } else if dm.p[ci] < 0.05 { "good" } else if dm.p[ci] > 0.10 { "muted" } else { "" };
+        let (c, se) = (dm.coef[ci], dm.se[ci]);
+        t.push(vec![col.label.clone(), num(c, 6), num(se, 4), format::fixed(dm.z[ci], 3), pval(dm.p[ci]), num(c - z * se, 5), num(c + z * se, 5)], "", em);
+    }
+    t
+}
+
 pub fn anova_table(fit: &Fit) -> Table {
+    if fit.dispersion.is_some() {
+        return wald_table(&fit.model_row, &fit.anova, fit.layout());
+    }
     if fit.mixed.is_some() {
         return mixed_anova_table(fit);
     }
@@ -217,6 +250,18 @@ fn deviance_table(fit: &Fit, g: &crate::model::fit::GlmInfo) -> Table {
 /// transformed scale; the last pair is the predicted R² on the original
 /// scale, as in the automatic model search.
 pub fn stats_pairs(fit: &Fit) -> Vec<(String, String)> {
+    if let Some(dm) = &fit.dispersion {
+        let sds: Vec<f64> = dm.phi.iter().map(|v| v.sqrt()).collect();
+        let (lo, hi) = (sds.iter().cloned().fold(f64::INFINITY, f64::min), sds.iter().cloned().fold(f64::NEG_INFINITY, f64::max));
+        return vec![
+            ("Runs used".into(), fit.n.to_string()),
+            ("Mean".into(), num(fit.mean_y, 5)),
+            ("Std. deviation (runs)".into(), format!("{} to {}", num(lo, 4), num(hi, 4))),
+            ("REML criterion".into(), format::fixed(dm.reml, 3)),
+            ("AICc".into(), format::fixed(fit.aicc, 2)),
+            ("BIC".into(), format::fixed(fit.bic, 2)),
+        ];
+    }
     if let Some(mx) = &fit.mixed {
         let s2 = mx.fit.sigma2;
         let mut v = vec![("Runs used".into(), fit.n.to_string())];
@@ -402,7 +447,7 @@ pub fn warnings(p: &Project, fit: &Fit) -> Vec<String> {
     if fit.df_resid <= 0.0 {
         w.push("No residual degrees of freedom: p-values need replicates or fewer terms (see the half-normal plot).".into());
     }
-    if fit.glm.is_none() && fit.mixed.is_none() && fit.df_resid > 0.0 && fit.press.is_nan() {
+    if fit.glm.is_none() && fit.mixed.is_none() && fit.dispersion.is_none() && fit.df_resid > 0.0 && fit.press.is_nan() {
         let full: Vec<String> = fit
             .leverage
             .iter()
@@ -555,6 +600,11 @@ pub fn fit_summary(p: &Project, rid: u64) -> Result<Json, String> {
         "formula": format_formula(p, &terms),
         "transform": tr.label(),
         "stats": stats_pairs(&f).into_iter().chain(crate::model::validate::report(p, rid, &terms, tr, &f).pairs()).collect::<Vec<_>>(),
+        "dispersion": f.dispersion.as_ref().map(|dm| json!({
+            "formula": format_formula(p, &dm.layout.terms),
+            "coefficients": dispersion_coefficient_table(dm),
+            "tests": wald_table(&dm.model_row, &dm.anova, &dm.layout),
+        })),
         "anova": anova_table(&f),
         "coefficients": coefficient_table(&f),
         "warnings": warnings(p, &f),
@@ -798,9 +848,34 @@ fn plot_random_effects(mx: &crate::model::fit::MixedInfo) -> Plot {
     }
 }
 
+/// Check of a variance model: |e| sqrt(pi / 2) of each run against its
+/// predicted standard deviation. For normal errors |e| sqrt(pi / 2) has the
+/// mean σ, so the points scatter around the diagonal.
+fn plot_variance_check(fit: &Fit, dm: &crate::model::fit::DispersionInfo) -> Plot {
+    let k = (std::f64::consts::PI / 2.0).sqrt();
+    let xs: Vec<f64> = dm.phi.iter().map(|v| v.sqrt()).collect();
+    let ys: Vec<f64> = fit.resid.iter().map(|e| e.abs() * k).collect();
+    let top = xs.iter().chain(&ys).cloned().filter(|v| v.is_finite()).fold(0.0, f64::max);
+    let ax = nice_axis(0.0, top.max(1e-12), 5, true);
+    let pts = Series::new("Runs", "points", xs, ys, 0);
+    Plot {
+        title: "Residual size vs predicted SD".into(),
+        x_label: "Predicted SD".into(),
+        y_label: "|Residual| · √(π/2)".into(),
+        x: ax.clone(),
+        y: ax.clone(),
+        series: vec![Series::new("", "line", vec![ax.min, ax.max], vec![ax.min, ax.max], -2), pts],
+        kind: "xy",
+        ..Default::default()
+    }
+}
+
 pub fn plot_boxcox(fit: &Fit) -> Result<Plot, String> {
     if let Some(mx) = &fit.mixed {
         return Ok(plot_random_effects(mx));
+    }
+    if let Some(dm) = &fit.dispersion {
+        return Ok(plot_variance_check(fit, dm));
     }
     if fit.glm.is_some() {
         return Err("the Box-Cox plot applies to responses with the normal distribution".into());
@@ -1132,6 +1207,57 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], ban
     for pl in plots.iter_mut() {
         pl.y = yax.clone();
     }
+    // With a variance model: the predicted SD of single runs along the
+    // factors of the variance model (a confidence band from log σ²).
+    if let (Some(dm), None) = (&fit.dispersion, average) {
+        let z = stats::normal_quantile(0.975);
+        let mut sd_plots = Vec::new();
+        let mut all = Vec::new();
+        for fi in dm.layout.factors_used() {
+            let (mut xs, mut ys, mut lo, mut hi) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            for c in factor_sweep(p, fi, 41) {
+                let mut pt = current.to_vec();
+                if p.factors[fi].is_mixture() {
+                    set_component(p, &mut pt, fi, c.num());
+                } else {
+                    pt[fi] = Some(c);
+                }
+                if let Some((lv, se)) = dm.log_var(&pt) {
+                    xs.push(actual_x(p, fi, c));
+                    ys.push((lv / 2.0).exp());
+                    let (a, b) = if band == Band::None { (f64::NAN, f64::NAN) } else { (((lv - z * se) / 2.0).exp(), ((lv + z * se) / 2.0).exp()) };
+                    lo.push(a);
+                    hi.push(b);
+                }
+            }
+            all.extend(ys.iter().chain(&lo).chain(&hi).cloned().filter(|v| v.is_finite()));
+            let cat = p.factors[fi].is_categorical();
+            let disc = is_discrete(p, fi);
+            // A confidence band: the prediction band does not apply to an SD.
+            let bs = band_series(if band == Band::None { Band::None } else { Band::Confidence }, &xs, lo, hi, cat || disc, 1);
+            let line = Series::new("Run SD", if cat { "points" } else if disc { "linepoints" } else { "line" }, xs.clone(), ys, 1);
+            let cur_x = current[fi].map(|c| actual_x(p, fi, c)).unwrap_or(f64::NAN);
+            let mut v = Series::new("Current", "vline", vec![cur_x], vec![], -3);
+            v.dashed = true;
+            sd_plots.push(Plot {
+                title: String::new(),
+                x_label: factor_label(p, fi),
+                y_label: format!("Run SD of {}", p.response_index(rid).map(|i| p.responses[i].name.clone()).unwrap_or_default()),
+                x: x_axis_for(p, fi),
+                y: Axis::default(),
+                series: bs.into_iter().chain([line, v]).collect(),
+                kind: "xy",
+                note: p.factors[fi].id.to_string(),
+                ..Default::default()
+            });
+        }
+        all.push(0.0);
+        let sax = data_axis(&all, 5);
+        for mut pl in sd_plots {
+            pl.y = sax.clone();
+            plots.push(pl);
+        }
+    }
     let pred = predict(current);
     let mut info = match pred {
         Some(pr) => json!({
@@ -1142,6 +1268,11 @@ pub fn profiler(p: &Project, fit: &Fit, rid: u64, current: &[Option<Coded>], ban
         }),
         None => json!(null),
     };
+    if let (Some(dm), Some(obj)) = (&fit.dispersion, info.as_object_mut()) {
+        if let Some((lv, _)) = dm.log_var(current) {
+            obj.insert("sd".into(), json!(num((lv / 2.0).exp(), 5)));
+        }
+    }
     if let (Some(set), Some(obj)) = (average, info.as_object_mut()) {
         let mut ws: Vec<(String, f64)> = set.iter().map(|(_, w, t)| (format_formula(p, t), *w)).collect();
         ws.sort_by(|a, b| b.1.total_cmp(&a.1));

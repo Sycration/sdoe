@@ -1,0 +1,7 @@
+[
+  {"size": [1320, 860], "open": "../../examples/mfg-tablet-press-variance-data.sdoe", "tab": "analysis", "response": "Tablet weight", "analysisTab": "diagnostics", "wait": 3000, "shot": "variance-analysis"},
+  {"analysisTab": "profiler", "wait": 2500, "shot": "variance-profiler"},
+  {"tab": "optimize", "band": "ci", "call": ["optimize.set", {"criterion": "probability"}], "optimize": true, "wait": 3500, "shot": "variance-optimize"},
+  {"size": [900, 600], "tab": "analysis", "analysisTab": "diagnostics", "wait": 2500, "shot": "variance-narrow"},
+  {"tab": "optimize", "wait": 1500, "shot": "variance-optimize-narrow"}
+]

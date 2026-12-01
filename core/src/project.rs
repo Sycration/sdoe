@@ -458,6 +458,10 @@ pub struct ModelSpec {
     /// Block factors enter as random effects instead of fixed effects.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub random_blocks: bool,
+    /// Terms of the variance model, log σ² = z'γ (normal responses; the
+    /// intercept is always in it). Empty: a constant variance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dispersion: Vec<TermSpec>,
 }
 
 /// Distribution of a response.
@@ -619,6 +623,27 @@ pub struct OptimizeSettings {
     /// Settings of the simulation around a solution; None: the defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub simulation: Option<SimulationSettings>,
+    /// What the search maximises.
+    #[serde(default, skip_serializing_if = "SearchCriterion::is_default")]
+    pub criterion: SearchCriterion,
+}
+
+/// What the optimiser maximises.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchCriterion {
+    /// The overall desirability of the predicted means.
+    #[default]
+    Desirability,
+    /// The probability that a new run meets every goal (desirability as a
+    /// tie-breaker).
+    Probability,
+}
+
+impl SearchCriterion {
+    pub fn is_default(&self) -> bool {
+        *self == SearchCriterion::Desirability
+    }
 }
 
 /// Settings of the Monte Carlo simulation around a solution.

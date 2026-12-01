@@ -51,5 +51,5 @@ until background commands end) and saves the picture named by `shot`.
 `review.json` visits the features added with constraints, augmentation,
 power and GLMs; `uncertainty.json` the profiler bands, goal probabilities and
 simulation; `validation.json` validation runs, model comparison and model
-averaging; `narrow.json` visits every page at the smallest window size
+averaging; `variance.json` variance models and the probability criterion; `narrow.json` visits every page at the smallest window size
 (900 × 600).

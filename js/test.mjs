@@ -83,6 +83,8 @@ for (const [method, params] of sources) {
     const opt = run("optimize.run", {});
     const best = opt.ok ? opt.result.solutions[0] : null;
     if (best) {
+        run("optimize.run", { criterion: "probability" });
+        run("optimize.run", { criterion: "desirability" });
         run("optimize.profile", { values: best.values, band: "pi" });
         run("optimize.simulate", { values: best.values, runs: 2000 });
     }

@@ -60,6 +60,9 @@ pub struct FitInput {
     pub excluded: usize,
     /// Validation and test runs, left out of the fit.
     pub held_out: usize,
+    /// Variance model: its layout (terms with the intercept) and model
+    /// matrix. None for a constant variance.
+    pub dispersion: Option<(ModelLayout, Mat)>,
 }
 
 pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transform) -> FitInput {
@@ -80,6 +83,11 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
     let mut labels: Vec<Vec<(i64, String)>> = vec![Vec::new(); random.len()];
     let layout = ModelLayout::new(p, terms);
     let mut x = Mat::zeros(0, layout.ncols());
+    // Variance model of a normal response.
+    let dlayout = p.models.get(&response_id).filter(|m| !m.dispersion.is_empty() && m.family.is_normal()).map(|m| {
+        ModelLayout::new(p, &super::terms::from_specs(p, &m.dispersion))
+    });
+    let mut zmat = Mat::zeros(0, dlayout.as_ref().map_or(0, |l| l.ncols()));
     let mut y = Vec::new();
     let mut y_raw = Vec::new();
     let mut rows = Vec::new();
@@ -114,6 +122,16 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         let Some(row) = layout.row(&point) else {
             smf += 1;
             continue;
+        };
+        let zrow = match &dlayout {
+            Some(dl) => match dl.row(&point) {
+                Some(r) => Some(r),
+                None => {
+                    smf += 1;
+                    continue;
+                }
+            },
+            None => None,
         };
         // Group keys of the random factors; a run without one is left out.
         let rkeys: Option<Vec<i64>> = random
@@ -175,6 +193,9 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
             }
         }
         rows.push(ri);
+        if let Some(zr) = zrow {
+            zmat.push_row(&zr);
+        }
         points.push(point_key(&point, &crate::condition::activity(&conds, &point)));
     }
     if x.rows == 0 {
@@ -239,6 +260,7 @@ pub fn gather(p: &Project, response_id: u64, terms: &[Term], transform: Transfor
         skipped_transform: st,
         excluded: ex,
         held_out: held,
+        dispersion: dlayout.map(|l| (l, zmat)),
     }
 }
 
@@ -318,6 +340,173 @@ pub struct Fit {
     /// effects, `fitted` and `resid` are conditional on the predicted random
     /// effects, `mse` is the residual variance and `xtx_inv` (X'Vt^-1 X)^-1.
     pub mixed: Option<MixedInfo>,
+    /// Variance model results; None for a constant variance. With a
+    /// variance model, `xtx_inv` is the covariance of the coefficients
+    /// (X'WX)^-1 with W = diag(1 / phi), `mse` is 1, `leverage` that of the
+    /// weighted fit and `resid` the raw residuals.
+    pub dispersion: Option<DispersionInfo>,
+}
+
+/// The variance model log σ² = z'γ of a fit.
+#[derive(Clone, Debug)]
+pub struct DispersionInfo {
+    pub layout: ModelLayout,
+    /// Coefficient, standard error, z and p per column (NaN when aliased).
+    pub coef: Vec<f64>,
+    pub se: Vec<f64>,
+    pub z: Vec<f64>,
+    pub p: Vec<f64>,
+    /// Estimable columns and the covariance of their coefficients.
+    pub kept: Vec<usize>,
+    pub cov: Mat,
+    /// Variance of each fitted run.
+    pub phi: Vec<f64>,
+    /// -2 REML log-likelihood.
+    pub reml: f64,
+    /// Wald tests of the variance model and of its terms.
+    pub model_row: AnovaRow,
+    pub anova: Vec<AnovaRow>,
+}
+
+impl DispersionInfo {
+    /// log σ² at `point` with its standard error; None when the point lacks
+    /// a factor of the variance model.
+    pub fn log_var(&self, point: &[Option<Coded>]) -> Option<(f64, f64)> {
+        let row = self.layout.row(point)?;
+        let zk: Vec<f64> = self.kept.iter().map(|&c| row[c]).collect();
+        let g: Vec<f64> = self.kept.iter().map(|&c| self.coef[c]).collect();
+        Some((dot(&zk, &g), self.cov.quad_form(&zk).max(0.0).sqrt()))
+    }
+}
+
+/// Wald chi-square test that the coefficients at positions `idx` of `b`
+/// (covariance `cov`) are 0.
+fn wald(source: String, idx: &[usize], b: &[f64], cov: &Mat, term: Option<usize>) -> AnovaRow {
+    let k = idx.len();
+    let (stat, df) = if k == 0 {
+        (f64::NAN, 0.0)
+    } else {
+        let mut c = Mat::zeros(k, k);
+        for a in 0..k {
+            for bb in 0..k {
+                c[(a, bb)] = cov[(idx[a], idx[bb])];
+            }
+        }
+        let bt: Vec<f64> = idx.iter().map(|&i| b[i]).collect();
+        (inverse_spd(&c).map_or(f64::NAN, |ci| ci.quad_form(&bt)), k as f64)
+    };
+    let p = if df > 0.0 { stats::chisq_sf(stat, df) } else { f64::NAN };
+    AnovaRow { source, ss: f64::NAN, df, ms: f64::NAN, f: stat, p, term, den_df: f64::NAN }
+}
+
+/// Normal model with a variance model (`super::dglm`).
+fn fit_dglm(input: FitInput) -> Result<Fit, String> {
+    let (dlayout, z) = input.dispersion.clone().expect("a variance model");
+    let n = input.y.len();
+    let pcols = input.layout.ncols();
+    let x = &input.x;
+    let y = &input.y;
+    let decomp = LsqDecomp::new(x, ALIAS_TOL);
+    let rank = decomp.rank();
+    let xs = x.select_cols(&decomp.kept);
+    let zdec = LsqDecomp::new(&z, ALIAS_TOL);
+    let zs = z.select_cols(&zdec.kept);
+    let d = super::dglm::fit(&xs, y, &zs)?;
+    let mut coef = vec![f64::NAN; pcols];
+    let mut aliased = vec![true; pcols];
+    let mut se = vec![f64::NAN; pcols];
+    let mut t = vec![f64::NAN; pcols];
+    let mut p = vec![f64::NAN; pcols];
+    for (k, &c) in decomp.kept.iter().enumerate() {
+        coef[c] = d.beta[k];
+        aliased[c] = false;
+        se[c] = d.cov_beta[(k, k)].sqrt();
+        t[c] = coef[c] / se[c];
+        p[c] = stats::normal_two_sided_p(t[c]);
+    }
+    let layout = &input.layout;
+    let term_idx = |lay: &ModelLayout, kept: &[usize], ti: Option<usize>| -> Vec<usize> {
+        kept.iter().enumerate().filter(|(_, c)| match ti {
+            Some(ti) => lay.columns[**c].term == Some(ti),
+            None => lay.columns[**c].term.is_some(),
+        }).map(|(k, _)| k).collect()
+    };
+    let model_row = wald("Model".into(), &term_idx(layout, &decomp.kept, None), &d.beta, &d.cov_beta, None);
+    let anova: Vec<AnovaRow> = (0..layout.terms.len())
+        .map(|ti| wald(crate::model::terms::term_label_from_layout(layout, ti), &term_idx(layout, &decomp.kept, Some(ti)), &d.beta, &d.cov_beta, Some(ti)))
+        .collect();
+    let zcols = dlayout.ncols();
+    let mut dc = vec![f64::NAN; zcols];
+    let mut dse = vec![f64::NAN; zcols];
+    let mut dz = vec![f64::NAN; zcols];
+    let mut dp = vec![f64::NAN; zcols];
+    for (k, &c) in zdec.kept.iter().enumerate() {
+        dc[c] = d.gamma[k];
+        dse[c] = d.cov_gamma[(k, k)].sqrt();
+        dz[c] = dc[c] / dse[c];
+        dp[c] = stats::normal_two_sided_p(dz[c]);
+    }
+    let dmodel = wald("Model".into(), &term_idx(&dlayout, &zdec.kept, None), &d.gamma, &d.cov_gamma, None);
+    let danova: Vec<AnovaRow> = (0..dlayout.terms.len())
+        .map(|ti| wald(crate::model::terms::term_label_from_layout(&dlayout, ti), &term_idx(&dlayout, &zdec.kept, Some(ti)), &d.gamma, &d.cov_gamma, Some(ti)))
+        .collect();
+    let df_resid = n as f64 - rank as f64;
+    let resid_row = AnovaRow { den_df: f64::NAN, source: "Residual".into(), ss: f64::NAN, df: df_resid, ms: f64::NAN, f: f64::NAN, p: f64::NAN, term: None };
+    let k = (rank + zdec.rank()) as f64;
+    let nf = n as f64;
+    let aicc = if nf - k - 1.0 > 0.0 { d.ml + 2.0 * k + 2.0 * k * (k + 1.0) / (nf - k - 1.0) } else { f64::NAN };
+    let bic = d.ml + k * nf.ln();
+    let resid: Vec<f64> = y.iter().zip(&d.fitted).map(|(a, b)| a - b).collect();
+    let mean_y = stats::mean(&input.y_raw);
+    let vif = vec![f64::NAN; pcols];
+    Ok(Fit {
+        n,
+        rank,
+        coef,
+        aliased,
+        se,
+        t,
+        p,
+        vif,
+        xtx_inv: d.cov_beta.clone(),
+        fitted: d.fitted.clone(),
+        resid,
+        leverage: d.h.clone(),
+        sse: f64::NAN,
+        sst: f64::NAN,
+        df_resid,
+        mse: 1.0,
+        r2: f64::NAN,
+        adj_r2: f64::NAN,
+        pred_r2: f64::NAN,
+        press: f64::NAN,
+        mean_y,
+        cv: f64::NAN,
+        adeq_precision: f64::NAN,
+        aicc,
+        bic,
+        anova,
+        model_row,
+        resid_row,
+        lack_of_fit: None,
+        glm: None,
+        mixed: None,
+        dispersion: Some(DispersionInfo {
+            layout: dlayout,
+            coef: dc,
+            se: dse,
+            z: dz,
+            p: dp,
+            kept: zdec.kept.clone(),
+            cov: d.cov_gamma,
+            phi: d.phi,
+            reml: d.reml,
+            model_row: dmodel,
+            anova: danova,
+        }),
+        decomp,
+        input,
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -386,6 +575,9 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         return Err("the model has no terms".into());
     }
     if !input.groups.is_empty() {
+        if input.dispersion.is_some() {
+            return Err("a variance model cannot be combined with random effects (whole plots, random blocks)".into());
+        }
         if !input.family.is_normal() {
             return Err("random effects (whole plots, random blocks) need the normal distribution".into());
         }
@@ -393,6 +585,9 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
     }
     if !input.family.is_normal() {
         return fit_glm(input);
+    }
+    if input.dispersion.is_some() {
+        return fit_dglm(input);
     }
     let x = &input.x;
     let y = &input.y;
@@ -639,6 +834,7 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         input,
         glm: None,
         mixed: None,
+        dispersion: None,
     })
 }
 
@@ -776,6 +972,7 @@ fn fit_glm(input: FitInput) -> Result<Fit, String> {
         model_row,
         resid_row,
         lack_of_fit: None,
+        dispersion: None,
         mixed: None,
         glm: Some(GlmInfo {
             family: fam,
@@ -911,6 +1108,7 @@ fn fit_mixed(input: FitInput) -> Result<Fit, String> {
         resid_row,
         lack_of_fit: None,
         glm: None,
+        dispersion: None,
         mixed: Some(MixedInfo { fit: m, factors, labels, coef_df }),
         decomp,
         input,
@@ -954,13 +1152,17 @@ impl Fit {
     }
 
     pub fn predict_point(&self, point: &[Option<Coded>], alpha: f64) -> Option<Prediction> {
-        Some(self.predict_row_interval(&self.layout().row(point)?, alpha))
+        Some(self.predict_row_interval(&self.layout().row(point)?, point, alpha))
     }
 
-    /// Variance of a single run around its mean on the transformed scale:
-    /// the residual variance, and for a mixed model a new run in new groups
-    /// of every random factor.
-    fn run_variance(&self) -> f64 {
+    /// Variance of a single run at `point` around its mean on the
+    /// transformed scale: the residual variance, for a mixed model a new run
+    /// in new groups of every random factor, and with a variance model its
+    /// prediction at the point.
+    pub fn run_variance_at(&self, point: &[Option<Coded>]) -> f64 {
+        if let Some(dm) = &self.dispersion {
+            return dm.log_var(point).map_or(f64::NAN, |(lv, _)| lv.exp());
+        }
         match &self.mixed {
             Some(mx) => mx.fit.sigma2 * (1.0 + mx.fit.gammas.iter().sum::<f64>()),
             None => self.mse,
@@ -979,17 +1181,19 @@ impl Fit {
         Some(crate::uncertainty::GlmModel { distribution: g.family.distribution, link: g.family.link(), trials, theta: g.theta, dispersion: self.mse })
     }
 
-    /// Distribution of single runs around a linear predictor, for simulation.
-    pub fn run_model(&self) -> crate::uncertainty::RunModel {
+    /// Distribution of single runs at `point` around a linear predictor,
+    /// for simulation.
+    pub fn run_model_at(&self, point: &[Option<Coded>]) -> crate::uncertainty::RunModel {
         use crate::uncertainty::RunModel;
         if self.glm.is_some() {
             return self.glm_model().map_or(RunModel::None, RunModel::Glm);
         }
-        RunModel::Normal { sd: self.run_variance().sqrt(), transform: self.input.transform }
+        RunModel::Normal { sd: self.run_variance_at(point).sqrt(), transform: self.input.transform }
     }
 
-    /// Distribution of the response of a new run with the model row `row`.
-    pub fn predictive(&self, row: &[f64]) -> crate::uncertainty::Predictive {
+    /// Distribution of the response of a new run with the model row `row`
+    /// at `point`.
+    pub fn predictive(&self, row: &[f64], point: &[Option<Coded>]) -> crate::uncertainty::Predictive {
         use crate::uncertainty::Predictive;
         let (yt, se) = self.predict_row(row);
         if self.glm.is_some() {
@@ -1000,23 +1204,30 @@ impl Fit {
                 let xk: Vec<f64> = self.decomp.kept.iter().map(|&c| row[c]).collect();
                 mx.fit.df(&xk, true)
             }
+            // The variances of a variance model count as known: normal.
+            None if self.dispersion.is_some() => f64::INFINITY,
             None => self.df_resid,
         };
-        Predictive::T { loc: yt, scale: (se * se + self.run_variance()).sqrt(), df, transform: self.input.transform }
+        Predictive::T { loc: yt, scale: (se * se + self.run_variance_at(point)).sqrt(), df, transform: self.input.transform }
     }
 
     /// Prediction at the model row `row` on the scale of the model
     /// (transformed, or the link scale of a GLM) with the half-widths of its
     /// confidence and prediction intervals there (NaN: a GLM has no
     /// prediction interval for a single new run).
-    pub fn scale_interval(&self, row: &[f64], alpha: f64) -> (f64, f64, f64) {
+    pub fn scale_interval(&self, row: &[f64], point: &[Option<Coded>], alpha: f64) -> (f64, f64, f64) {
         let (yt, se) = self.predict_row(row);
         let q = |df: f64| if df > 0.0 { stats::t_quantile(1.0 - alpha / 2.0, df) } else { f64::NAN };
+        if self.dispersion.is_some() {
+            // Normal quantiles: the variances count as known.
+            let z = stats::normal_quantile(1.0 - alpha / 2.0);
+            return (yt, z * se, z * (se * se + self.run_variance_at(point)).sqrt());
+        }
         if let Some(mx) = &self.mixed {
             // Satterthwaite df for the mean and for a new run in a new group
             // (its variance adds every variance component).
             let xk: Vec<f64> = self.decomp.kept.iter().map(|&c| row[c]).collect();
-            let spi = (se * se + self.run_variance()).sqrt();
+            let spi = (se * se + self.run_variance_at(point)).sqrt();
             return (yt, q(mx.fit.df(&xk, false)) * se, q(mx.fit.df(&xk, true)) * spi);
         }
         if let Some(g) = &self.glm {
@@ -1040,15 +1251,25 @@ impl Fit {
 
     /// Prediction with confidence and prediction intervals at the model row
     /// `row`.
-    pub fn predict_row_interval(&self, row: &[f64], alpha: f64) -> Prediction {
+    pub fn predict_row_interval(&self, row: &[f64], point: &[Option<Coded>], alpha: f64) -> Prediction {
         let se = self.predict_row(row).1;
-        let (yt, hc, hp) = self.scale_interval(row, alpha);
+        let (yt, hc, hp) = self.scale_interval(row, point, alpha);
         let pi = if hp.is_nan() { (f64::NAN, f64::NAN) } else { self.back_interval(yt, hp) };
         Prediction { y: self.response(yt), y_t: yt, se_fit: se, ci: self.back_interval(yt, hc), pi }
     }
 
     /// Internally studentised residuals.
     pub fn studentized(&self) -> Vec<f64> {
+        if let Some(dm) = &self.dispersion {
+            // Standardised by the variance of each run.
+            return self
+                .resid
+                .iter()
+                .zip(&self.leverage)
+                .zip(&dm.phi)
+                .map(|((e, h), phi)| if *h < 1.0 - 1e-10 { e / (phi * (1.0 - h)).sqrt() } else { f64::NAN })
+                .collect();
+        }
         let s = self.rmse();
         self.resid
             .iter()
@@ -1061,6 +1282,9 @@ impl Fit {
     /// residuals (`rstudent.glm`), divided by the root of the dispersion
     /// when it is estimated.
     pub fn ext_studentized(&self) -> Vec<f64> {
+        if self.dispersion.is_some() {
+            return self.studentized();
+        }
         if self.mixed.is_some() {
             // Conditional (subplot) residuals over the residual standard
             // deviation.
@@ -1105,7 +1329,7 @@ impl Fit {
 
     /// Leave-one-out predictions on the original scale.
     pub fn loo_predictions(&self) -> Vec<f64> {
-        if self.glm.is_some() || self.mixed.is_some() {
+        if self.glm.is_some() || self.mixed.is_some() || self.dispersion.is_some() {
             return vec![f64::NAN; self.n];
         }
         let tr = self.input.transform;

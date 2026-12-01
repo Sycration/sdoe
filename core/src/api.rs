@@ -595,6 +595,7 @@ impl Engine {
                     "links": fam.distribution.links().iter().map(|l| l.label()).collect::<Vec<_>>(),
                     "trial_choices": trials,
                     "formula": format_formula(&self.project, &terms),
+                    "dispersion": p.models.get(&rid).map(|m| format_formula(p, &crate::model::terms::from_specs(p, &m.dispersion))).unwrap_or_default(),
                     "transform": tr.label(),
                     "terms": terms.iter().map(|t| term_label(&self.project, t)).collect::<Vec<_>>(),
                     "factors": results::model_factor_ids(&self.project, &terms).iter().map(|i| i.to_string()).collect::<Vec<_>>(),
@@ -607,6 +608,10 @@ impl Engine {
                 let rid = arg_response(&self.project, a, "response")?;
                 let formula = a.get("formula").and_then(|v| v.as_str()).map(String::from);
                 let tr = a.get("transform").and_then(|v| v.as_str()).map(String::from);
+                let dispersion = match a.get("dispersion") {
+                    None => None,
+                    Some(v) => Some(v.as_str().ok_or("'dispersion' must be a formula")?.to_string()),
+                };
                 let hier = opt_bool(a, "hierarchy", false);
                 let family_args = ["distribution", "link", "trials", "quasi", "firth"].iter().any(|k| a.contains_key(*k));
                 let random_blocks = match a.get("random_blocks") {
@@ -639,8 +644,34 @@ impl Engine {
                             return Err("transforms apply to responses with the normal distribution".into());
                         }
                     }
+                    // Variance model: normal responses, no block or
+                    // whole-plot factors (random effects).
+                    let disp_specs = match &dispersion {
+                        Some(f) if !f.trim().is_empty() => {
+                            let mut dt = parse_formula(p, f)?;
+                            if hier {
+                                dt = crate::model::terms::complete_hierarchy(&dt);
+                            }
+                            dt.retain(|t| !t.is_intercept());
+                            if let Some(t) = dt.iter().find(|t| t.factors().any(|fi| matches!(p.factors[fi].role, Role::Block | Role::WholePlot))) {
+                                return Err(format!("the variance model cannot contain block or whole-plot factors ({})", term_label(p, t)));
+                            }
+                            if !dt.is_empty() && !fam.is_normal() {
+                                return Err("a variance model applies to responses with the normal distribution".into());
+                            }
+                            Some(crate::model::terms::to_specs(p, &dt))
+                        }
+                        Some(_) => Some(Vec::new()),
+                        None => None,
+                    };
                     set_model(p, rid, &terms, transform);
                     if let Some(m) = p.models.get_mut(&rid) {
+                        if let Some(d) = disp_specs {
+                            m.dispersion = d;
+                        }
+                        if !fam.is_normal() {
+                            m.dispersion.clear();
+                        }
                         m.family = fam;
                         if let Some(rb) = random_blocks {
                             m.random_blocks = rb;
@@ -1344,7 +1375,8 @@ impl Engine {
             .map(|f| json!({ "id": f.id.to_string(), "name": f.name, "units": f.units, "sd": sim.sd.get(&f.id).map(|v| num(*v, 6)).unwrap_or_default() }))
             .collect();
         let simulation = json!({ "factors": variation, "coefficients": sim.coefficients, "error": sim.error, "runs": sim.runs });
-        json!({ "env": env, "fixed": fixed, "goals": goals, "simulation": simulation })
+        let criterion = if p.optimize.criterion == SearchCriterion::Probability { "probability" } else { "desirability" };
+        json!({ "env": env, "fixed": fixed, "goals": goals, "simulation": simulation, "criterion": criterion })
     }
 
     /// Table of candidate models for a response, ranked by `rank`.
@@ -1514,7 +1546,7 @@ impl Engine {
     }
 
     fn optimize_run(&mut self, a: &Map<String, Json>) -> R {
-        if a.contains_key("env") || a.contains_key("fixed") {
+        if a.contains_key("env") || a.contains_key("fixed") || a.contains_key("criterion") {
             let s = parse_opt_settings(&self.project, a)?;
             if s != self.project.optimize {
                 self.mutate(|p| {
@@ -1542,6 +1574,10 @@ impl Engine {
             cols.push(r.name.clone());
             if robust {
                 cols.push(format!("{} SD", r.name));
+            }
+            // A variance model predicts the spread of single runs.
+            if m.fit.dispersion.is_some() {
+                cols.push(format!("{} run SD", r.name));
             }
         }
         // Predictions within 1e-9 of 0, relative to the observed scale of the
@@ -1591,10 +1627,24 @@ impl Engine {
             }
             let (_, joint) = prob.goal_probabilities(&listed);
             row.insert(2, if joint.is_finite() { format::fixed(joint, 4) } else { "—".to_string() });
-            for ((mean, sd, _), &scale) in e.responses.iter().zip(&scales) {
+            // The probability criterion's optimum is not stationary in the
+            // desirability and the predictions, so they are those of the
+            // setting as listed too.
+            let listed_e;
+            let e = if prob.probability {
+                listed_e = prob.evaluate(&listed);
+                row[1] = format::fixed(listed_e.d, 4);
+                &listed_e
+            } else {
+                e
+            };
+            for (((mean, sd, _), &scale), m) in e.responses.iter().zip(&scales).zip(&prob.models) {
                 row.push(num(snap(*mean, scale), 5));
                 if robust {
                     row.push(num(snap(*sd, scale), 4));
+                }
+                if m.fit.dispersion.is_some() {
+                    row.push(num(m.fit.run_variance_at(&listed).sqrt(), 4));
                 }
             }
             t.push(row, &i.to_string(), if i == 0 { "good" } else { "" });
@@ -1610,6 +1660,9 @@ impl Engine {
                 "Robust optimisation: desirability averaged over {} combinations of the random environmental and noise factors.",
                 prob.scenarios.len()
             ));
+        }
+        if prob.probability {
+            notes.push("Ranked by the probability that a run meets all goals (desirability breaks ties).".into());
         }
         if sols.first().is_some_and(|s| s.1.d == 0.0) {
             notes.push("No setting satisfies all goals; the table lists the closest settings. Widen the limits on the Responses page.".into());
@@ -1635,8 +1688,13 @@ impl Engine {
         let band = if robust { results::Band::None } else { results::Band::parse(opt_str(a, "band", "none"))? };
         let mut rows: Vec<Vec<Plot>> = Vec::new();
         let nr = prob.models.len();
-        let mut curves: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); nr + 1];
-        let mut bands: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); nr];
+        // Rows: the responses, the run SD of the responses with a variance
+        // model, and the desirability last.
+        let dmods: Vec<usize> = (0..nr).filter(|&k| prob.models[k].fit.dispersion.is_some()).collect();
+        let last = nr + dmods.len();
+        let z = crate::stats::normal_quantile(0.975);
+        let mut curves: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); last + 1];
+        let mut bands: Vec<Vec<(Vec<f64>, Vec<f64>)>> = vec![Vec::new(); last];
         for &fi in &dec {
             let mix_pos = prob.mixture.iter().position(|&f| f == fi);
             let sweep: Vec<Coded> = match &p.factors[fi].kind {
@@ -1651,9 +1709,9 @@ impl Engine {
                 _ => (0..31).map(|i| Coded::Num(-1.0 + 2.0 * i as f64 / 30.0)).collect(),
             };
             let mut xs = Vec::new();
-            let mut ys = vec![Vec::new(); nr + 1];
-            let mut los = vec![Vec::new(); nr];
-            let mut his = vec![Vec::new(); nr];
+            let mut ys = vec![Vec::new(); last + 1];
+            let mut los = vec![Vec::new(); last];
+            let mut his = vec![Vec::new(); last];
             for c in sweep {
                 let mut q = pt.clone();
                 match mix_pos {
@@ -1672,22 +1730,36 @@ impl Engine {
                     los[k].push(lo);
                     his[k].push(hi);
                 }
-                ys[nr].push(e.d);
+                for (j, &k) in dmods.iter().enumerate() {
+                    let dm = prob.models[k].fit.dispersion.as_ref().expect("a variance model");
+                    let (lv, se) = dm.log_var(&q).unwrap_or((f64::NAN, f64::NAN));
+                    ys[nr + j].push((lv / 2.0).exp());
+                    let (lo, hi) = if band == results::Band::None { (f64::NAN, f64::NAN) } else { (((lv - z * se) / 2.0).exp(), ((lv + z * se) / 2.0).exp()) };
+                    los[nr + j].push(lo);
+                    his[nr + j].push(hi);
+                }
+                ys[last].push(e.d);
             }
-            for k in 0..=nr {
+            for k in 0..=last {
                 curves[k].push((xs.clone(), ys[k].clone()));
             }
-            for k in 0..nr {
+            for k in 0..last {
                 bands[k].push((std::mem::take(&mut los[k]), std::mem::take(&mut his[k])));
             }
         }
-        for k in 0..=nr {
+        for k in 0..=last {
             let mut all: Vec<f64> = curves[k].iter().flat_map(|c| c.1.clone()).collect();
-            if k < nr {
+            if k < last {
                 all.extend(bands[k].iter().flat_map(|(lo, hi)| lo.iter().chain(hi)).filter(|v| v.is_finite()));
             }
-            let yax = if k == nr { nice_axis(0.0, 1.0, 3, true) } else { data_axis(&all, 4) };
-            let label = if k == nr { "Desirability".to_string() } else { p.responses[prob.models[k].index].name.clone() };
+            let yax = if k == last { nice_axis(0.0, 1.0, 3, true) } else { data_axis(&all, 4) };
+            let label = if k == last {
+                "Desirability".to_string()
+            } else if k >= nr {
+                format!("{} run SD", p.responses[prob.models[dmods[k - nr]].index].name)
+            } else {
+                p.responses[prob.models[k].index].name.clone()
+            };
             let mut row = Vec::new();
             for (j, &fi) in dec.iter().enumerate() {
                 let (xs, ys) = &curves[k][j];
@@ -1696,7 +1768,7 @@ impl Engine {
                 v.dashed = true;
                 let stepped = matches!(p.factors[fi].kind, FactorKind::Categorical { .. } | FactorKind::Discrete { .. });
                 let kind = if stepped { "linepoints" } else { "line" };
-                let band_s = if k < nr { results::band_series(band, xs, bands[k][j].0.clone(), bands[k][j].1.clone(), stepped, 0) } else { None };
+                let band_s = if k < last { results::band_series(band, xs, bands[k][j].0.clone(), bands[k][j].1.clone(), stepped, if k >= nr { 1 } else { 0 }) } else { None };
                 let x = match &p.factors[fi].kind {
                     FactorKind::Categorical { levels } => crate::plot::category_axis(levels),
                     _ => {
@@ -1705,11 +1777,11 @@ impl Engine {
                     }
                 };
                 row.push(Plot {
-                    x_label: if k == nr { p.factors[fi].name.clone() } else { String::new() },
+                    x_label: if k == last { p.factors[fi].name.clone() } else { String::new() },
                     y_label: if j == 0 { label.clone() } else { String::new() },
                     x,
                     y: yax.clone(),
-                    series: band_s.into_iter().chain([Series::new("", kind, xs.clone(), ys.clone(), if k == nr { 2 } else { 0 }), v]).collect(),
+                    series: band_s.into_iter().chain([Series::new("", kind, xs.clone(), ys.clone(), if k == last { 2 } else if k >= nr { 1 } else { 0 }), v]).collect(),
                     kind: "xy",
                     note: p.factors[fi].id.to_string(),
                     ..Default::default()
@@ -1849,7 +1921,14 @@ fn histogram(sorted: &[f64], label: &str, limits: Option<(f64, f64)>, unit: bool
 }
 
 fn parse_opt_settings(p: &Project, a: &Map<String, Json>) -> Result<OptimizeSettings, String> {
-    let mut s = OptimizeSettings { simulation: p.optimize.simulation.clone(), ..Default::default() };
+    let mut s = OptimizeSettings { simulation: p.optimize.simulation.clone(), criterion: p.optimize.criterion, ..Default::default() };
+    if let Some(c) = a.get("criterion") {
+        s.criterion = match c.as_str() {
+            Some("desirability") => SearchCriterion::Desirability,
+            Some("probability") => SearchCriterion::Probability,
+            _ => return Err("criterion must be desirability or probability".into()),
+        };
+    }
     if let Some(Json::Object(env)) = a.get("env") {
         for (k, v) in env {
             let Ok(id) = k.parse::<u64>() else { continue };

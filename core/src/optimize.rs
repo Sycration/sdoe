@@ -193,6 +193,8 @@ pub struct Problem<'a> {
     blocks: Vec<Vec<(usize, Coded)>>,
     /// Constraints of the region; the search stays inside it.
     pub cons: crate::constraint::CodedConstraints,
+    /// The search maximises the probability of meeting every goal.
+    pub probability: bool,
 }
 
 /// Levels of the discrete and categorical decision factors for one search.
@@ -430,7 +432,8 @@ impl<'a> Problem<'a> {
             }
         }
         let cons = crate::constraint::CodedConstraints::new(p);
-        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, random: random_dists, mix_sum: mix_sum.max(0.0), blocks, cons })
+        let probability = settings.criterion == crate::project::SearchCriterion::Probability;
+        Ok(Problem { p, models, cont, discrete, cats, mixture, unused, base, scenarios, random: random_dists, mix_sum: mix_sum.max(0.0), blocks, cons, probability })
     }
 
     /// Prediction of one response on the original scale. With block factors
@@ -518,7 +521,7 @@ impl<'a> Problem<'a> {
     pub fn prediction(&self, mi: usize, pt: &[Option<Coded>], alpha: f64) -> Option<crate::model::fit::Prediction> {
         let m = &self.models[mi];
         let row = self.model_row(m, &mut pt.to_vec())?;
-        Some(m.fit.predict_row_interval(&row, alpha))
+        Some(m.fit.predict_row_interval(&row, pt, alpha))
     }
 
     /// Probability that a new run at `pt` lies within the limits of each
@@ -541,7 +544,7 @@ impl<'a> Problem<'a> {
                     probs[mi] = f64::NAN;
                     continue;
                 };
-                let pr = self.model_row(m, &mut q).map_or(f64::NAN, |row| m.fit.predictive(&row).prob_between(lo, hi));
+                let pr = self.model_row(m, &mut q).map_or(f64::NAN, |row| m.fit.predictive(&row, &q).prob_between(lo, hi));
                 probs[mi] += w * pr;
                 all *= pr;
             }
@@ -592,11 +595,11 @@ impl<'a> Problem<'a> {
                         f[(r, c)] = vecs[(r, c)] * sv;
                     }
                 }
-                let df = if m.fit.glm.is_none() && m.fit.mixed.is_none() { m.fit.df_resid } else { f64::INFINITY };
+                let df = if m.fit.glm.is_none() && m.fit.mixed.is_none() && m.fit.dispersion.is_none() { m.fit.df_resid } else { f64::INFINITY };
                 (beta, f, df)
             })
             .collect();
-        let run_models: Vec<crate::uncertainty::RunModel> = self.models.iter().map(|m| m.fit.run_model()).collect();
+        let run_models: Vec<crate::uncertainty::RunModel> = self.models.iter().map(|m| m.fit.run_model_at(pt)).collect();
         let nm = self.models.len();
         let mut responses = vec![Vec::with_capacity(s.runs); nm];
         let mut d = Vec::with_capacity(s.runs);
@@ -628,7 +631,9 @@ impl<'a> Problem<'a> {
                 ys[mi] = match self.model_row(m, &mut q) {
                     Some(row) => {
                         let eta: f64 = m.fit.decomp.kept.iter().zip(&b).map(|(&c, bc)| row[c] * bc).sum();
-                        match run_models[mi] {
+                        // With a variance model the spread of runs depends on the point.
+                        let rm = if m.fit.dispersion.is_some() { m.fit.run_model_at(&q) } else { run_models[mi] };
+                        match rm {
                             rm if s.error && !matches!(rm, crate::uncertainty::RunModel::None) => rm.sample(eta, &mut rng),
                             _ => m.fit.response(eta),
                         }
@@ -650,6 +655,14 @@ impl<'a> Problem<'a> {
             return -1.0 - self.cons.violation(pt);
         }
         let e = self.evaluate(pt);
+        if self.probability {
+            // The probability, with the desirability as a tie-breaker (and
+            // a slope where the probability is flat at 0 or 1).
+            let pj = self.goal_probabilities(pt).1;
+            if pj.is_finite() {
+                return pj + 1e-4 * rank(e.d, e.soft);
+            }
+        }
         rank(e.d, e.soft)
     }
 

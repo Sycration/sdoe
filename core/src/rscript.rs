@@ -151,8 +151,9 @@ fn transform_parts(t: Transform, y: &str) -> (String, Option<String>, String, St
 fn goal_at_centre(p: &Project, fit: &Fit) -> Option<((f64, f64), f64)> {
     let i = p.response_index(fit.input.response_id)?;
     let lim = crate::optimize::spec_for(p, i, fit).limits()?;
-    let row = fit.layout().row(&center_point(p))?;
-    let pr = fit.predictive(&row).prob_between(lim.0, lim.1);
+    let at = center_point(p);
+    let row = fit.layout().row(&at)?;
+    let pr = fit.predictive(&row, &at).prob_between(lim.0, lim.1);
     pr.is_finite().then_some((lim, pr))
 }
 
@@ -495,7 +496,7 @@ const ANALYSE: &str = r#"# validate() gives the errors of predicting runs that a
 # runs the fit leaves out), each fold refitted without its runs on the data
 # of the fit (a negative binomial with its own theta), and the runs with
 # status Validation and Test predicted by the fit.
-validate <- function(fit, folds, inverse = identity) {
+validate <- function(fit, folds, inverse = identity, fitter = NULL) {
   d <- eval(fit$call$data, globalenv())
   rows <- as.integer(rownames(d))
   ok <- !is.na(folds$loo[rows])
@@ -520,14 +521,21 @@ validate <- function(fit, folds, inverse = identity) {
     if (is.matrix(y)) y[, 1] / rowSums(y) else if (inherits(fit, "glm")) y else inverse(y)
   }
   y <- obs(d)
-  # A fold whose fit cannot estimate every coefficient of the fit gives NA.
+  # `fitter` fits the model to a data frame and gives the number of
+  # estimated coefficients and a predictor; a fold whose fit cannot
+  # estimate every coefficient of the fit gives NA.
   estimated <- function(m) sum(!is.na(if (inherits(m, "lme")) nlme::fixef(m) else coef(m)))
+  if (is.null(fitter)) fitter <- function(sub) {
+    m <- refit(sub)
+    list(n = estimated(m), predict = function(nd) pred(m, nd))
+  }
+  full <- fitter(d)
   cv <- function(f) {
     p <- rep(NA_real_, nrow(d))
     for (k in unique(f)) {
-      m <- tryCatch(refit(d[f != k, , drop = FALSE]), error = function(e) NULL)
-      if (is.null(m) || estimated(m) < estimated(fit)) return(NA)
-      p[f == k] <- pred(m, d[f == k, , drop = FALSE])
+      m <- tryCatch(fitter(d[f != k, , drop = FALSE]), error = function(e) NULL)
+      if (is.null(m) || m$n < full$n) return(NA)
+      p[f == k] <- m$predict(d[f == k, , drop = FALSE])
     }
     sqrt(mean((y - p)^2))
   }
@@ -537,7 +545,7 @@ validate <- function(fit, folds, inverse = identity) {
     nd <- coded[status == s, , drop = FALSE]
     if (nrow(nd) == 0) next
     o <- obs(nd)
-    p <- suppressWarnings(pred(fit, nd))
+    p <- suppressWarnings(full$predict(nd))
     ok <- is.finite(o) & is.finite(p)
     if (!any(ok)) next
     o <- o[ok]
@@ -945,6 +953,107 @@ analyse_mixed <- function(fit, random, at, inverse = identity, goal = NULL, fold
   cat("\nF tests (Satterthwaite denominator df)\n")
   print(signif(as.matrix(anova), 6), na.print = "")
   cat("\nCoefficients (coded units) with 95% confidence intervals\n")
+  print(signif(coefficients, 6), na.print = "")
+  cat("\nPrediction at the centre point with 95% confidence and prediction intervals\n")
+  print(signif(prediction, 6))
+  invisible(list(stats = stats, anova = anova, coefficients = coefficients, prediction = prediction))
+}
+"#;
+
+const ANALYSE_DGLM: &str = r#"# analyse_dglm() fits a normal model with a variance model (the log of the
+# variance as a linear model `zformula`) by REML with statmod::remlscore(),
+# on the model matrix and response of the lm fit `fit`, and prints the
+# statistics, the Wald chi-square tests and the coefficients of both parts
+# as sdoe reports them (rows of the variance model start with "var:").
+# Intervals and p_goal use the normal distribution: the variances count as
+# known.
+# - remlfit() runs statmod::remlscore() and then undamped Fisher scoring
+#   steps (score and information of the REML criterion from the QR
+#   decomposition of the weighted fit) to the zero of the score: remlscore
+#   stops on the decrease of the criterion, which fixes the estimates only to
+#   the square root of its rounding.
+remlfit <- function(y, X, Z) {
+  r <- statmod::remlscore(y, X, Z, tol = 1e-14, maxit = 500)
+  gam <- r$gamma
+  n <- length(y)
+  state <- function(gam) {
+    phi <- drop(exp(Z %*% gam))
+    fm <- lm.wfit(X, y, 1 / phi)
+    Q <- qr.Q(fm$qr)
+    H <- Q %*% t(Q)
+    list(phi = phi, fm = fm, H = H, d = fm$residuals^2,
+         info = crossprod(Z, (diag(n) - H)^2 %*% Z) / 2)
+  }
+  s <- state(gam)
+  for (it in 1:20) {
+    step <- drop(solve(s$info, crossprod(Z, s$d / s$phi - (1 - diag(s$H))) / 2))
+    gam <- gam + step
+    s <- state(gam)
+    if (max(abs(step)) < 1e-13 * (1 + max(abs(gam)))) break
+  }
+  list(beta = s$fm$coefficients, cov.beta = chol2inv(qr.R(s$fm$qr)), gamma = gam,
+       cov.gam = solve(s$info), phi = s$phi, mu = drop(X %*% s$fm$coefficients),
+       deviance = sum(s$d / s$phi) + sum(log(s$phi)) + n * log(2 * pi) + 2 * log(prod(abs(diag(s$fm$qr$qr)))))
+}
+
+analyse_dglm <- function(fit, zformula, at, inverse = identity, goal = NULL, folds = NULL) {
+  mf <- model.frame(fit)
+  d <- eval(fit$call$data, globalenv())[rownames(mf), , drop = FALSE]
+  X <- model.matrix(fit)
+  y <- model.response(mf)
+  Z <- model.matrix(zformula, d)
+  r <- remlfit(y, X, Z)
+  names(r$gamma) <- colnames(Z)
+  names(r$beta) <- colnames(X)
+  n <- length(y)
+  k <- ncol(X) + ncol(Z)
+  ml <- sum((y - r$mu)^2 / r$phi) + sum(log(r$phi)) + n * log(2 * pi)
+  stats <- c(runs = n, mean = mean(inverse(y)), reml = r$deviance,
+             aicc = if (n - k - 1 > 0) ml + 2 * k + 2 * k * (k + 1) / (n - k - 1) else NaN,
+             bic = ml + k * log(n))
+  if (!is.null(folds)) {
+    tt <- delete.response(terms(fit))
+    xnew <- function(nd) model.matrix(tt, model.frame(tt, nd, na.action = na.pass))
+    fitter <- function(sub) {
+      Xs <- model.matrix(terms(fit), sub)
+      if (qr(Xs)$rank < ncol(Xs)) stop("rank")
+      rs <- remlfit(model.response(model.frame(formula(fit), sub)), Xs, model.matrix(zformula, sub))
+      list(n = ncol(Xs), predict = function(nd) inverse(drop(xnew(nd) %*% rs$beta)))
+    }
+    stats <- c(stats, validate(fit, folds, inverse, fitter))
+  }
+  test <- function(b, C, cols) {
+    chi <- drop(t(b[cols]) %*% solve(C[cols, cols, drop = FALSE], b[cols]))
+    c(df = length(cols), chisq = chi, p = pchisq(chi, length(cols), lower.tail = FALSE))
+  }
+  tests <- function(b, C, M, tl, prefix) {
+    a <- attr(M, "assign")
+    rows <- list()
+    rows[[paste0(prefix, "Model")]] <- test(b, C, which(a > 0))
+    for (t in seq_along(tl)) rows[[paste0(prefix, tl[t])]] <- test(b, C, which(a == t))
+    do.call(rbind, rows)
+  }
+  anova <- as.data.frame(rbind(tests(r$beta, r$cov.beta, X, attr(terms(fit), "term.labels"), ""),
+                               tests(r$gamma, r$cov.gam, Z, attr(terms(zformula), "term.labels"), "var:")))
+  q <- qnorm(0.975)
+  coefs <- function(b, se) cbind(estimate = b, se = se, z = b / se, p = 2 * pnorm(-abs(b / se)), lwr = b - q * se, upr = b + q * se)
+  vc <- coefs(r$gamma, sqrt(diag(r$cov.gam)))
+  rownames(vc) <- paste0("var:", colnames(Z))
+  coefficients <- rbind(coefs(r$beta, sqrt(diag(r$cov.beta))), vc)
+  x0 <- drop(model.matrix(delete.response(terms(fit)), at))
+  z0 <- drop(model.matrix(zformula, at))
+  yh <- sum(x0 * r$beta)
+  se <- sqrt(drop(t(x0) %*% r$cov.beta %*% x0))
+  sp <- sqrt(se^2 + exp(sum(z0 * r$gamma)))
+  prediction <- c(y = inverse(yh), ci = range(inverse(yh + c(-1, 1) * q * se)),
+                  pi = range(inverse(yh + c(-1, 1) * q * sp)))
+  if (!is.null(goal)) prediction["p_goal"] <- goal_prob(inverse, yh, sp, Inf, goal)
+
+  cat("\nStatistics\n")
+  print(signif(stats, 6))
+  cat("\nWald chi-square tests (mean, then variance model)\n")
+  print(signif(as.matrix(anova), 6), na.print = "")
+  cat("\nCoefficients (coded units; var: log of the variance) with 95% confidence intervals\n")
   print(signif(coefficients, 6), na.print = "")
   cat("\nPrediction at the centre point with 95% confidence and prediction intervals\n")
   print(signif(prediction, 6))
@@ -1542,6 +1651,65 @@ fn reference_glm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str)
     out.push_str(")\n");
 }
 
+/// Engine reference values of a model with a variance model, in the layout
+/// of `analyse_dglm()`.
+fn reference_dglm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str, col_names: &[String], term_labels: &[Option<String>]) {
+    let dm = fit.dispersion.as_ref().expect("a variance model");
+    let mut stats = vec![
+        ("runs".to_string(), fit.n as f64),
+        ("mean".into(), fit.mean_y),
+        ("reml".into(), dm.reml),
+        ("aicc".into(), fit.aicc),
+        ("bic".into(), fit.bic),
+    ];
+    stats.extend(validation_stats(p, fit));
+    let all: Vec<usize> = (0..dm.layout.terms.len()).collect();
+    let (_, zcols, zlabels) = r_terms(p, n, &dm.layout, &all);
+    let _ = writeln!(out, "sdoe${var} <- list(");
+    vector(out, "  stats = ", &stats, ",\n");
+    let mut rows: Vec<(String, &AnovaRow)> = vec![("Model".into(), &fit.model_row)];
+    for r in &fit.anova {
+        if let Some(l) = r.term.and_then(|ti| term_labels[ti].clone()) {
+            rows.push((l, r));
+        }
+    }
+    rows.push(("var:Model".into(), &dm.model_row));
+    for r in &dm.anova {
+        if let Some(l) = r.term.and_then(|ti| zlabels[ti].clone()) {
+            rows.push((format!("var:{l}"), r));
+        }
+    }
+    out.push_str("  anova = list(\n");
+    let col = |f: &dyn Fn(&AnovaRow) -> f64| rows.iter().map(|(k, r)| (k.clone(), f(r))).collect::<Vec<_>>();
+    vector(out, "    df = ", &col(&|r| r.df), ",\n");
+    vector(out, "    chisq = ", &col(&|r| r.f), ",\n");
+    vector(out, "    p = ", &col(&|r| r.p), "\n");
+    out.push_str("  ),\n");
+    let z = stats::normal_quantile(0.975);
+    let mut coef: Vec<(String, f64, f64, f64, f64)> = col_names.iter().enumerate().filter(|(i, _)| !fit.aliased[*i]).map(|(i, k)| (k.clone(), fit.coef[i], fit.se[i], fit.t[i], fit.p[i])).collect();
+    coef.extend(zcols.iter().enumerate().filter(|(i, _)| dm.coef[*i].is_finite()).map(|(i, k)| (format!("var:{k}"), dm.coef[i], dm.se[i], dm.z[i], dm.p[i])));
+    let pick = |f: &dyn Fn(&(String, f64, f64, f64, f64)) -> f64| coef.iter().map(|c| (c.0.clone(), f(c))).collect::<Vec<_>>();
+    out.push_str("  coefficients = list(\n");
+    vector(out, "    estimate = ", &pick(&|c| c.1), ",\n");
+    vector(out, "    se = ", &pick(&|c| c.2), ",\n");
+    vector(out, "    z = ", &pick(&|c| c.3), ",\n");
+    vector(out, "    p = ", &pick(&|c| c.4), ",\n");
+    vector(out, "    lwr = ", &pick(&|c| c.1 - z * c.2), ",\n");
+    vector(out, "    upr = ", &pick(&|c| c.1 + z * c.2), "\n");
+    out.push_str("  )");
+    match fit.predict_point(&center_point(p), 0.05) {
+        Some(pr) => {
+            out.push_str(",\n");
+            let items = [("y", pr.y), ("ci1", pr.ci.0), ("ci2", pr.ci.1), ("pi1", pr.pi.0), ("pi2", pr.pi.1)];
+            let mut items: Vec<(String, f64)> = items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+            items.extend(goal_at_centre(p, fit).map(|(_, pg)| ("p_goal".to_string(), pg)));
+            vector(out, "  prediction = ", &items, "\n");
+        }
+        None => out.push('\n'),
+    }
+    out.push_str(")\n");
+}
+
 /// Grouping column in `coded` of a random factor.
 fn group_column(n: &Names, f: usize) -> String {
     format!("grp_{}", n.factors[f])
@@ -1729,6 +1897,10 @@ pub fn script(p: &Project) -> String {
         out.push('\n');
         out.push_str(ANALYSE_MIXED);
     }
+    if fits.iter().any(|f| f.as_ref().is_ok_and(|f| f.dispersion.is_some())) {
+        out.push('\n');
+        out.push_str(ANALYSE_DGLM);
+    }
 
     let mut fitted: Vec<(usize, Fit, Vec<String>, Vec<Option<String>>)> = Vec::new();
     for (i, r) in p.responses.iter().enumerate() {
@@ -1771,6 +1943,23 @@ pub fn script(p: &Project) -> String {
         };
         let _ = writeln!(out, "fit_{var} <- lm(\n  {},\n  data = {data}\n)", m.formula.replace('\n', "\n  "));
         let _ = writeln!(out, "cat(\"\\n==\", {}, \"==\\n\")", string(&with_units(&r.name, &r.units)));
+        if let Some(dm) = &fit.dispersion {
+            // Variance model: the lm fit carries the mean model's data and
+            // model matrix for statmod::remlscore().
+            let all: Vec<usize> = (0..dm.layout.terms.len()).collect();
+            let (zrhs, _, _) = r_terms(p, &n, &dm.layout, &all);
+            let _ = writeln!(out, "# Variance model in sdoe: log(variance) ~ {}", comment(&format_formula(p, &dm.layout.terms)));
+            let zf = if zrhs.is_empty() { "~ 1".to_string() } else { wrap("~ ", &zrhs, " + ", 4, "") };
+            let mut args = vec![format!("fit_{var}"), zf, "at = code(centre)".to_string()];
+            if inverse != "identity" {
+                args.push(format!("inverse = {inverse}"));
+            }
+            args.extend(goal_arg(p, &fit));
+            args.extend(folds_arg(p, &fit));
+            out.push_str(&wrap(&format!("res_{var} <- analyse_dglm("), &args, ", ", 2, ")\n"));
+            fitted.push((i, fit, col_names, term_labels));
+            continue;
+        }
         let mut args = vec![format!("fit_{var}"), "at = code(centre)".to_string(), "points = points".to_string()];
         if inverse != "identity" {
             args.push(format!("inverse = {inverse}"));
@@ -1794,6 +1983,8 @@ pub fn script(p: &Project) -> String {
                 reference_glm(&mut out, p, &n, fit, &n.responses[*i]);
             } else if fit.mixed.is_some() {
                 reference_mixed(&mut out, p, &n, fit, &n.responses[*i], col_names, term_labels);
+            } else if fit.dispersion.is_some() {
+                reference_dglm(&mut out, p, &n, fit, &n.responses[*i], col_names, term_labels);
             } else {
                 reference(&mut out, p, fit, &n.responses[*i], col_names, term_labels);
             }

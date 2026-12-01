@@ -395,7 +395,25 @@ Item {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Response transform")
             }
-            Item { Layout.fillWidth: true }
+            Label {
+                visible: dispersionField.visible
+                text: qsTr("log σ² =")
+            }
+            TextField {
+                id: dispersionField
+                visible: !page.model || page.model.distribution === "Normal"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 120
+                placeholderText: qsTr("Variance model (log σ²)")
+                text: page.model ? page.model.dispersion : ""
+                onAccepted: {
+                    if (Api.call("model.set", { response: page.rid, dispersion: text, hierarchy: hierarchy.checked }) !== undefined && page.model)
+                        text = page.model.dispersion
+                }
+                ToolTip.visible: hovered
+                ToolTip.delay: 800
+                ToolTip.text: qsTr("Terms for the log of the run-to-run variance, e.g. A + B; empty for a constant variance. Press Enter to apply.")
+            }
         }
 
         SplitView {
@@ -494,7 +512,7 @@ Item {
                     }
                     Label {
                         visible: page.fit !== null
-                        text: !page.fit ? qsTr("Analysis of variance") : page.fit.anova.columns[1] === "Deviance" ? qsTr("Analysis of deviance") : page.fit.anova.columns[1] === "Num df" ? qsTr("F tests") : qsTr("Analysis of variance")
+                        text: !page.fit ? qsTr("Analysis of variance") : page.fit.anova.columns[1] === "Deviance" ? qsTr("Analysis of deviance") : page.fit.anova.columns[1] === "Num df" ? qsTr("F tests") : page.fit.anova.columns[2] === "Chi-square" ? qsTr("Wald tests of the mean") : qsTr("Analysis of variance")
                         font.bold: true
                         Layout.topMargin: 6
                     }
@@ -505,6 +523,26 @@ Item {
                         table: page.fit ? page.fit.anova : null
                         rowActionText: qsTr("Remove term")
                         onRowAction: (row, tag) => Api.call("model.remove_term", { response: page.rid, term: tag })
+                    }
+                    Label {
+                        visible: !!(page.fit && page.fit.dispersion)
+                        text: qsTr("Variance model: log σ² = %1").arg(page.fit && page.fit.dispersion ? (page.fit.dispersion.formula || "1") : "")
+                        font.bold: true
+                        Layout.topMargin: 6
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                    }
+                    ResultTable {
+                        visible: !!(page.fit && page.fit.dispersion)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        table: page.fit && page.fit.dispersion ? page.fit.dispersion.coefficients : null
+                    }
+                    ResultTable {
+                        visible: !!(page.fit && page.fit.dispersion)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        table: page.fit && page.fit.dispersion ? page.fit.dispersion.tests : null
                     }
                     RowLayout {
                         visible: page.fit !== null

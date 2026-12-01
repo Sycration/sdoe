@@ -1,5 +1,6 @@
 //! Statistical modelling: terms, fitting, selection, effects and equations.
 
+pub mod dglm;
 pub mod effects;
 pub mod equation;
 pub mod fit;

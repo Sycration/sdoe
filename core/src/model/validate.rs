@@ -90,7 +90,7 @@ pub fn cross_validate(p: &Project, rid: u64, terms: &[Term], tr: Transform, full
     let mut pred = vec![f64::NAN; rows.len()];
     // Leave-one-out of a linear model without random factors: the closed
     // form from the leverages.
-    if nf == rows.len() && full.glm.is_none() && full.mixed.is_none() {
+    if nf == rows.len() && full.glm.is_none() && full.mixed.is_none() && full.dispersion.is_none() {
         pred = full.loo_predictions();
     } else {
         let mut q = p.clone();
@@ -265,7 +265,7 @@ pub fn average_point(set: &[(Fit, f64, Vec<Term>)], point: &[Option<crate::proje
     let mut parts = Vec::with_capacity(set.len());
     for (f, w, _) in set {
         let row = f.layout().row(point)?;
-        parts.push((*w, f.scale_interval(&row, alpha)));
+        parts.push((*w, f.scale_interval(&row, point, alpha)));
     }
     let ybar: f64 = parts.iter().map(|(w, (y, _, _))| w * y).sum();
     let z = crate::stats::normal_quantile(1.0 - alpha / 2.0);

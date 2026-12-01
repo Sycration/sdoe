@@ -416,7 +416,9 @@ fn convert_runs(p: &mut Project, fi: usize) {
         let terms = from_specs(p, &spec.terms);
         let ok: Vec<_> = terms.into_iter().filter(|t| crate::model::terms::validate_term(p, t).is_ok()).collect();
         let s = crate::model::terms::to_specs(p, &ok);
-        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone(), random_blocks: spec.random_blocks });
+        let disp: Vec<_> = from_specs(p, &spec.dispersion).into_iter().filter(|t| crate::model::terms::validate_term(p, t).is_ok()).collect();
+        let dispersion = crate::model::terms::to_specs(p, &disp);
+        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone(), random_blocks: spec.random_blocks, dispersion });
     }
 }
 
@@ -799,6 +801,7 @@ pub fn delete_rows(p: &mut Project, name: &str, rows: &[usize]) -> Result<(), St
                 }
                 for spec in p.models.values_mut() {
                     spec.terms.retain(|t| !t.0.iter().any(|(f, _)| *f == id));
+                    spec.dispersion.retain(|t| !t.0.iter().any(|(f, _)| *f == id));
                 }
                 if let Some(d) = &mut p.design {
                     d.model.retain(|t| !t.0.iter().any(|(f, _)| *f == id));

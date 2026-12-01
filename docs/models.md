@@ -14,6 +14,7 @@ Each response has its own model: a list of terms and a response transform. The t
 - [Coded and actual units](#coded-and-actual-units)
 - [Response transforms](#response-transforms)
 - [Response distributions (generalised linear models)](#response-distributions-generalised-linear-models)
+- [Variance models](#variance-models)
 - [Model selection](#model-selection)
 - [Automatic model and transform search](#automatic-model-and-transform-search)
 - [Comparing models](#comparing-models)
@@ -328,6 +329,31 @@ Power 0.5     Ester yield^0.5 = 9.45988 + 0.107286 * A + 0.0956103 * B
 ```
 
 The prediction at the centre of the design is 89.4663 for `Ln` with a 95% prediction interval of 85.547 to 93.565.
+
+## Variance models
+
+A normal model assumes that every run varies by the same amount around its mean. Often the spread depends on the settings: tablets vary more in weight at a high press speed, a coating is more uneven at a low viscosity. A variance model describes this: the log of the variance of a run is a linear model of the factors,
+
+```
+y = x'β + e,   e normal with variance σ²(x),   log σ²(x) = γ0 + γ1 A + …
+```
+
+(a double generalised linear model). Robust design aims at settings with a small σ²(x) and a mean on target; the variance model gives both from one experiment, with tests and intervals, where the Taguchi signal-to-noise ratios ([analysis.md](analysis.md#robustness-tab-signal-to-noise)) give a statistic per group of runs.
+
+Enter the terms in the **Variance model (log σ²)** field of the Analysis page, next to the transform, and press Enter. The formula language is that of the mean model; the intercept is always included, and an empty field (or `1`) is a constant variance, the ordinary model. With **Hierarchical** checked, lower-order terms are added as for the mean model. Restrictions:
+
+- Normal responses only (with any transform: the variance model then describes the transformed response). Choosing another distribution clears the variance model.
+- No block or whole-plot factors in the variance model, and no random effects (whole plots, random blocks) in the same model.
+
+Fitting, as in Smyth's `statmod::remlscore` (R):
+
+- The mean coefficients are weighted least squares estimates with the weight 1 / σ²(x) of each run.
+- The variance coefficients are restricted maximum likelihood (REML) estimates, which allow for the mean coefficients estimated from the same data: Fisher scoring on the REML score with its exact information, damped by Levenberg's method, then undamped steps to the zero of the score.
+- Standard errors: (X'WX)^-1 for the mean coefficients, the inverse of the REML information for the variance coefficients. Tests and intervals use the normal distribution (z): the variances count as known.
+
+Replicated runs make the variance model much better determined, but it also works from the residuals of unreplicated runs, as long as the mean model is adequate: a missing mean term inflates the residuals where it matters and shows up as a spurious variance effect. Fit the mean model first, then add the variance terms, and check the residual plots. About 6 to 10 runs per variance coefficient give usable estimates; a variance effect needs a larger experiment than a mean effect of the same importance.
+
+The Analysis page then shows the [variance model results](analysis.md#variance-models), the profiler adds the predicted standard deviation of single runs, and predictions, prediction intervals, the [probability of meeting the goals](optimisation.md#probability-of-meeting-the-goals) and the simulation use the variance of each point. The optimiser can [maximise the probability](optimisation.md#search-criterion) that a run meets every goal, which weighs the mean against the spread.
 
 ## Random effects
 

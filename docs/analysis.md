@@ -429,6 +429,31 @@ B^2           1    3.973    6.143   0.0687
 
 The oven temperature and cure time terms have about 4 denominator df (9 loads − 5 load-level coefficients), the film thickness and primer terms about 24. An ordinary least-squares fit would test A and B against the run-to-run variance with 28 df, and overstate their significance. The R script repeats these numbers with `nlme::lme()` ([R script](setup-and-data.md#r-script)).
 
+## Variance models
+
+With a [variance model](models.md#variance-models) the left pane changes:
+
+- **Statistics**: Runs used, Mean, **Std. deviation (runs)** (the smallest and largest predicted standard deviation of the fitted runs), REML criterion (-2 log of the restricted likelihood), AICc and BIC (from the likelihood at the estimates, counting the coefficients of both models), and the validation statistics. R², predicted R², PRESS, C.V. and adequate precision do not apply and are not shown.
+- **Wald tests of the mean** replace the ANOVA table: for the model and each term, the chi-square statistic b' C^-1 b of its coefficients b with covariance C, its df (number of coefficients) and p. There are no sums of squares and no lack-of-fit test.
+- The **coefficient table** has z statistics and normal 95% intervals.
+- Below it, **Variance model: log σ² = …** lists the coefficients of the variance model (on the log of the variance: a coefficient of 0.69 doubles the variance, multiplies the standard deviation by 1.41, per coded unit) with z, p and 95% intervals, and its Wald tests.
+
+Diagnostics: the residual plots use residuals standardised by the variance of each run, e / sqrt(σ²_i (1 - h_i)), with h the leverage of the weighted fit. The Box-Cox plot is replaced by **Residual size vs predicted SD**: |e| · sqrt(π / 2) of each run against its predicted standard deviation. For normal errors |e| · sqrt(π / 2) has the mean σ, so the points scatter around the diagonal; points that rise more steeply than the diagonal indicate a variance model that is too flat.
+
+The [profiler](#profiler-tab) adds a plot of the predicted **Run SD** along each factor of the variance model, with a 95% confidence band from the interval of log σ²; the heading gains the run SD at the current setting. The prediction interval of a setting uses its own variance: ŷ ± z · sqrt(SE_fit² + σ²(x)).
+
+Example, `mfg-tablet-press-variance-data.sdoe`, Tablet weight, mean model `A + B + C + A*B`, variance model `A + B`:
+
+```
+Variance model: log σ² = A + B
+Term       Coefficient  Std. error  z       p       95% CI low  95% CI high
+Intercept  1.08701      0.2022      5.377   < 0.0001  0.69075   1.4833
+A          0.948847     0.2541      3.734   0.0002    0.45082   1.4469
+B          -0.657105    0.2547      -2.580  0.0099    -1.1563   -0.15787
+```
+
+The predicted standard deviation of a tablet ranges from 0.77 mg (slow turret, fast feed frame) to 3.84 mg (fast turret, slow feed frame) over the runs. The data were simulated with log σ² = 1.4 + 0.9 A - 0.7 B.
+
 ## Coefficient table
 
 The table is titled **Coefficients (coded units)**. One row per model column; the intercept is first.
@@ -894,6 +919,7 @@ For a group of runs y_1 to y_n, in decibels:
 Notes:
 
 - The larger-is-better ratio is defined only for responses that are not 0. Zero values give a ratio that is not finite. Such levels are never chosen as best.
+- A model-based alternative: a [variance model](models.md#variance-models) for the response, with the controlled factors in it, estimates how each factor changes the spread, with tests and intervals, from all runs at once (replicates or not), and the optimiser can then [maximise the probability](optimisation.md#search-criterion) of meeting the goals.
 - The nominal-is-best ratio measures the **spread relative to the mean** only. It does not measure how close the mean is to the target. After choosing the factors that raise this ratio, adjust the mean with a factor that moves the mean but not the ratio (the mean plots show this). The program does not choose such a factor.
 - A 1 dB gain in S/N corresponds to about a 12 % change in the root mean square (smaller or larger is better) or in the coefficient of variation (nominal is best): 10^(1/20) = 1.12.
 - The S/N is a statistic of the group. It has no confidence interval. A difference of less than 1 dB between levels is hardly meaningful with 3 to 4 runs per group.

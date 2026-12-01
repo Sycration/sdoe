@@ -203,7 +203,7 @@ fn validate_project(p: &mut Project) -> Result<(), String> {
         }
     }
     for spec in p.models.values() {
-        for t in &spec.terms {
+        for t in spec.terms.iter().chain(&spec.dispersion) {
             for &(fid, pw) in &t.0 {
                 if !seen.contains(&fid) {
                     return Err("a model term refers to a factor that does not exist".into());

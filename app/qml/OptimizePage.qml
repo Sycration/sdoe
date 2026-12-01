@@ -49,11 +49,12 @@ Item {
         simCoef.checked = i.simulation.coefficients
         simErr.checked = i.simulation.error
         simRuns.text = String(i.simulation.runs)
+        criterionBox.currentIndex = i.criterion === "probability" ? 1 : 0
         page.seenRevision = Backend.revision
     }
 
     function settings() {
-        return { env: page.env, fixed: page.fixed }
+        return { env: page.env, fixed: page.fixed, criterion: criterionBox.currentIndex === 1 ? "probability" : "desirability" }
     }
 
     function optimize() {
@@ -250,8 +251,16 @@ Item {
                     }
                 }
 
-                Button {
+                FitComboBox {
+                    id: criterionBox
                     Layout.topMargin: 10
+                    Layout.fillWidth: true
+                    model: [qsTr("Maximize desirability"), qsTr("Maximize probability of meeting all goals")]
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("The probability uses the prediction uncertainty and, with a variance model, the predicted spread of runs")
+                }
+                Button {
                     text: qsTr("Optimize")
                     highlighted: true
                     enabled: !Api.busy && page.info !== null
