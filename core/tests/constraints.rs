@@ -389,3 +389,27 @@ fn optimiser_and_next_run_stay_inside_the_region() {
     let b: f64 = nr["values"]["2"].as_str().unwrap().parse().unwrap();
     assert!(a + b <= 12.0 + 1e-9, "{a} {b}");
 }
+
+/// An excluded combination with one comparison on a continuous factor
+/// bounds the region of the combinations it applies to.
+#[test]
+fn extreme_vertices_follow_excluded_combinations() {
+    let mut e = engine_with_project(&project(vec![cont(1, 120.0, 200.0), cont(2, 5.0, 25.0), cat(3, &["Pd", "Ni"])]));
+    add(&mut e, "A + 4*B <= 260");
+    add(&mut e, "not (C = Ni and A < 150)");
+    let pv = call(&mut e, "design.preview", json!({"method": "extreme_vertices", "options": {"edges": false, "centroid": 0}}));
+    assert!(!pv["notes"].to_string().contains("left out"), "{}", pv["notes"]);
+    call(&mut e, "design.apply", json!({"randomize": false}));
+    assert!(all_feasible(&e));
+    let mut ni: Vec<(i64, i64)> = runs(&mut e)
+        .iter()
+        .filter(|s| s["3"] == json!("Ni"))
+        .map(|s| (s["1"].as_f64().unwrap().round() as i64, s["2"].as_f64().unwrap().round() as i64))
+        .collect();
+    ni.sort();
+    // Pentagon cut at A = 150: (150, 5), (150, 25) is outside A + 4B <= 260
+    // (150 + 100 = 250 <= 260, inside), (160, 25), (200, 5), (200, 15).
+    assert_eq!(ni, vec![(150, 5), (150, 25), (160, 25), (200, 5), (200, 15)]);
+    let pd = runs(&mut e).iter().filter(|s| s["3"] == json!("Pd")).count();
+    assert_eq!(pd, 5);
+}

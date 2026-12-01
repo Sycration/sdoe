@@ -302,6 +302,8 @@ Item {
             if (w >= 0) return w
             const ci = root.cols[c]
             if (!ci) return 100
+            // Constraints: room for the text and the type.
+            if (root.sheet === "constraints") return [380, 170][c] || Math.max(58, fm.advanceWidth(ci.title) + 26)
             if (ci.kind === "meta" && ci.editor === "none") return ci.title === "Type" ? 96 : 58
             const titleW = fm.advanceWidth(ci.title) + 26
             return Math.max(ci.kind === "text" ? 110 : 84, Math.min(280, titleW))

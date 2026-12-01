@@ -470,6 +470,10 @@ fn run_ids(p: &Project, fit: &Fit) -> Vec<i64> {
 fn resp_label(p: &Project, rid: u64) -> String {
     p.response_index(rid).map(|i| {
         let r = &p.responses[i];
+        // A binomial model describes the proportion of successes.
+        if p.models.get(&rid).is_some_and(|m| m.family.distribution == crate::project::Distribution::Binomial) {
+            return format!("{} (proportion)", r.name);
+        }
         if r.units.is_empty() { r.name.clone() } else { format!("{} [{}]", r.name, r.units) }
     }).unwrap_or_default()
 }

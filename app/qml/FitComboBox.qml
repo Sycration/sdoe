@@ -12,6 +12,7 @@ ComboBox {
     popup.width: {
         let w = 0
         for (let i = 0; i < count; i++) w = Math.max(w, metrics.advanceWidth(textAt(i)))
-        return Math.max(width, Math.ceil(w) + leftPadding + rightPadding)
+        // The list items have more padding than the box in some styles.
+        return Math.max(width, Math.ceil(w) + leftPadding + rightPadding + 2 * metrics.averageCharacterWidth)
     }
 }

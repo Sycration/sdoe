@@ -528,7 +528,9 @@ Vertices of the region of the mixture components and continuous factors,
 bounded by their ranges, the mixture total and the linear constraints among
 them, with edge midpoints and the centroid; discrete and categorical
 factors are crossed with them. Available with at least 2 mixture components,
-or with continuous factors and linear constraints. An error when the region
+or with continuous factors and linear constraints. Excluded combinations
+with one comparison on a continuous factor of the region bound it in the
+combinations of the other factors they apply to. An error when the region
 is empty or needs more than 300 000 linear systems.
 
 | Option | Kind | Default | Range / choices |

@@ -784,7 +784,11 @@ fn apply_constraints(p: &Project, method: &str, g: &mut Generated) -> Result<(),
             "every run of this design breaks the constraints ({total} runs); use an optimal or extreme vertices design, which are built inside the constrained region"
         ));
     }
-    if dropped > 0 {
+    if dropped > 0 && method == "extreme_vertices" {
+        g.notes.push(format!(
+            "{dropped} of the {total} points break constraints that the vertices do not follow (linear constraints with discrete factors, excluded combinations with several comparisons) and were left out."
+        ));
+    } else if dropped > 0 {
         g.notes.push(format!(
             "{dropped} of the {total} runs break the constraints and were left out, so the design loses its balance; optimal and extreme vertices designs are built inside the constrained region."
         ));

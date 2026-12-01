@@ -433,7 +433,12 @@ Item {
                         rowActionText: qsTr("Remove term")
                         onRowAction: (row, tag) => Api.call("model.remove_term", { response: page.rid, term: tag })
                     }
-                    Label { visible: page.fit !== null; text: qsTr("Analysis of variance"); font.bold: true; Layout.topMargin: 6 }
+                    Label {
+                        visible: page.fit !== null
+                        text: page.fit && page.fit.anova.columns[1] === "Deviance" ? qsTr("Analysis of deviance") : qsTr("Analysis of variance")
+                        font.bold: true
+                        Layout.topMargin: 6
+                    }
                     ResultTable {
                         visible: page.fit !== null
                         Layout.fillWidth: true
@@ -492,17 +497,23 @@ Item {
             ColumnLayout {
                 SplitView.fillWidth: true
                 spacing: 4
+                clip: true
                 TabBar {
                     id: tabs
+                    // Tabs as wide as their text, or an equal share of a bar
+                    // narrower than that (the text is then elided); without a
+                    // minimum width the layout keeps the bar inside the pane.
+                    readonly property real share: width / Math.max(1, count)
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     onCurrentIndexChanged: page.refreshPlots()
-                    TabButton { text: qsTr("Diagnostics"); width: implicitWidth }
-                    TabButton { text: qsTr("Effects"); width: implicitWidth }
-                    TabButton { text: qsTr("Profiler"); width: implicitWidth }
-                    TabButton { text: qsTr("Surface"); width: implicitWidth }
-                    TabButton { text: qsTr("Interaction"); width: implicitWidth }
-                    TabButton { text: qsTr("Data"); width: implicitWidth }
-                    TabButton { text: qsTr("Robustness"); width: implicitWidth }
+                    TabButton { text: qsTr("Diagnostics"); width: Math.min(implicitWidth, tabs.share) }
+                    TabButton { text: qsTr("Effects"); width: Math.min(implicitWidth, tabs.share) }
+                    TabButton { text: qsTr("Profiler"); width: Math.min(implicitWidth, tabs.share) }
+                    TabButton { text: qsTr("Surface"); width: Math.min(implicitWidth, tabs.share) }
+                    TabButton { text: qsTr("Interaction"); width: Math.min(implicitWidth, tabs.share) }
+                    TabButton { text: qsTr("Data"); width: Math.min(implicitWidth, tabs.share) }
+                    TabButton { text: qsTr("Robustness"); width: Math.min(implicitWidth, tabs.share) }
                 }
                 StackLayout {
                     Layout.fillWidth: true

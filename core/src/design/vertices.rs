@@ -50,26 +50,9 @@ pub fn extreme_vertices(p: &Project, o: &Opts) -> Result<Generated, String> {
             partial += 1;
         }
     }
-    let verts = vertices(&lo, &hi, &eq, &ineq, MAX_SYSTEMS)
-        .ok_or("the region has too many factors and constraints to list its vertices; use an optimal design")?;
-    if verts.is_empty() {
-        return Err("the bounds and linear constraints leave no feasible region".into());
-    }
     let dim = d - eq.len();
-    let mut blends: Vec<(Vec<f64>, &'static str)> = verts.iter().map(|v| (v.0.clone(), "vertex")).collect();
-    let nv = blends.len();
     let edges = o.bool("edges", true);
-    let mut ne = 0;
-    if edges {
-        let mids = edge_midpoints(&verts, dim);
-        ne = mids.len();
-        blends.extend(mids.into_iter().map(|m| (m, "edge")));
-    }
     let nc = o.int("centroid", 1).max(0) as usize;
-    let centroid: Vec<f64> = (0..d).map(|i| verts.iter().map(|v| v.0[i]).sum::<f64>() / nv as f64).collect();
-    for _ in 0..nc {
-        blends.push((centroid.clone(), "centroid"));
-    }
     // Level combinations of the other factors.
     let mut combos: Vec<Vec<(usize, Coded)>> = vec![vec![]];
     for &f in &others {
@@ -84,13 +67,56 @@ pub fn extreme_vertices(p: &Project, o: &Opts) -> Result<Generated, String> {
                 })
             })
             .collect();
-        check_runs(Some(combos.len().saturating_mul(blends.len())), "this extreme vertices design")?;
+        check_runs(combos.len().checked_mul(2), "this extreme vertices design")?;
     }
-    check_runs(Some(combos.len().saturating_mul(blends.len())), "this extreme vertices design")?;
+    // Points of the region of one combination: its vertices, edge
+    // midpoints and centroid. Excluded combinations that hold for the
+    // combination and leave one comparison on a continuous factor of the
+    // region bound that factor there, e.g. not (C = Ni and A < 150) gives
+    // A >= 150 for C = Ni.
+    let points_of = |extra: &[(Vec<f64>, f64)]| -> Result<Vec<(Vec<f64>, &'static str)>, String> {
+        let mut rows = ineq.clone();
+        rows.extend(extra.iter().cloned());
+        let verts = vertices(&lo, &hi, &eq, &rows, MAX_SYSTEMS)
+            .ok_or("the region has too many factors and constraints to list its vertices; use an optimal design")?;
+        let mut pts: Vec<(Vec<f64>, &'static str)> = verts.iter().map(|v| (v.0.clone(), "vertex")).collect();
+        if verts.is_empty() {
+            return Ok(pts);
+        }
+        if edges {
+            pts.extend(edge_midpoints(&verts, dim).into_iter().map(|m| (m, "edge")));
+        }
+        let k = verts.len() as f64;
+        let centroid: Vec<f64> = (0..d).map(|i| verts.iter().map(|v| v.0[i]).sum::<f64>() / k).collect();
+        for _ in 0..nc {
+            pts.push((centroid.clone(), "centroid"));
+        }
+        Ok(pts)
+    };
+    let mut bounded = 0;
     let nf = p.factors.len();
     let mut runs = Vec::new();
+    let (mut nv, mut ne) = (0, 0);
+    let base = points_of(&[])?;
     for combo in &combos {
-        for (z, kind) in &blends {
+        let mut pt: Vec<Option<Coded>> = vec![None; nf];
+        for &(f, v) in combo {
+            pt[f] = Some(v);
+        }
+        let extra = exclusion_bounds(p, &joint, &pt);
+        let pts = if extra.is_empty() {
+            base.clone()
+        } else {
+            bounded += 1;
+            points_of(&extra)?
+        };
+        check_runs(runs.len().checked_add(pts.len()), "this extreme vertices design")?;
+        for (z, kind) in &pts {
+            match *kind {
+                "vertex" => nv += 1,
+                "edge" => ne += 1,
+                _ => {}
+            }
             let mut r = GenRun::new(nf, kind);
             for (k, &f) in joint.iter().enumerate() {
                 r.coded[f] = Some(Coded::Num(z[k]));
@@ -101,13 +127,21 @@ pub fn extreme_vertices(p: &Project, o: &Opts) -> Result<Generated, String> {
             runs.push(r);
         }
     }
+    if runs.is_empty() {
+        return Err("the bounds and linear constraints leave no feasible region".into());
+    }
     let mut notes = vec![format!(
         "Extreme vertices: {nv} vertices{}{} of the region of {}{}.",
         if edges { format!(", {ne} edge midpoints") } else { String::new() },
         if nc > 0 { format!(", the centroid{}", if nc > 1 { format!(" ({nc} times)") } else { String::new() }) } else { String::new() },
         joint.iter().map(|&f| p.factors[f].name.as_str()).collect::<Vec<_>>().join(", "),
-        if combos.len() > 1 { format!(", for each of {} level combinations of the other factors", combos.len()) } else { String::new() }
+        if combos.len() > 1 { format!(", over {} level combinations of the other factors", combos.len()) } else { String::new() }
     )];
+    if bounded > 0 {
+        notes.push(format!(
+            "In {bounded} of the combinations, excluded combinations bound the region further, so their vertices differ."
+        ));
+    }
     if !ineq.is_empty() {
         notes.push(format!("The region is bounded by the factor ranges and {} linear constraint{}.", ineq.len(), if ineq.len() == 1 { "" } else { "s" }));
     }
@@ -122,4 +156,54 @@ pub fn extreme_vertices(p: &Project, o: &Opts) -> Result<Generated, String> {
     notes.push("An optimal design chooses a smaller subset of such points for a given model and run count.".into());
     let preset = if edges { Preset::Quadratic } else { Preset::Linear };
     Ok(Generated { runs, notes, blocks: 1, model: preset_terms(p, preset, false), ..Default::default() })
+}
+
+/// Linear bounds (coded, over the joint factors) from excluded combinations
+/// whose clauses on other factors hold at `pt` and that leave a single
+/// comparison on a continuous factor of the region.
+fn exclusion_bounds(p: &Project, joint: &[usize], pt: &[Option<Coded>]) -> Vec<(Vec<f64>, f64)> {
+    use crate::condition::CondOp;
+    use crate::constraint::Constraint;
+    let mut out = Vec::new();
+    for c in &p.constraints {
+        let Constraint::Exclude { clauses } = c else { continue };
+        let mut numeric = Vec::new();
+        let mut holds = true;
+        for cl in clauses {
+            let Some(fi) = p.factor_index(cl.factor) else {
+                holds = false;
+                break;
+            };
+            if joint.contains(&fi) && matches!(cl.op, CondOp::Lt | CondOp::Le | CondOp::Gt | CondOp::Ge) {
+                numeric.push((fi, cl));
+                continue;
+            }
+            match (crate::condition::code_clause(p, cl), pt[fi]) {
+                (Some(cc), Some(v)) if cc.holds(v) => {}
+                _ => {
+                    holds = false;
+                    break;
+                }
+            }
+        }
+        if !holds || numeric.len() != 1 {
+            continue;
+        }
+        let (fi, cl) = numeric[0];
+        let Some(t) = cl.values.first().and_then(|v| v.as_num()).and_then(|t| p.code(fi, &crate::project::Value::Num(t))) else { continue };
+        let k = joint.iter().position(|&g| g == fi).unwrap();
+        let mut a = vec![0.0; joint.len()];
+        // Excluded below the threshold: x >= t, i.e. -x <= -t; above: x <= t.
+        match cl.op {
+            CondOp::Lt | CondOp::Le => {
+                a[k] = -1.0;
+                out.push((a, -t.num()));
+            }
+            _ => {
+                a[k] = 1.0;
+                out.push((a, t.num()));
+            }
+        }
+    }
+    out
 }
