@@ -1,0 +1,7 @@
+[
+  {"size": [1320, 860], "open": "../../examples/chem-extraction-explore-data.sdoe", "tab": "analysis", "reportOptions": true, "wait": 1500, "shot": "reporting-export"},
+  {"close": true},
+  {"scriptFile": "data/analysis-script.json", "wait": 1200, "shot": "reporting-script"},
+  {"close": true},
+  {"size": [900, 600], "reportOptions": true, "wait": 1200, "shot": "reporting-narrow"}
+]

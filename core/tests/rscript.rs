@@ -60,7 +60,44 @@ fn check_in_r_output(e: &mut Engine, name: &str) -> (String, String) {
     if text.contains("\nsdoe_design <- list(") && !stdout.contains("Install the AlgDesign package") {
         assert!(stdout.lines().any(|l| l.starts_with("Design evaluation: all")), "{name}: {}\n{stdout}", path.display());
     }
+    check_in_python(e, name, fitted + if brglm2() { 0 } else { firth } - firth);
     (text, stdout.to_string())
+}
+
+fn statsmodels() -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        let ok = Command::new("python3").args(["-c", "import numpy, scipy, pandas, statsmodels"]).output().is_ok_and(|o| o.status.success());
+        if !ok {
+            eprintln!("python3 with statsmodels not found; Python export checks skipped");
+        }
+        ok
+    })
+}
+
+/// Runs the Python export (when python3 with statsmodels is installed) and
+/// checks that `fitted` responses agree with sdoe (Firth fits are not
+/// compared in Python), as well as the design evaluation and constraints.
+fn check_in_python(e: &mut Engine, name: &str, fitted: usize) {
+    if !statsmodels() {
+        return;
+    }
+    let text = call(e, "export.python", json!({}))["text"].as_str().unwrap().to_string();
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.py"));
+    std::fs::write(&path, &text).unwrap();
+    let out = Command::new("python3").arg(&path).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{name}: Python failed ({})\n{stderr}", path.display());
+    assert!(!stdout.contains("differ from sdoe"), "{name}: {}\n{stdout}", path.display());
+    let agree = stdout.lines().filter(|l| l.contains("values agree with sdoe") && !l.starts_with("Design evaluation") && !l.starts_with("Constraints")).count();
+    assert_eq!(agree, fitted, "{name}: {}\n{stdout}", path.display());
+    if text.contains("\ndef satisfies(d):") {
+        assert!(stdout.lines().any(|l| l.starts_with("Constraints: all")), "{name}: {}\n{stdout}", path.display());
+    }
+    if text.contains("\ndesign_columns = ") {
+        assert!(stdout.lines().any(|l| l.starts_with("Design evaluation: all")), "{name}: {}\n{stdout}", path.display());
+    }
 }
 
 fn brglm2() -> bool {

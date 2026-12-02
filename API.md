@@ -886,8 +886,9 @@ Settings:
 | `import.preview` | `text`: CSV or other delimited text; or `data`: the bytes of a file in base64 (an .xlsx workbook or text) with `sheet` (optional worksheet name); `missing` (optional): list of cell texts that mean a missing value (default `NA`, `N/A`, `NaN`, `.`, `-`, `?`, `#N/A`, `missing`; compared without case) | `{delimiter, sheets, sheet, missing_marks, rows, columns, targets}`. `sheets`: the worksheets of a workbook (empty for text); `sheet`: the one read (by default the first with a header and a data row). `columns[]`: `{name, numeric, kind, missing, distinct, min, max, suggestion, sample}`; `kind`: `numeric`, `categorical`, `text` or `empty`; `missing`: empty or marked cells. `targets`: `[[key, label]]`. |
 | `import.apply` | the source parameters of `import.preview`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. Cells with a missing-value mark are empty. |
 | `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. Text fields (header cells included) that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so that a spreadsheet does not read them as formulas; numbers, including negative ones, are written as they are. Numbers use the shortest text that reads back to the same value, with an exponent (`1e-300`) below 1e-7 and from 1e16 up; `-0` is written as `0`. |
-| `export.report` | — | `{html}`: HTML report with the factors, the design notes, run counts and, for each response, the model, statistics, ANOVA, coefficients and actual-unit equations. |
+| `export.report` | `format`: `html` (default), `pdf` or `docx`; `template`: `full` (default), `summary` or `data` | `{html}` for HTML, `{data}` (the file in base64) for PDF and Word. `full`: factors, constraints, design, runs, and per response the model, statistics, ANOVA, coefficients, variance model, equations and four plots, then the best three solutions of the optimiser (when a response has a goal); `summary`: one table of the models, the equations and the optimum; `data`: factors, responses and runs. The files hold no dates or names, and the same project gives the same bytes. |
 | `export.r` | — | `{text}`: R script (base R, and the AlgDesign package when installed), see below. |
+| `export.python` | — | `{text}`: Python script (numpy, scipy, pandas, statsmodels) with the same structure and comparison as the R script; Firth fits are not compared and there is no D-optimal comparison. |
 
 The R script contains the runs in actual units, a `code()` function that
 converts actual values to the engine's coded model columns (including
@@ -921,6 +922,26 @@ or time format as `YYYY-MM-DD`, `YYYY-MM-DD hh:mm[:ss]` or `hh:mm[:ss]` (1900
 and 1904 date systems), formulas as their saved results, booleans as `TRUE`
 and `FALSE`. Files in the old Excel format (.xls) are rejected with a
 message.
+
+## Command log
+
+The engine records the commands that change the project (from the last
+`project.open`, `project.new` or `project.example`, which start the log).
+`edit.undo` removes the last command from the log and `edit.redo` puts it
+back. Commands that do not change the project are not recorded, nor are
+`log.*`, `script.*`, `project.save` and `project.mark_saved`.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `log.get` | — | `{sdoe_script, commands, text}`: `commands` are `[{method, params, kind}]`; `text` is the script as JSON text (what Save command log writes). |
+| `log.clear` | — | Empties the log. |
+| `script.run` | `script`: a script object or its JSON text (or `commands`: a list of `{method, params}` or `[method, params]`); `skip`: kinds to leave out; `continue` (default false): go on after a failing command | Runs the commands in order through the JSON interface (each is recorded and undoable). `{commands, ran, skipped, failed, errors: [{index, method, error}]}`; without `continue` the first failure stops the script. |
+
+Kinds: `project` (open, new, example), `setup` (`project.set`, sheets other
+than runs), `data` (the runs sheet, `runs.*`, `import.*`, `design.add_run`),
+`design` (other `design.*`), `analysis` (`model.*`, `analysis.*`), `optimize`
+(`optimize.*`), `other`. Script files have the layout of `log.get`
+(`sdoe_script` is the format version, 1).
 
 ## Plot format
 

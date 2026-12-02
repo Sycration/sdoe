@@ -94,6 +94,27 @@ ApplicationWindow {
         else importFileDialog.open()
     }
 
+    function showScript() {
+        if (web) Backend.openContent(qsTr("Scripts (*.json)"), "script")
+        else scriptOpenDialog.open()
+    }
+
+    // Exports the report in a template and format, to a file or (in the
+    // browser) as a download.
+    function exportReport(template, format) {
+        const res = Api.call("export.report", { template: template, format: format })
+        if (!res) return
+        const name = "report." + format
+        if (web) {
+            if (format === "html") Backend.saveContent(name, res.html)
+            else Backend.saveContentData(name, res.data)
+            return
+        }
+        reportDialog.pending = res
+        reportDialog.format = format
+        reportDialog.open()
+    }
+
     // Exports with the dialog, or in the browser as a download named `name`.
     function showExport(dialog, method, key, name) {
         commitEdits()
@@ -163,6 +184,7 @@ ApplicationWindow {
             if (purpose === "project") win.openText(text, name)
             else if (purpose === "import") importDialog.load({ text: text })
             else if (purpose === "import-data") importDialog.load({ data: text })
+            else if (purpose === "script") scriptDialog.load(text)
         }
     }
     Connections {
@@ -224,8 +246,12 @@ ApplicationWindow {
             Action { text: qsTr("&Import data…"); onTriggered: win.showImport() }
             Action { text: qsTr("Import from clipboard"); onTriggered: { clip.text = ""; clip.paste(); const t = clip.text; clip.text = ""; if (t) importDialog.load({ text: t }) } }
             Action { text: qsTr("Export runs (CSV)…"); onTriggered: win.showExport(csvDialog, "export.csv", "text", "runs.csv") }
-            Action { text: qsTr("Export report (HTML)…"); onTriggered: win.showExport(reportDialog, "export.report", "html", "report.html") }
+            Action { text: qsTr("Export report…"); onTriggered: { win.commitEdits(); reportOptions.open() } }
             Action { text: qsTr("Export analysis (R)…"); onTriggered: win.showExport(rDialog, "export.r", "text", "analysis.R") }
+            Action { text: qsTr("Export analysis (Python)…"); onTriggered: win.showExport(pyDialog, "export.python", "text", "analysis.py") }
+            MenuSeparator {}
+            Action { text: qsTr("Save command log…"); onTriggered: win.showExport(logDialog, "log.get", "text", "commands.json") }
+            Action { text: qsTr("Run script…"); onTriggered: win.showScript() }
             MenuSeparator {}
             Action { text: qsTr("&Quit"); shortcut: StandardKey.Quit; onTriggered: win.close() }
         }
@@ -414,15 +440,66 @@ ApplicationWindow {
         onAccepted: win.exportText(selectedFile, "export.csv", "text")
     }
 
+    ReportDialog {
+        id: reportOptions
+        onChosen: (template, format) => win.exportReport(template, format)
+    }
+
     FileDialog {
         id: reportDialog
+        property var pending: null
+        property string format: "pdf"
         title: qsTr("Export report")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "html"
-        nameFilters: [qsTr("HTML (*.html)")]
+        defaultSuffix: format
+        nameFilters: format === "pdf" ? [qsTr("PDF (*.pdf)")] : format === "docx" ? [qsTr("Word document (*.docx)")] : [qsTr("HTML (*.html)")]
         currentFolder: settings.lastFolder ? settings.lastFolder : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
-        onAccepted: win.exportText(selectedFile, "export.report", "html")
+        onAccepted: {
+            const res = pending
+            pending = null
+            if (!res) return
+            const err = format === "html" ? Backend.writeFile(selectedFile, res.html) : Backend.writeFileData(selectedFile, res.data)
+            if (err) win.showStatus(err, true)
+            else win.showStatus(qsTr("Exported %1").arg(Backend.fileName(selectedFile.toString())), false)
+            settings.lastFolder = win.folderOf(selectedFile)
+        }
+        onRejected: pending = null
     }
+
+    FileDialog {
+        id: pyDialog
+        title: qsTr("Export analysis")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "py"
+        nameFilters: [qsTr("Python script (*.py)")]
+        currentFolder: settings.lastFolder ? settings.lastFolder : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        onAccepted: win.exportText(selectedFile, "export.python", "text")
+    }
+
+    FileDialog {
+        id: logDialog
+        title: qsTr("Save command log")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: [qsTr("Scripts (*.json)")]
+        currentFolder: settings.lastFolder ? settings.lastFolder : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        onAccepted: win.exportText(selectedFile, "log.get", "text")
+    }
+
+    FileDialog {
+        id: scriptOpenDialog
+        title: qsTr("Run script")
+        nameFilters: [qsTr("Scripts (*.json)"), qsTr("All files (*)")]
+        currentFolder: settings.lastFolder ? settings.lastFolder : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        onAccepted: {
+            const r = JSON.parse(Backend.readFile(selectedFile))
+            if (!r.ok) { win.showStatus(r.error, true); return }
+            settings.lastFolder = win.folderOf(selectedFile)
+            scriptDialog.load(r.text)
+        }
+    }
+
+    ScriptDialog { id: scriptDialog }
 
     FileDialog {
         id: rDialog
@@ -502,6 +579,12 @@ ApplicationWindow {
             if (s.edit) runsPage.startEdit(s.edit[0], s.edit[1], s.edit.length > 2 ? s.edit[2] : null)
             if (s.evaluate) evaluatePage.configure(s.evaluate)
             if (s.explore) explorePage.configure(s.explore)
+            if (s.reportOptions) reportOptions.open()
+            if (s.scriptFile) {
+                const r = JSON.parse(Backend.readFile("file://" + resolve(s.scriptFile)))
+                if (r.ok) scriptDialog.load(r.text)
+                else console.log("tour: " + r.error)
+            }
             if (s.select !== undefined) runsPage.selectWhere(s.select)
             if (s.importFile) {
                 const r = JSON.parse(Backend.readImportFile("file://" + resolve(s.importFile)))
@@ -518,7 +601,7 @@ ApplicationWindow {
             if (s.help !== undefined) helpWindow.openAt(s.help)
             if (s.helpLink) helpWindow.follow(s.helpLink)
             if (s.helpSearch) helpWindow.searchFor(s.helpSearch)
-            if (s.close) { evaluatePage.closeDialogs(); analysisPage.closeDialogs(); importDialog.close(); helpWindow.close() }
+            if (s.close) { evaluatePage.closeDialogs(); analysisPage.closeDialogs(); importDialog.close(); reportOptions.close(); scriptDialog.close(); helpWindow.close() }
         }
 
         function next() {

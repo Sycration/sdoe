@@ -12,7 +12,7 @@ web/       sdoe-qt-web: web server with the application for the browser built in
 
 The engine contains the project data (factors, responses, runs, models,
 settings), the undo history and every calculation. It contains no file system
-code: its inputs and outputs are text (project JSON, CSV, HTML reports), and
+code: its inputs and outputs are text (project JSON, CSV, reports), and
 the frontend reads and writes the files.
 
 ## Building
@@ -193,8 +193,12 @@ clipboard exchange with spreadsheets, an always-present new row, level pickers,
 undo/redo, derived responses computed from formulas, selection of runs by a
 condition, sorting by any column, recoding and merging of values, CSV and
 Excel (.xlsx) import with column mapping, type detection and missing-value
-marks (also for observational data), CSV export, HTML reports and R scripts that refit every model (`lm()`, `glm()`,
-`nlme::lme()`) and compare the results with sdoe's.
+marks (also for observational data), CSV export.
+
+**Reporting and reproducibility** — reports in PDF, Word and HTML (full,
+summary and data-sheet templates); R and Python (statsmodels) scripts that
+refit every model and compare the results with sdoe's; a command log saved as
+a script that repeats an analysis on new data.
 
 ## Development aid
 
@@ -206,3 +210,5 @@ example, steps through the main views, saves a PNG of each and exits (works with
 
 The engine (`core/`) and the desktop application (`app/`) are licensed under the GNU General Public License v3.0. See
 [LICENSE](LICENSE) for the full text. The web server `sdoe-qt-web` (`web/`) is licensed under the GNU Affero General Public License v3.0. See [web/LICENSE](web/LICENSE).
+
+The engine includes the Liberation Sans and Liberation Mono fonts (`core/fonts/`), which it embeds in the PDF, Word and HTML reports. They are licensed under the SIL Open Font License 1.1; see [core/fonts/LICENSE](core/fonts/LICENSE). Release archives carry this licence as `LICENSE-fonts`.

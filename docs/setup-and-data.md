@@ -1,6 +1,6 @@
 # Projects, setup and data
 
-This page covers the project file, the Setup page (factors and responses), the Runs page (data entry, selecting, sorting and recoding runs), importing and exporting data, and the exported reports.
+This page covers the project file, the Setup page (factors and responses), the Runs page (data entry, selecting, sorting and recoding runs), importing and exporting data, the reports, the R and Python scripts, and the command log.
 
 Related pages: [exploring data](explore.md) for plots of the data before modelling, [designs](designs.md) for run generation, [models](models.md) for model terms, [analysis](analysis.md) for the statistics and [optimisation](optimisation.md) for goals and the Next run dialog.
 
@@ -20,8 +20,11 @@ A project holds the title, notes, factors, responses, runs, the model chosen for
 | Import data… | | Reads a delimited text file (CSV) or an Excel workbook (.xlsx). See [Importing data](#importing-data). |
 | Import from clipboard | | Reads delimited text from the clipboard. |
 | Export runs (CSV)… | | See [Exporting runs as CSV](#exporting-runs-as-csv). |
-| Export report (HTML)… | | See [HTML report](#html-report). |
+| Export report… | | A report in PDF, Word or HTML. See [Reports](#reports). |
 | Export analysis (R)… | | See [R script](#r-script). |
+| Export analysis (Python)… | | See [Python script](#python-script). |
+| Save command log… | | Saves the commands that led to the project as a script. See [Command log](#command-log-and-scripts). |
+| Run script… | | Runs a saved command log on the current project. |
 | Quit | Ctrl+Q | Closes the program. |
 
 The shortcuts are the standard ones of the platform. The window title shows the file name, or "Untitled", and a dot when there are unsaved changes. New, Open, Open example and Quit then ask "Save changes to the current project?" with Save, Discard and Cancel.
@@ -257,7 +260,7 @@ Defrosting applies in runs with a temperature below 0 only.
 - **Runs sheet.** The cell is blank, has the background of the page and cannot be edited. It does not count as a missing value. Text typed or pasted into it does not raise an error. A value that fits the factor is kept and reappears when the factor applies again. Other text, such as `n/a`, leaves the cell empty.
 - **Model.** Every model column that contains the factor is 0 in that run. For a numeric factor, 0 is the coded centre. For a categorical factor, 0 means no contrast. The effects of the factor come from the runs where it applies. See [models](models.md).
 - **Designs.** Designs leave the factor blank in the runs where it does not apply ([designs](designs.md)).
-- **Equations, optimisation, reports.** Equations in actual units come as one equation per region. Tables show a dash for the factor. The HTML report gains an Applies when column. The R script gives NA.
+- **Equations, optimisation, reports.** Equations in actual units come as one equation per region. Tables show a dash for the factor. The report gains an Applies when column. The R script gives NA.
 
 #### Example of entered runs
 
@@ -304,7 +307,7 @@ Where constraints take effect:
 - **Designs.** Optimal designs, extreme vertices designs and the augmenting designs are built inside the region (see [designs](designs.md#constraints)); the other design types leave out the runs that break a constraint, and a note gives their number.
 - **Evaluate page.** The prediction variance, the fraction of design space plot and G-efficiency cover the feasible region only; a warning lists runs that break a constraint.
 - **Optimize page and Next run.** The search stays inside the region ([optimisation](optimisation.md#search)).
-- **Report.** The HTML report lists the constraints with the number of runs that break each.
+- **Report.** The report lists the constraints with the number of runs that break each.
 
 **Example.** For the example project `chem-hydrogenation-constrained`:
 
@@ -555,20 +558,25 @@ Run,Std,Type,Status,A: Temperature [°C],B: Defrosting,Texture,Note
 
 The file imports again through the import dialog, which maps its headers back to the factors and responses of the project. Units are not recovered for new factors (see above).
 
-## HTML report
+## Reports
 
-File > Export report (HTML)… writes one self-contained HTML file. It has no external files and shows in any browser. The plots are embedded as SVG. Print the page from the browser to produce a PDF.
+File > Export report… asks for a template and a format, then for a file name (in the browser the file is downloaded).
 
-The report contains:
+| Template | Content |
+|---|---|
+| Full report | The project title and notes; the factors; the constraints with the number of runs that break each; the design method and notes; the run table (Run, Std, Status, factors, responses, Note; excluded runs in grey); for each response its formula (derived responses), model and transform, warnings, statistics including the cross-validation and validation errors, the analysis of variance (or deviance, F tests or Wald tests), the coefficients in coded units, the variance model's coefficients when there is one, the equation in actual units (one per region for conditional factors), the stationary-point or canonical analysis, and four plots: predicted against actual, normal plot of residuals, Pareto chart of effects and residuals against predicted values; and the optimisation. |
+| Summary | Title and notes, the factors, the number of runs, one table of the models (model, runs used, R², adjusted and predicted R², standard deviation), the equations in actual units, and the optimisation. |
+| Data sheet | The factors, the responses with their goals and formulas, and the run table: a record of the experiment, for example for a lab notebook. |
 
-- the project title and notes;
-- a table of the factors (symbol, name, units, type, role, range or levels), with an Applies when column if any factor is conditional;
-- a table of the constraints, with the number of runs that break each, when the project has constraints;
-- the design method and the design notes, when a design was applied;
-- the number of runs and how many are Done;
-- for each response, the model formula (and the transform when one is set), warnings about the fit, the model statistics, the analysis of variance, the coefficients in coded units, the equation in actual units (one per region for conditional factors), a stationary-point or canonical analysis line when one applies, and four plots: predicted against actual, normal plot of residuals, Pareto chart of effects and residuals against fitted values.
+The **optimisation** section appears when a response has a goal. It lists the best three solutions of the optimiser with its current settings (criterion, held factors, environmental values), as on the Optimize page.
 
-The report uses the model that is currently set for each response (the default model of the design unless it was changed on the Analysis page). A response without a usable fit shows the reason in place of the results. Excluded runs are left out of the fits. The report does not contain the run table, the optimisation results or the Evaluate page. The statistics are explained in [analysis](analysis.md).
+| Format | Properties |
+|---|---|
+| PDF | A4 pages with page numbers. Tables break across pages with their header repeated; a table too wide for the page is set in a smaller type and, if still too wide, split into groups of columns, each led by the first column. Plots are vector graphics, two per row. The text is set in Liberation Sans and Liberation Mono, embedded in the file (the characters it uses), so that it looks the same everywhere and can be searched and copied. Characters that the fonts lack show as a box. |
+| Word (.docx) | Styled headings (Title, Heading 1, Heading 2; they appear in Word's navigation pane), paragraphs, tables with repeated header rows, and the plots as SVG pictures. Word 2016 and later and LibreOffice show the plots; older programs show blank boxes in their place. The text is set in Liberation Sans and Liberation Mono, which the file embeds in full, so that it looks the same and stays editable on computers without these fonts (Word may ask to allow embedded fonts). Edit the styles to change the look of the whole document. |
+| HTML | One self-contained file with SVG plots that shows in any browser, with the Liberation fonts embedded (the characters it uses). |
+
+The report uses the model that is currently set for each response (the default model of the design unless it was changed on the Analysis page). A response without a usable fit shows the reason in place of the results. Excluded runs are left out of the fits. The files hold no author, dates or other details of the computer that wrote them, and the same project gives the same file. The fonts come with the program (Liberation Sans and Liberation Mono 2.1.5, SIL Open Font License 1.1). The statistics are explained in [analysis](analysis.md).
 
 ## R script
 
@@ -628,3 +636,38 @@ The last section of the script checks the design itself, with the runs that are 
    ```
 
    The two values need not agree: the grid of AlgDesign is coarser than the candidates of sdoe's optimal designs (which include the vertices of a constrained region), and a design built for another criterion (I-optimal, a classical design) has a lower D-efficiency than a D-optimal one. A model with environmental or block factors has no comparison, since a design does not set them; neither has a grid above 20 000 points. When optFederov finds no non-singular design on the grid, the script says so.
+
+## Python script
+
+File > Export analysis (Python)… writes `analysis.py`, the counterpart of the R script: it repeats every model fit in Python and compares the results with sdoe's. It needs Python 3 with numpy, scipy, pandas and [statsmodels](https://www.statsmodels.org) (`pip install statsmodels` installs the others too). Run it with `python3 analysis.py`.
+
+The script has the sections of the R script: the analysis functions, the runs in actual units (the data frame `runs`, with the R script's column names), the coding (`code()`, the same coded columns as sdoe; a categorical factor's effect columns are named `factor[level]`), one section per response, the comparison with sdoe and the design evaluation. Each model column is written out as a product of coded columns (for example `("A:D[Ethanol]", [("A", 1), ("D[Ethanol]", 1)])`), so that no formula language is involved.
+
+| Model | Fit in Python |
+|---|---|
+| Least squares | statsmodels `OLS`. Columns that are linear combinations of earlier ones are left out, as R's `lm()` leaves them out. Partial tests refit the model without each term; lack of fit uses replicated design points. |
+| Generalised linear model | statsmodels `GLM` with the family and link (`[successes, trials − successes]` with a trials response; `scale="X2"` for gamma and quasi-likelihood). For the negative binomial, theta comes from statsmodels' maximum-likelihood fit (`NegativeBinomial`), refined by alternating the fit and the maximum-likelihood theta as `MASS::glm.nb()` does; the tests hold theta at that value. |
+| Mixed model | statsmodels `MixedLM` (REML; whole plots nested in blocks) gives the starting variances; Newton's method with the exact derivatives of the REML criterion refines them. The Satterthwaite df, F tests and intervals follow the R script. |
+| Variance model | REML Fisher scoring in numpy (the algorithm of statmod's `remlscore`, which has no Python counterpart). |
+| Firth's correction | Not compared: statsmodels has no Firth fit. A comment in the section says so; the R script compares it with brglm2. |
+
+Each response prints the same statistics and tables as in R and ends with a line such as `Yield: all 156 values agree with sdoe` (the same tolerances as the R script). The design evaluation computes the D-efficiency, A and the standard error / σ of every coefficient with numpy and checks the constraints; the D-optimal comparison with AlgDesign exists only in the R script.
+
+## Command log and scripts
+
+The program records the commands that change the project, from opening or creating it: data entry, factor and response changes, designs, model choices and optimiser settings. Undo removes the last recorded command and redo puts it back, so the log always leads to the current project. Commands that only show results (fits, plots, reports) are not recorded.
+
+**File > Save command log…** saves the log as a script (a `.json` file of commands of the [JSON interface](../API.md#command-log)). **File > Run script…** runs a script on the current project. The dialog lists the kinds of commands in the script with their numbers, each with a check box:
+
+| Kind | Commands |
+|---|---|
+| Open or create the project | Opening a file, a new project, a built-in example. |
+| Factors, responses and constraints | The Setup page, the title and notes. |
+| Design | Applying a design. |
+| Runs and data entry | The Runs sheet, imports, sorting, recoding, status changes. |
+| Models | The Analysis page: model terms, transforms, distributions, variance models. |
+| Optimisation settings | The Optimize page: held factors, criterion, simulation settings. |
+
+By default only the models and the optimisation settings are run, so the script repeats the analysis on the data of the current project. The status bar reports the number of commands run; the first command that fails stops the script and shows its error. Running a script is undoable, one step per command.
+
+Example: analyse the data of a first batch (choose the models on the Analysis page, set the optimiser), then File > Save command log…. When the next batch is measured, open the blank project of the study (or the project with the old runs replaced by File > Import data… with Replace runs), enter or import the new data, and run the saved script: the same models and settings apply to the new data. The script refers to factors and responses by their internal numbers, so it runs on the project it was recorded with or a copy of it (such as the blank and data files of a study), not on an unrelated project.

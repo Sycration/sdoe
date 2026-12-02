@@ -1,0 +1,9 @@
+{
+  "sdoe_script": 1,
+  "commands": [
+    {"method": "sheet.set", "params": {"sheet": "runs", "row": 4, "col": 9, "text": "61.2"}, "kind": "data"},
+    {"method": "model.preset", "params": {"response": "8", "preset": "quadratic"}, "kind": "analysis"},
+    {"method": "model.select", "params": {"response": "8", "method": "aicc", "pool": "current"}, "kind": "analysis"},
+    {"method": "optimize.set", "params": {"criterion": "probability"}, "kind": "optimize"}
+  ]
+}

@@ -41,6 +41,8 @@ until background commands end) and saves the picture named by `shot`.
 | `explore` | `{kind, column, by, columns, where}` | Sets the Explore page controls (column names) and shows the plot; `kind` is `"summary"`, `"distribution"`, `"box"`, `"scatter_matrix"` or `"correlation"`. |
 | `select` | condition | Selects the runs of the Runs sheet that satisfy the condition. |
 | `importFile` | path | Opens the import dialog on a file (delimited text or a workbook). |
+| `reportOptions` | `true` | Opens the Export report dialog. |
+| `scriptFile` | path | Opens the Run script dialog on a saved command log. |
 | `band` | `"ci"`, `"pi"`, `"none"` | Sets the band of the profilers (Analysis and Optimize pages). |
 | `average` | `true`, `false` | Model averaging in the profiler of the Analysis page. |
 | `compare` | `true` | Opens the model comparison of the selected response. |

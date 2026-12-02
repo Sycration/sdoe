@@ -31,6 +31,19 @@ pub fn base64_decode(text: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Base64 text of bytes (standard alphabet with padding).
+pub fn base64_encode(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            s.push(if k <= c.len() { A[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
+}
+
 pub fn is_zip(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04")
 }
@@ -483,6 +496,11 @@ fn sheet_rows(xml: &str, strings: &[String], styles: &[u8], date1904: bool) -> V
     rows
 }
 
+/// A member of a zip archive (None when it has no such member).
+pub fn zip_member(bytes: &[u8], name: &str) -> Result<Option<Vec<u8>>, String> {
+    Zip::open(bytes)?.read(name)
+}
+
 pub struct Workbook {
     pub sheets: Vec<String>,
     /// Cells of the chosen sheet, row by row.
@@ -567,6 +585,9 @@ mod tests {
         assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");
         assert_eq!(base64_decode("aGVsbG8").unwrap(), b"hello");
         assert!(base64_decode("a$b").is_err());
+        for t in ["", "h", "he", "hel", "hello"] {
+            assert_eq!(base64_decode(&base64_encode(t.as_bytes())).unwrap(), t.as_bytes());
+        }
     }
 
     #[test]

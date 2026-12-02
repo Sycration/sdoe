@@ -120,6 +120,12 @@ pub mod qobject {
         #[cxx_name = "writeFile"]
         fn write_file(self: &Backend, url: &QString, text: &QString) -> QString;
 
+        /// Writes the bytes of base64 text to a file; returns an error
+        /// message, empty on success.
+        #[qinvokable]
+        #[cxx_name = "writeFileData"]
+        fn write_file_data(self: &Backend, url: &QString, data: &QString) -> QString;
+
         #[qinvokable]
         #[cxx_name = "fileName"]
         fn file_name(self: &Backend, url: &QString) -> QString;
@@ -174,6 +180,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "saveContent"]
         fn save_content(self: &Backend, name: &QString, text: &QString);
+
+        /// Offers the bytes of base64 text as a download.
+        #[qinvokable]
+        #[cxx_name = "saveContentData"]
+        fn save_content_data(self: &Backend, name: &QString, data: &QString);
 
         /// The user documentation as JSON (see `help::pages_json`).
         #[qinvokable]
@@ -321,6 +332,31 @@ fn sniff_utf16(bytes: &[u8]) -> Option<bool> {
     }
 }
 
+/// Bytes of base64 text (standard alphabet).
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0);
+    for ch in text.bytes() {
+        let v = match ch {
+            b'A'..=b'Z' => ch - b'A',
+            b'a'..=b'z' => ch - b'a' + 26,
+            b'0'..=b'9' => ch - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' | b'\n' | b'\r' => continue,
+            _ => return None,
+        };
+        acc = (acc << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 /// Base64 text of bytes (standard alphabet with padding).
 fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -355,6 +391,10 @@ pub(crate) fn decode_text(bytes: Vec<u8>) -> String {
 /// Writes `text` to `path` through a temporary file next to the real target
 /// (the target of a symbolic link, not the link), keeping its permissions.
 fn write_through(path: &str, text: &str) -> std::io::Result<()> {
+    write_bytes_through(path, text.as_bytes())
+}
+
+fn write_bytes_through(path: &str, text: &[u8]) -> std::io::Result<()> {
     let target = match std::fs::canonicalize(path) {
         Ok(p) => p,
         Err(_) => std::path::PathBuf::from(path),
@@ -525,6 +565,15 @@ impl qobject::Backend {
         QString::from(&out.to_string())
     }
 
+    fn write_file_data(&self, url: &QString, data: &QString) -> QString {
+        let path = local_path(url);
+        let Some(bytes) = base64_decode(&data.to_string()) else { return QString::from("the data to write is not base64 text") };
+        match write_bytes_through(&path, &bytes) {
+            Ok(()) => QString::default(),
+            Err(e) => QString::from(&format!("{path}: {e}")),
+        }
+    }
+
     fn write_file(&self, url: &QString, text: &QString) -> QString {
         let path = local_path(url);
         match write_through(&path, &text.to_string()) {
@@ -575,6 +624,12 @@ impl qobject::Backend {
 
     fn save_content(&self, name: &QString, text: &QString) {
         qobject::save_file_content(name, &QByteArray::from(text.to_string().as_str()));
+    }
+
+    fn save_content_data(&self, name: &QString, data: &QString) {
+        if let Some(bytes) = base64_decode(&data.to_string()) {
+            qobject::save_file_content(name, &QByteArray::from(bytes.as_slice()));
+        }
     }
 
     fn file_name(&self, url: &QString) -> QString {

@@ -312,12 +312,14 @@ fi
 # Library
 # ---------------------------------------------------------------------------
 
-# Creates the library staging directory with the header, API.md and LICENSE.
+# Creates the library staging directory with the header, API.md, LICENSE and
+# the licence of the bundled fonts (LICENSE-fonts).
 lib_stage() {
     local d="$WORK/libsdoe-$VERSION-$1"
     mkdir -p "$d/include"
     cp include/sdoe.h "$d/include/"
     cp API.md LICENSE "$d/"
+    cp core/fonts/LICENSE "$d/LICENSE-fonts"
     echo "$d"
 }
 
@@ -476,6 +478,7 @@ lib_wasm() {
     local d="$WORK/libsdoe-$VERSION-wasm"
     mkdir -p "$d"
     cp js/sdoe.js js/sdoe.d.ts js/package.json API.md LICENSE "$wasm" "$d/"
+    cp core/fonts/LICENSE "$d/LICENSE-fonts"
     pack_zip "libsdoe-$VERSION-wasm"
 }
 
@@ -612,6 +615,9 @@ app_linux() {
     mkdir -p "$gfx"
     cp "$qt_plugins"/wayland-graphics-integration-client/*.so "$gfx/"
     [ -f "$gfx/libqt-plugin-wayland-egl.so" ] || die "the Wayland EGL client plugin of Qt was not found"
+    mkdir -p "$WORK/AppDir/usr/share/licenses/sdoe"
+    cp LICENSE "$WORK/AppDir/usr/share/licenses/sdoe/LICENSE"
+    cp core/fonts/LICENSE "$WORK/AppDir/usr/share/licenses/sdoe/LICENSE-fonts"
     (
         cd "$WORK"
         # The Qt plugin of linuxdeploy looks up qmake and the Qt tools on PATH;
@@ -734,6 +740,9 @@ app_linux_aarch64() {
     "$runtime" run "${common[@]}" -e APPDIR="$appdir" -e SDOE_BIN="$target/aarch64-unknown-linux-gnu/release/sdoe" \
         "$image" bash scripts/app-linux-aarch64-bundle.sh >/dev/null
     dir_check_glibc "$appdir" "$APP_GLIBC"
+    mkdir -p "$appdir/usr/share/licenses/sdoe"
+    cp LICENSE "$appdir/usr/share/licenses/sdoe/LICENSE"
+    cp core/fonts/LICENSE "$appdir/usr/share/licenses/sdoe/LICENSE-fonts"
 
     local tool rt
     tool=$(fetch_pinned appimagetool-x86_64.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage "$APPIMAGETOOL_SHA256")
@@ -786,6 +795,7 @@ QmlImports = qml
 Qml2Imports = qml
 EOF
     cp LICENSE "$d/LICENSE.txt"
+    cp core/fonts/LICENSE "$d/LICENSE-fonts.txt"
     copy_mingw_dlls "$d"
     pack_zip "sdoe-$VERSION-windows-x86_64"
 }
@@ -879,6 +889,7 @@ QmlImports = qml
 Qml2Imports = qml
 EOF
     cp LICENSE "$d/LICENSE.txt"
+    cp core/fonts/LICENSE "$d/LICENSE-fonts.txt"
     copy_dlls_from "$d" "$qt/prefix/bin" "$mingw/aarch64-w64-mingw32/bin"
     local f dep
     while IFS= read -r f; do
@@ -1112,6 +1123,7 @@ LINK_EOF
     done
     macos_frameworks "$c"
     cp LICENSE "$d/LICENSE.txt"
+    cp core/fonts/LICENSE "$d/LICENSE-fonts.txt"
 
     # Checks: every @rpath library is in Contents/lib, every other library
     # is part of macOS, there are no symlinks, and the signatures are valid.
@@ -1315,8 +1327,8 @@ last_tag=$(git describe --tags --abbrev=0 --exclude "v$VERSION" 2>/dev/null || t
         echo "| \`$name\` | $what |"
     done
     echo
-    echo "The native library archives contain the library, the C header \`include/sdoe.h\`, \`API.md\` and \`LICENSE\`."
-    echo "The WebAssembly archive contains \`sdoe.wasm\`, \`sdoe.js\`, \`sdoe.d.ts\`, \`package.json\`, \`API.md\` and \`LICENSE\`."
+    echo "The native library archives contain the library, the C header \`include/sdoe.h\`, \`API.md\`, \`LICENSE\` and \`LICENSE-fonts\` (the licence of the fonts that the library embeds in reports)."
+    echo "The WebAssembly archive contains \`sdoe.wasm\`, \`sdoe.js\`, \`sdoe.d.ts\`, \`package.json\`, \`API.md\`, \`LICENSE\` and \`LICENSE-fonts\`."
     if compgen -G "$DIST/sdoe-qt-web-*" >/dev/null; then
         echo
         echo "\`sdoe-qt-web\` is a single executable that serves the application to browsers; the application runs in the browser. Start it and open http://127.0.0.1:8080/ (\`--listen ADDRESS:PORT\` chooses another address, \`--open\` opens the browser)."

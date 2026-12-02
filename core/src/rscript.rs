@@ -54,7 +54,7 @@ fn ident(raw: &str, taken: &mut Vec<String>) -> String {
 }
 
 /// Number as R source text, exact to the last bit.
-fn num(x: f64) -> String {
+pub(crate) fn num(x: f64) -> String {
     if x.is_nan() {
         "NA".into()
     } else if x.is_infinite() {
@@ -90,7 +90,7 @@ fn strings(v: &[String]) -> String {
 }
 
 /// Single-line comment text.
-fn comment(s: &str) -> String {
+pub(crate) fn comment(s: &str) -> String {
     s.replace(['\n', '\r'], " ")
 }
 
@@ -148,7 +148,7 @@ fn transform_parts(t: Transform, y: &str) -> (String, Option<String>, String, St
 /// Goal limits of the response of `fit` and the probability that a new run
 /// at the centre point lies within them; None without a goal or without a
 /// distribution of single runs.
-fn goal_at_centre(p: &Project, fit: &Fit) -> Option<((f64, f64), f64)> {
+pub(crate) fn goal_at_centre(p: &Project, fit: &Fit) -> Option<((f64, f64), f64)> {
     let i = p.response_index(fit.input.response_id)?;
     let lim = crate::optimize::spec_for(p, i, fit).limits()?;
     let at = center_point(p);
@@ -185,7 +185,7 @@ fn folds_arg(p: &Project, fit: &Fit) -> Option<String> {
 }
 
 /// sdoe's validation statistics in the layout of `validate()`.
-fn validation_stats(p: &Project, fit: &Fit) -> Vec<(String, f64)> {
+pub(crate) fn validation_stats(p: &Project, fit: &Fit) -> Vec<(String, f64)> {
     let (terms, tr) = crate::analysis::model_for(p, fit.input.response_id);
     let r = crate::model::validate::report(p, fit.input.response_id, &terms, tr, fit);
     let mut v = Vec::new();
@@ -205,7 +205,7 @@ fn validation_stats(p: &Project, fit: &Fit) -> Vec<(String, f64)> {
     v
 }
 
-fn power_is_odd(l: f64) -> bool {
+pub(crate) fn power_is_odd(l: f64) -> bool {
     l.fract() == 0.0 && (l as i64) % 2 != 0
 }
 
@@ -222,19 +222,19 @@ fn pole_args(t: Transform) -> Vec<String> {
     }
 }
 
-struct Names {
-    factors: Vec<String>,
+pub(crate) struct Names {
+    pub factors: Vec<String>,
     /// R matrix variables of restricted categorical columns: factor index,
     /// restricting factors, kept levels and the variable name.
-    restricted: Vec<(usize, Vec<usize>, Vec<usize>, String)>,
-    responses: Vec<String>,
-    run: String,
-    std: String,
-    kind: String,
-    status: String,
+    pub restricted: Vec<(usize, Vec<usize>, Vec<usize>, String)>,
+    pub responses: Vec<String>,
+    pub run: String,
+    pub std: String,
+    pub kind: String,
+    pub status: String,
 }
 
-fn names(p: &Project) -> Names {
+pub(crate) fn names(p: &Project) -> Names {
     let mut taken = Vec::new();
     let factors = p.factors.iter().map(|f| ident(&f.symbol, &mut taken)).collect();
     let run = ident("Run", &mut taken);
@@ -248,7 +248,7 @@ fn names(p: &Project) -> Names {
 /// Registers an R variable for each restricted categorical factor of the
 /// layouts (see `terms::Restriction`), named after the factor and the
 /// factors that restrict it, e.g. `B_C`.
-fn add_restricted(n: &mut Names, p: &Project, layouts: &[&ModelLayout]) {
+pub(crate) fn add_restricted(n: &mut Names, p: &Project, layouts: &[&ModelLayout]) {
     let mut taken: Vec<String> = n.factors.iter().chain(&n.responses).chain([&n.run, &n.std, &n.kind, &n.status]).cloned().collect();
     taken.extend(n.restricted.iter().map(|r| r.3.clone()));
     for layout in layouts {
@@ -265,7 +265,7 @@ fn add_restricted(n: &mut Names, p: &Project, layouts: &[&ModelLayout]) {
 
 /// R variable of factor `f` in term `ti` of a layout: the restricted
 /// variable when its columns are restricted there.
-fn term_variable(n: &Names, layout: &ModelLayout, ti: usize, f: usize, pw: u32) -> String {
+pub(crate) fn term_variable(n: &Names, layout: &ModelLayout, ti: usize, f: usize, pw: u32) -> String {
     match layout.restricted.get(ti).and_then(|rs| rs.iter().find(|r| r.factor == f)) {
         Some(r) => n.restricted.iter().find(|x| x.0 == f && x.1 == r.by).map(|x| x.3.clone()).unwrap_or_else(|| variable(n, f, pw)),
         None => variable(n, f, pw),
@@ -279,7 +279,7 @@ fn variable(n: &Names, f: usize, pw: u32) -> String {
 
 /// Text of a factor value in actual units as the engine reads it, or None
 /// for a missing or unreadable value.
-fn cell(p: &Project, fi: usize, v: Option<&Value>) -> Option<String> {
+pub(crate) fn cell(p: &Project, fi: usize, v: Option<&Value>) -> Option<String> {
     let v = v?;
     let c = p.code(fi, v)?;
     Some(match (&p.factors[fi].kind, v) {
@@ -1714,7 +1714,7 @@ fn reference_dglm(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &str
 }
 
 /// Grouping column in `coded` of a random factor.
-fn group_column(n: &Names, f: usize) -> String {
+pub(crate) fn group_column(n: &Names, f: usize) -> String {
     format!("grp_{}", n.factors[f])
 }
 
@@ -1828,7 +1828,7 @@ fn reference_mixed(out: &mut String, p: &Project, n: &Names, fit: &Fit, var: &st
     out.push_str(")\n");
 }
 
-fn kind_text(k: &FactorKind) -> String {
+pub(crate) fn kind_text(k: &FactorKind) -> String {
     match k {
         FactorKind::Continuous { low, high } => format!("continuous, {} to {}", num(*low), num(*high)),
         FactorKind::Mixture { low, high } => format!("mixture component, {} to {}", num(*low), num(*high)),
@@ -1837,7 +1837,7 @@ fn kind_text(k: &FactorKind) -> String {
     }
 }
 
-fn with_units(name: &str, units: &str) -> String {
+pub(crate) fn with_units(name: &str, units: &str) -> String {
     if units.is_empty() { name.to_string() } else { format!("{name} [{units}]") }
 }
 

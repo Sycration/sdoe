@@ -38,8 +38,9 @@ def main():
         "Metadata-Version: 2.1\n"
         f"Name: sdoe\nVersion: {version}\n"
         "Summary: Design-of-experiments engine\n"
-        "License-Expression: GPL-3.0-only\n"
+        "License-Expression: GPL-3.0-only AND OFL-1.1-RFN\n"
         "License-File: LICENSE\n"
+        "License-File: LICENSE-fonts\n"
         "Requires-Python: >=3.8\n"
         "Description-Content-Type: text/markdown\n\n"
     ).encode() + read(os.path.join(ROOT, "python", "README.md"))
@@ -50,6 +51,7 @@ def main():
         (f"{info}/METADATA", metadata, 0o644),
         (f"{info}/WHEEL", wheel, 0o644),
         (f"{info}/licenses/LICENSE", license_text, 0o644),
+        (f"{info}/licenses/LICENSE-fonts", read(os.path.join(ROOT, "core", "fonts", "LICENSE")), 0o644),
         (f"{info}/licenses/API.md", read(os.path.join(ROOT, "API.md")), 0o644),
     ]
     record = []

@@ -40,6 +40,9 @@ pub struct Engine {
     base: Option<(u64, u64, u64, u64)>,
     /// Cancellation flag of the running command.
     cancel: crate::cancel::Canceller,
+    /// Commands that led to the project (see `log`), and the ones undone.
+    log: Vec<crate::log::Entry>,
+    log_redo: Vec<crate::log::Entry>,
 }
 
 impl Default for Engine {
@@ -173,6 +176,8 @@ impl Engine {
             saved_serial: 0,
             base: None,
             cancel: crate::cancel::Canceller::new(),
+            log: Vec::new(),
+            log_redo: Vec::new(),
         }
     }
 
@@ -202,6 +207,8 @@ impl Engine {
             saved_serial: self.saved_serial,
             base: Some((self.revision, self.epoch, self.preview_serial, self.saved_serial)),
             cancel: crate::cancel::Canceller::new(),
+            log: Vec::new(),
+            log_redo: Vec::new(),
         }
     }
 
@@ -222,11 +229,14 @@ impl Engine {
             if snap.epoch != epoch0 {
                 // A different project was loaded: its history replaces ours.
                 self.undo = snap.undo;
+                self.log = snap.log;
             } else {
                 self.undo.extend(snap.undo);
                 let excess = self.undo.len().saturating_sub(UNDO_LIMIT);
                 self.undo.drain(..excess);
+                self.log.extend(snap.log);
             }
+            self.log_redo.clear();
             self.redo = snap.redo;
             self.project = snap.project;
             self.revision = snap.revision;
@@ -302,6 +312,72 @@ impl Engine {
         }
     }
 
+    /// Updates the command log after a command that succeeded.
+    fn record(&mut self, method: &str, args: &Map<String, Json>, rev: u64, epoch: u64) {
+        use crate::log::{Entry, starts_log, unlogged};
+        if self.revision == rev && self.epoch == epoch {
+            return;
+        }
+        match method {
+            "edit.undo" => {
+                if let Some(e) = self.log.pop() {
+                    self.log_redo.push(e);
+                }
+            }
+            "edit.redo" => {
+                if let Some(e) = self.log_redo.pop() {
+                    self.log.push(e);
+                }
+            }
+            m if unlogged(m) => {}
+            m => {
+                if starts_log(m) || self.epoch != epoch {
+                    self.log.clear();
+                }
+                self.log.push(Entry { method: m.to_string(), params: args.clone() });
+                self.log_redo.clear();
+            }
+        }
+    }
+
+    /// Runs the commands of a script in order; see `script.run` in API.md.
+    fn run_script(&mut self, a: &Map<String, Json>) -> Result<Json, String> {
+        let src = a.get("script").or_else(|| a.get("commands")).ok_or("give 'script' (a script or its text) or 'commands'")?;
+        let entries = crate::log::parse(src)?;
+        let skip: Vec<String> = match a.get("skip") {
+            None | Some(Json::Null) => Vec::new(),
+            Some(Json::Array(v)) => v.iter().map(|x| x.as_str().map(String::from).ok_or("'skip' must hold kinds as text")).collect::<Result<_, _>>()?,
+            Some(_) => return Err("'skip' must be a list of kinds".into()),
+        };
+        if let Some(k) = skip.iter().find(|k| !crate::log::KINDS.contains(&k.as_str())) {
+            return Err(format!("unknown kind '{k}'; kinds are {}", crate::log::KINDS.join(", ")));
+        }
+        let keep_going = opt_bool(a, "continue", false);
+        let (mut ran, mut skipped, mut failed) = (0, 0, 0);
+        let mut results = Vec::new();
+        for (i, e) in entries.iter().enumerate() {
+            let kind = crate::log::kind(&e.method, &e.params);
+            if skip.iter().any(|k| k == kind) {
+                skipped += 1;
+                continue;
+            }
+            if e.method.starts_with("script.") {
+                return Err(format!("command {} runs a script; scripts cannot run scripts", i + 1));
+            }
+            let reply: Json = serde_json::from_str(&self.call(&e.method, &Json::Object(e.params.clone()).to_string())).unwrap_or(Json::Null);
+            ran += 1;
+            let ok = reply["ok"] == json!(true);
+            if !ok {
+                failed += 1;
+                results.push(json!({ "index": i, "method": e.method, "error": reply["error"] }));
+                if !keep_going {
+                    break;
+                }
+            }
+        }
+        Ok(json!({ "commands": entries.len(), "ran": ran, "skipped": skipped, "failed": failed, "errors": results }))
+    }
+
     /// JSON entry point: returns `{"ok":true,"result":...}` or `{"ok":false,"error":...}`.
     pub fn call(&mut self, method: &str, params: &str) -> String {
         let args: Map<String, Json> = if params.trim().is_empty() {
@@ -314,6 +390,7 @@ impl Engine {
             }
         };
         let rev = self.revision;
+        let epoch = self.epoch;
         let preview_serial = self.preview_serial;
         let saved_serial = self.saved_serial;
         let cancel = self.cancel.clone();
@@ -327,6 +404,9 @@ impl Engine {
         let unchanged = self.revision == rev && self.preview_serial == preview_serial && self.saved_serial == saved_serial;
         if cancel.take() && unchanged {
             return json!({"ok": false, "error": crate::cancel::CANCELLED}).to_string();
+        }
+        if matches!(res, Ok(Ok(_))) {
+            self.record(method, &args, rev, epoch);
         }
         let out = match res {
             Ok(Ok(v)) => json!({"ok": true, "result": v, "changed": self.revision != rev, "revision": self.revision}),
@@ -886,6 +966,19 @@ impl Engine {
             "optimize.simulate" => self.optimize_simulate(a),
             "optimize.control_law" => self.control_law(a),
 
+            // Command log ---------------------------------------------------
+            "log.get" => {
+                let mut s = crate::log::script(&self.log);
+                s["text"] = json!(serde_json::to_string_pretty(&crate::log::script(&self.log)).unwrap());
+                Ok(s)
+            }
+            "log.clear" => {
+                self.log.clear();
+                self.log_redo.clear();
+                Ok(json!(null))
+            }
+            "script.run" => self.run_script(a),
+
             // Exploration ---------------------------------------------------
             "explore.columns" => Ok(json!(crate::explore::columns(&self.project)
                 .iter()
@@ -921,8 +1014,9 @@ impl Engine {
                 self.mutate(|p| io::import_apply(p, &src, &mapping, replace, &marks).map(|r| serde_json::to_value(r).unwrap()))
             }
             "export.csv" => Ok(json!({ "text": io::export_runs_csv(&self.project)? })),
-            "export.report" => Ok(json!({ "html": crate::report::html(&self.project) })),
+            "export.report" => self.export_report(a),
             "export.r" => Ok(json!({ "text": crate::rscript::script(&self.project) })),
+            "export.python" => Ok(json!({ "text": crate::pyscript::script(&self.project) })),
             _ => Err(format!("unknown method '{method}'")),
         }
     }
@@ -963,6 +1057,26 @@ impl Engine {
                 json!({ "plots": [plot], "table": table })
             }
             _ => return Err(format!("unknown plot kind '{kind}'; use distribution, box, scatter_matrix or correlation")),
+        })
+    }
+
+    /// The report in a format (`html`, `pdf`, `docx`) and template.
+    fn export_report(&mut self, a: &Map<String, Json>) -> R {
+        let template = crate::report::Template::parse(opt_str(a, "template", "full"))?;
+        let format = opt_str(a, "format", "html").to_string();
+        // The optimum, when a response has a goal (and the optimiser finds
+        // one); the report leaves it out otherwise.
+        let opt = if template != crate::report::Template::Data && self.project.responses.iter().any(|r| r.goal != crate::project::Goal::None) {
+            self.optimize_run(&Map::new()).ok().and_then(|r| serde_json::from_value::<Table>(r["table"].clone()).ok())
+        } else {
+            None
+        };
+        let blocks = crate::report::blocks(&self.project, template, opt.as_ref());
+        Ok(match format.as_str() {
+            "html" => json!({ "html": crate::report::html(&blocks) }),
+            "pdf" => json!({ "data": crate::xlsx::base64_encode(&crate::report_pdf::pdf(&blocks)) }),
+            "docx" => json!({ "data": crate::xlsx::base64_encode(&crate::report_docx::docx(&blocks)) }),
+            f => return Err(format!("unknown format '{f}'; use html, pdf or docx")),
         })
     }
 

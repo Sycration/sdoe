@@ -14,7 +14,7 @@ forward.
 
 | Page | Contents |
 |---|---|
-| [Setup and data](setup-and-data.md) | Projects, factors and their roles, conditional factors, constraints, responses and derived responses, data entry, selecting, sorting and recoding runs, import (CSV, Excel) and export, reports, R scripts |
+| [Setup and data](setup-and-data.md) | Projects, factors and their roles, conditional factors, constraints, responses and derived responses, data entry, selecting, sorting and recoding runs, import (CSV, Excel) and export, reports (PDF, Word, HTML), R and Python scripts, command log and scripts |
 | [Exploring data](explore.md) | Column summary, distributions, box plots, scatterplot matrix and correlations before modelling |
 | [Designs](designs.md) | Every design type and its options, design evaluation, choosing a design |
 | [Models](models.md) | Formula language, coding, transforms, distributions (generalised linear models), random effects, model selection, equations |

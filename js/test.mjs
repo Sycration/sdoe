@@ -101,7 +101,11 @@ for (const [method, params] of sources) {
     }
     run("export.csv");
     run("export.report");
+    run("export.report", { format: "pdf", template: "summary" });
+    run("export.report", { format: "docx", template: "data" });
     run("export.r");
+    run("export.python");
+    run("log.get");
     const methods = run("design.methods").result;
     const first = (methods.methods ?? methods)[0];
     if (first?.key ?? first?.id) run("design.preview", { method: first.key ?? first.id, options: {} });

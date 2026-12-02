@@ -135,6 +135,8 @@ fn main() {
         "qml/NextRunDialog.qml",
         "qml/CompareDialog.qml",
         "qml/ExplorePage.qml",
+        "qml/ReportDialog.qml",
+        "qml/ScriptDialog.qml",
         "qml/FactorValueEditor.qml",
         "qml/Section.qml",
         "qml/FitMenu.qml",
