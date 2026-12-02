@@ -31,11 +31,12 @@ function mixtureText(state) {
 }
 
 // Whether an option of a generated form applies: a spec may carry
-// `when: {key, value}` and then applies only while that option has the value.
+// `when: {key, value}` and then applies only while that option has the value
+// (or one of the values separated by "|").
 function optionApplies(spec, values) {
     if (!spec || !spec.when) return true
     const v = values ? values[spec.when.key] : undefined
-    return String(v) === String(spec.when.value)
+    return String(spec.when.value).split("|").indexOf(String(v)) >= 0
 }
 
 // The range of an integer option: the spec's min and max where present.

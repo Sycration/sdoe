@@ -20,6 +20,7 @@ forward.
 | [Models](models.md) | Formula language, coding, transforms, distributions (generalised linear models), random effects, model selection, equations |
 | [Analysis](analysis.md) | ANOVA, fit statistics, coefficients, generalised linear and mixed models, diagnostics, screening, canonical analysis, plots, signal-to-noise |
 | [Optimisation](optimisation.md) | Desirability, uncertainty at a solution (probability of meeting the goals, simulation), environmental and robust optimisation, adjustment law, next run, confirmation runs |
+| [Quality tools](quality.md) | Process capability, control charts, gauge R&R, gauge bias and linearity, life data with censoring, tolerance intervals, equivalence tests |
 
 ## Workflow
 
@@ -32,6 +33,10 @@ A typical study passes through the pages of the application in order:
 5. **Analysis**: fit and refine a model for each response.
 6. **Optimize**: find the factor settings that best meet the goals for all
    responses, then confirm them with new runs.
+
+The **Quality** page serves the work around an experiment: the capability and
+stability of the process before and after it, the measurement system that the
+responses rely on, life tests, and tolerance and equivalence claims.
 
 Data from earlier experiments or from production records can enter at step 3
 through import of CSV files or Excel workbooks, without a generated design.

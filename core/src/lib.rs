@@ -30,6 +30,7 @@ pub mod pdf;
 pub mod plot;
 pub mod project;
 pub mod pyscript;
+pub mod quality;
 pub mod report;
 pub mod report_docx;
 pub mod report_pdf;

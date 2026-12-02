@@ -30,7 +30,7 @@ until background commands end) and saves the picture named by `shot`.
 | `example` | `"reactor"`, `"blend"` | Loads a built-in example. |
 | `open` | path | Opens a project file; relative paths start at the tour file's folder. |
 | `call` | `[method, params]` or a list of them | Runs engine commands (API.md); errors are printed. |
-| `tab` | `"setup"`, `"design"`, `"runs"`, `"explore"`, `"analysis"`, `"optimize"`, `"evaluate"` or an index | Shows a page. |
+| `tab` | `"setup"`, `"design"`, `"runs"`, `"explore"`, `"analysis"`, `"optimize"`, `"evaluate"`, `"quality"` or an index | Shows a page. |
 | `design` | `{method, options}` | Selects a design method on the Design page with these options and previews it. |
 | `response` | name | Selects a response on the Analysis page. |
 | `analysisTab` | `"diagnostics"`, `"effects"`, `"profiler"`, `"surface"`, `"interaction"`, `"data"`, `"robustness"` or an index | Shows a tab of the Analysis page. |
@@ -41,6 +41,7 @@ until background commands end) and saves the picture named by `shot`.
 | `evaluate` | `{source, model, formula, snr, alpha, power, halfWidth, distribution, baseline, trials, theta, cv}` | Sets the Evaluate page controls and evaluates. |
 | `sampleSize` | `true` | Opens the Sample size dialog. |
 | `explore` | `{kind, column, by, columns, where}` | Sets the Explore page controls (column names) and shows the plot; `kind` is `"summary"`, `"distribution"`, `"box"`, `"scatter_matrix"` or `"correlation"`. |
+| `quality` | `{kind, options, where}` | Shows the Quality page analysis `kind` (`capability`, `control`, `gauge`, `linearity`, `life`, `tolerance`, `equivalence`) with these options (column options by column name) and condition. |
 | `select` | condition | Selects the runs of the Runs sheet that satisfy the condition. |
 | `importFile` | path | Opens the import dialog on a file (delimited text or a workbook). |
 | `reportOptions` | `true` | Opens the Export report dialog. |
@@ -62,5 +63,6 @@ until background commands end) and saves the picture named by `shot`.
 `review.json` visits the features added with constraints, augmentation,
 power and GLMs; `uncertainty.json` the profiler bands, goal probabilities and
 simulation; `validation.json` validation runs, model comparison and model
-averaging; `variance.json` variance models and the probability criterion; `narrow.json` visits every page at the smallest window size
+averaging; `variance.json` variance models and the probability criterion; `quality.json`
+the Quality page with its examples; `narrow.json` visits every page at the smallest window size
 (900 × 600).

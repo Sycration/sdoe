@@ -30,7 +30,7 @@ impl Scope {
         };
         Ok(Scope { excluded, filter })
     }
-    fn runs(&self, p: &Project) -> Vec<usize> {
+    pub fn runs(&self, p: &Project) -> Vec<usize> {
         (0..p.runs.len())
             .filter(|&i| self.excluded || p.runs[i].status != RunStatus::Excluded)
             .filter(|&i| self.filter.as_ref().is_none_or(|e| e.holds(p, &p.runs[i])))
@@ -160,7 +160,7 @@ pub fn summary(p: &Project, scope: &Scope) -> Table {
 
 /// Class width and start of a histogram with about Sturges' number of
 /// classes, on round numbers.
-fn classes(s: &[f64]) -> (f64, f64, usize) {
+pub fn classes(s: &[f64]) -> (f64, f64, usize) {
     let (lo, hi) = (s[0], s[s.len() - 1]);
     if hi <= lo {
         return (lo - 0.5, 1.0, 1);

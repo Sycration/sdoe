@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 /// File name and Markdown text of each page, in the order of the contents.
-const PAGES: [(&str, &str); 7] = [
+const PAGES: [(&str, &str); 8] = [
     ("README.md", include_str!("../../docs/README.md")),
     ("setup-and-data.md", include_str!("../../docs/setup-and-data.md")),
     ("explore.md", include_str!("../../docs/explore.md")),
@@ -12,6 +12,7 @@ const PAGES: [(&str, &str); 7] = [
     ("models.md", include_str!("../../docs/models.md")),
     ("analysis.md", include_str!("../../docs/analysis.md")),
     ("optimisation.md", include_str!("../../docs/optimisation.md")),
+    ("quality.md", include_str!("../../docs/quality.md")),
 ];
 
 /// JSON array of the pages: `{file, title, text, headings}`. `text` is the

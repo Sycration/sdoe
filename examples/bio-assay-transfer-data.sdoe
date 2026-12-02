@@ -1,0 +1,380 @@
+{
+  "format": 1,
+  "title": "Potency assay transfer: equivalence of two sites",
+  "notes": "Before the receiving site releases batches, the transfer protocol requires equivalent results: the difference of the mean potency (Receiving − Sending) within ±3 % (two one-sided tests, α = 0.05). Each site tests 12 samples of one homogeneous lot, alternating. Quality page: Equivalence test of Potency by Site, margins −3 and 3; Tolerance interval of Potency (90 % of results, 95 % confidence) against the release limits 90 to 110 %. DATA ARE SIMULATED for this example: the receiving site reads 0.9 % higher, with an SD of 1.6 % at both sites.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Site",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Sending",
+          "Receiving"
+        ]
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 2,
+      "name": "Potency",
+      "units": "%",
+      "goal": "target",
+      "lower": 90.0,
+      "target": 100.0,
+      "upper": 110.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 3,
+      "std_order": 1,
+      "run_order": 1,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 98.7
+      },
+      "note": ""
+    },
+    {
+      "id": 4,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 97.8
+      },
+      "note": ""
+    },
+    {
+      "id": 5,
+      "std_order": 3,
+      "run_order": 3,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 97.9
+      },
+      "note": ""
+    },
+    {
+      "id": 6,
+      "std_order": 4,
+      "run_order": 4,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 99.9
+      },
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 5,
+      "run_order": 5,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 99.8
+      },
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 6,
+      "run_order": 6,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 100.2
+      },
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 7,
+      "run_order": 7,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 99.6
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 8,
+      "run_order": 8,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 101.6
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 9,
+      "run_order": 9,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 102.1
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 10,
+      "run_order": 10,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 100.3
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 11,
+      "run_order": 11,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 98.0
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 12,
+      "run_order": 12,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 102.2
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 13,
+      "run_order": 13,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 100.3
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 14,
+      "run_order": 14,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 101.9
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 15,
+      "run_order": 15,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 96.7
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 16,
+      "run_order": 16,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 103.4
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 17,
+      "run_order": 17,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 99.9
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 18,
+      "run_order": 18,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 100.8
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 19,
+      "run_order": 19,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 97.9
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 20,
+      "run_order": 20,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 99.0
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 21,
+      "run_order": 21,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 97.1
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 22,
+      "run_order": 22,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 98.4
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 23,
+      "run_order": 23,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Sending"
+      },
+      "responses": {
+        "2": 98.4
+      },
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 24,
+      "run_order": 24,
+      "point_type": "",
+      "status": "done",
+      "settings": {
+        "1": "Receiving"
+      },
+      "responses": {
+        "2": 100.4
+      },
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": null,
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 27
+}

@@ -35,7 +35,7 @@ Opening a file fails with a message when the file is not a project, was saved by
 
 ### Pages
 
-The tabs are Setup, Design, Runs, Explore, Analysis, Optimize and Evaluate. The View menu and Ctrl+1 to Ctrl+7 switch between them. The Explore page is described in [exploring data](explore.md).
+The tabs are Setup, Design, Runs, Explore, Analysis, Optimize, Evaluate and Quality. The View menu and Ctrl+1 to Ctrl+8 switch between them. The Explore page is described in [exploring data](explore.md), the Quality page in [quality tools](quality.md).
 
 ### Examples
 

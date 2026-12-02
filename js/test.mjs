@@ -147,6 +147,17 @@ for (const [method, params] of sources) {
         run("runs.sort", { by: cols[0].key, descending: true });
         run("runs.sort", { by: "run" });
     }
+    // Quality tools with the default options of each analysis (some reply
+    // with errors, such as capability without limits; those are compared
+    // too).
+    for (const k of run("quality.kinds").result ?? []) {
+        const specs = run("quality.options", { kind: k.id }).result ?? [];
+        const o = Object.fromEntries(specs.map((s) => [s.key, s.default]));
+        if (k.id === "capability") o.upper = "100";
+        if (k.id === "equivalence") Object.assign(o, { lower: "-1", upper: "1" });
+        run("quality.run", { kind: k.id, options: o });
+        if (k.id === "control") for (const chart of ["imr", "ewma", "cusum", "c"]) run("quality.run", { kind: k.id, options: Object.assign({}, o, { chart, rules: "nelson" }) });
+    }
     if (responses.length) {
         run("model.compare", { response: responses[0].id });
         run("analysis.plot", { response: responses[0].id, kind: "profiler", average: true });

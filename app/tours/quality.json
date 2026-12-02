@@ -1,0 +1,12 @@
+[
+  {"size": [1320, 860], "open": "../../examples/mfg-shaft-capability-data.sdoe", "tab": "quality", "quality": {"kind": "capability", "options": {"column": "Diameter", "by": "Subgroup", "lower": "24.97", "upper": "25.03"}}, "wait": 2500, "shot": "capability"},
+  {"quality": {"kind": "control", "options": {"chart": "xbar_r", "column": "Diameter", "by": "Subgroup", "rules": "western_electric"}}, "wait": 2500, "shot": "control-xbar-r"},
+  {"quality": {"kind": "control", "options": {"chart": "ewma", "by": "Subgroup"}}, "wait": 2500, "shot": "control-ewma"},
+  {"open": "../../examples/mfg-caliper-msa-data.sdoe", "tab": "quality", "quality": {"kind": "gauge", "options": {"tolerance": "0.4"}}, "wait": 2500, "shot": "gauge-rr"},
+  {"quality": {"kind": "linearity", "options": {"variation": "0.4"}}, "wait": 2500, "shot": "linearity"},
+  {"open": "../../examples/mfg-bearing-life-data.sdoe", "tab": "quality", "quality": {"kind": "life", "options": {"formula": "A + B"}}, "wait": 3000, "shot": "life-alt"},
+  {"quality": {"kind": "life", "options": {"formula": "", "times": "1000, 2000"}, "where": "A == 4"}, "wait": 3000, "shot": "life-one"},
+  {"open": "../../examples/bio-assay-transfer-data.sdoe", "tab": "quality", "quality": {"kind": "equivalence", "options": {"by": "Site", "lower": "-3", "upper": "3"}, "where": ""}, "wait": 2500, "shot": "equivalence"},
+  {"quality": {"kind": "tolerance", "options": {}}, "wait": 2500, "shot": "tolerance"},
+  {"size": [900, 600], "open": "../../examples/mfg-caliper-msa-data.sdoe", "tab": "quality", "quality": {"kind": "gauge", "options": {"tolerance": "0.4"}}, "wait": 2500, "shot": "gauge-rr-narrow"}
+]

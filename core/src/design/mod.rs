@@ -79,7 +79,8 @@ pub struct OptSpec {
     pub when: Option<OptWhen>,
 }
 
-/// Condition of an option: option `key` has the value `value`.
+/// Condition of an option: option `key` has the value `value`, or one of
+/// the values separated by `|`.
 #[derive(Clone, Debug, Serialize)]
 pub struct OptWhen {
     pub key: String,

@@ -1163,6 +1163,20 @@ impl Engine {
             }
             "explore.plot" => self.explore_plot(a),
 
+            // Quality tools -------------------------------------------------
+            "quality.kinds" => Ok(crate::quality::kind_names()),
+            "quality.options" => Ok(json!(crate::quality::options(&self.project, arg_str(a, "kind")?)?)),
+            "quality.run" => {
+                let scope = crate::explore::Scope::new(&self.project, opt_bool(a, "excluded", false), a.get("where").and_then(Json::as_str))?;
+                let empty = Map::new();
+                let o = match a.get("options") {
+                    Some(Json::Object(m)) => m,
+                    None | Some(Json::Null) => &empty,
+                    Some(_) => return Err("'options' must be an object".into()),
+                };
+                Ok(crate::quality::run(&self.project, arg_str(a, "kind")?, o, &scope)?.to_json())
+            }
+
             // Import / export ----------------------------------------------
             "import.preview" => {
                 let (src, marks) = import_source(a)?;

@@ -340,6 +340,33 @@ responses.
 | | `scatter_matrix`: `columns` (2–8; default the first 6 columns) | `{plots, size}`: `size`² plots, row-major; plot (i, j) has column j across and column i up; the diagonal holds the histogram as a `band` series on the column's own scale. |
 | | `correlation`: `columns` (numeric ones are used, at least 2) | `{plots: [matrix heat map with labels], table}`: Pearson r of every pair from the runs where both have values, with N and the p-value of r = 0. |
 
+## Quality tools
+
+Process capability, control charts, measurement systems analysis, life data,
+tolerance intervals and equivalence tests on columns of the Runs sheet
+([docs/quality.md](docs/quality.md)). The runs are those not excluded (all
+with `excluded: true`), limited by the condition `where`, in run order.
+Options are an object; a column option holds a column key (`factor:<id>` or
+`response:<id>`), a number option a number or text (empty text for none).
+
+| Method | Parameters | Result |
+|---|---|---|
+| `quality.kinds` | — | `[{id, name}]`: `capability`, `control`, `gauge`, `linearity`, `life`, `tolerance`, `equivalence`. |
+| `quality.options` | `kind` | The options of the analysis as option specs (as `design.methods`), with the column choices of the project and defaults guessed from the column names (a response for the measurement; `Part`, `Operator`, `Reference`, `Status` and similar names for the other roles). A spec's `when.value` may list several values separated by `\|`. |
+| `quality.run` | `kind`, `options`, `excluded`, `where` | `{plots, tables: [{title, table}], notes}`. |
+
+Options by analysis (defaults in brackets):
+
+| Analysis | Options |
+|---|---|
+| `capability` | `column`; `lower`, `target` (the middle of the limits), `upper` (at least one limit); `by` (a column whose values form the subgroups) or `size` [1] (consecutive runs); `sigma` `rbar` \| `sbar` \| `pooled` [rbar]; `confidence` [0.95]. Tables Summary, Capability (Cp, CPL, CPU, Cpk, Cpm, Pp, PPL, PPU, Ppk with intervals), Out of specification (ppm). |
+| `control` | `chart` `xbar_r` \| `xbar_s` \| `imr` \| `p` \| `np` \| `c` \| `u` \| `ewma` \| `cusum`; `column`; `by` or `size` [5] (X̄, EWMA, CUSUM); `sizes` (a column of sample sizes) or `n` [50] (p, np, u); `limits_from` [0: all subgroups]; `rules` `basic` \| `western_electric` \| `nelson`; `lambda` [0.2]; `h` [5], `shift` [1]. One plot per chart, with series `Centre`, `Lower limit`, `Upper limit` (`hline`, or `line` steps when the limits vary), the statistic (`line` named after the chart) and `Signal` points. Tables Limits and Signals (chart, subgroup label, value, tests failed). |
+| `gauge` | `column`, `part`, `operator` (empty: none); `design` `crossed` \| `nested`; `tolerance`; `multiplier` [6]; `alpha` [0.25: the interaction joins the error above this p; 0 keeps it]. Tables Analysis of variance and Gauge R&R (variance, % contribution, SD, study variation, % study variation, % tolerance). The study must be balanced. |
+| `linearity` | `column`, `reference`; `variation` (process variation, for percentages); `confidence` [0.95]. Tables Bias (per reference value and on average, with t tests) and Linearity (line of bias on reference). |
+| `life` | `column` (time, positive), `status` (1 failure, 0 censored; empty: all failures); `distribution` `weibull` \| `lognormal` \| `loglogistic` \| `exponential`; `formula` (factor terms, empty for none); `percentiles` ["10, 50"]; `times` (reliability); `confidence` [0.95]. Tables Fit, Parameters (log time), distribution parameters (without terms), Percentiles, Reliability. |
+| `tolerance` | `column`; `method` `normal` \| `nonparametric`; `sides` `two` \| `lower` \| `upper`; `coverage` [0.90]; `confidence` [0.95]. |
+| `equivalence` | `column`; `by` (a column with two values; empty: against `target` [0]); `lower`, `upper` (margins of the difference); `alpha` [0.05]; `variance` `welch` \| `pooled`. |
+
 ## Conditional factors
 
 A factor can apply only when another factor (its parent) meets a condition.

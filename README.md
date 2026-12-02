@@ -194,6 +194,14 @@ values, histograms and normal quantile plots with skewness and kurtosis, box
 plots by group, a scatterplot matrix and a correlation heat map with p-values,
 for all runs or the runs that satisfy a condition.
 
+**Quality tools** — process capability (Cp, Cpk, Cpm, Pp, Ppk with intervals
+and expected ppm); X̄–R, X̄–S, individuals, p, np, c, u, EWMA and CUSUM charts
+with phase I limits and Western Electric or Nelson tests; gauge R&R (crossed
+and nested, ANOVA method), gauge bias and linearity; Weibull, lognormal,
+log-logistic and exponential life data with right censoring, accelerated life
+models with factor terms and probability plots; normal and distribution-free
+tolerance intervals; equivalence tests (TOST).
+
 **Optimisation** — Derringer-Suich desirability over multiple responses with
 goals, limits, weights and importance, or the probability of meeting every goal;
 held factors; desirability profiler with

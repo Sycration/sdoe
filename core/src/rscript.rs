@@ -1379,16 +1379,23 @@ check_design <- function(name, res, ref) {
 }
 "#;
 
-const DESIGN_EVAL: &str = r#"if (requireNamespace("AlgDesign", quietly = TRUE)) {
-  design <- coded[design_rows, , drop = FALSE]
-  ev <- AlgDesign::eval.design(design_model, design)
+const DESIGN_EVAL: &str = r#"design <- coded[design_rows, , drop = FALSE]
+# AlgDesign::eval.design fails for a model with fewer than two terms; those
+# take its definitions directly.
+small_model <- ncol(model.matrix(design_model, design)) < 3
+if (small_model || requireNamespace("AlgDesign", quietly = TRUE)) {
   X <- model.matrix(design_model, design)
+  ev <- if (small_model) {
+    list(determinant = det(crossprod(X))^(1 / ncol(X)) / nrow(X), A = sum(diag(solve(crossprod(X)))) * nrow(X) / ncol(X))
+  } else {
+    AlgDesign::eval.design(design_model, design)
+  }
   # eval.design: determinant = det(X'X)^(1/p) / n, A = trace((X'X)^-1) n / p.
   res_design <- list(
     stats = c(runs = nrow(X), d_eff = 100 * ev$determinant, a = ev$A * ncol(X) / nrow(X)),
     se = sqrt(diag(solve(crossprod(X))))
   )
-  cat("\nDesign evaluation (AlgDesign::eval.design): runs, D-efficiency %, A = trace((X'X)^-1)\n")
+  cat(if (small_model) "\nDesign evaluation" else "\nDesign evaluation (AlgDesign::eval.design)", ": runs, D-efficiency %, A = trace((X'X)^-1)\n", sep = "")
   print(signif(res_design$stats, 6))
   cat("\nStandard error / sigma of the coefficients\n")
   print(signif(res_design$se, 6))

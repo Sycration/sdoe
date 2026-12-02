@@ -263,7 +263,7 @@ ApplicationWindow {
         FitMenu {
             title: qsTr("&View")
             Repeater {
-                model: [qsTr("Setup"), qsTr("Design"), qsTr("Runs"), qsTr("Explore"), qsTr("Analysis"), qsTr("Optimize"), qsTr("Evaluate")]
+                model: [qsTr("Setup"), qsTr("Design"), qsTr("Runs"), qsTr("Explore"), qsTr("Analysis"), qsTr("Optimize"), qsTr("Evaluate"), qsTr("Quality")]
                 delegate: MenuItem {
                     required property string modelData
                     required property int index
@@ -287,10 +287,11 @@ ApplicationWindow {
         TabButton { text: qsTr("Analysis") }
         TabButton { text: qsTr("Optimize") }
         TabButton { text: qsTr("Evaluate") }
+        TabButton { text: qsTr("Quality") }
     }
 
     Repeater {
-        model: 7
+        model: 8
         delegate: Item {
             required property int index
             Shortcut {
@@ -324,6 +325,7 @@ ApplicationWindow {
         }
         OptimizePage { id: optimizePage }
         EvaluatePage { id: evaluatePage }
+        QualityPage { id: qualityPage }
     }
     }
 
@@ -525,7 +527,7 @@ ApplicationWindow {
         property int index: 0
         property int shots: 0
         property string base: ""
-        readonly property var tabNames: ["setup", "design", "runs", "explore", "analysis", "optimize", "evaluate"]
+        readonly property var tabNames: ["setup", "design", "runs", "explore", "analysis", "optimize", "evaluate", "quality"]
         readonly property var analysisTabs: ["diagnostics", "effects", "profiler", "surface", "interaction", "data", "robustness"]
 
         Component.onCompleted: if (dir !== "") Qt.callLater(load)
@@ -581,6 +583,7 @@ ApplicationWindow {
             if (s.edit) runsPage.startEdit(s.edit[0], s.edit[1], s.edit.length > 2 ? s.edit[2] : null)
             if (s.evaluate) evaluatePage.configure(s.evaluate)
             if (s.explore) explorePage.configure(s.explore)
+            if (s.quality) qualityPage.configure(s.quality)
             if (s.reportOptions) reportOptions.open()
             if (s.recommend) designPage.openRecommend(s.recommend.goal, s.recommend.budget)
             if (s.nextRun) runsPage.openNextRun(s.nextRun.suggest)
