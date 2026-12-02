@@ -122,6 +122,13 @@ for (const [method, params] of sources) {
         run("design.preview", { method: "optimal", options: { model: "linear", potential: "(A+B+C)^2", runs: 8 } });
         run("evaluate.run", { preset: "linear" });
     }
+    run("analysis.summary", {});
+    if (responses.length >= 2) {
+        run("analysis.pca", {});
+        run("analysis.pca", { scale: false });
+        run("analysis.pls", {});
+        run("analysis.manova", { test: "wilks" });
+    }
     run("explore.summary", {});
     const cols = run("explore.columns").result ?? [];
     if (cols.length) {

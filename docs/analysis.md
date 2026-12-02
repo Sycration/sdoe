@@ -1,6 +1,6 @@
 # Analysis page
 
-On the Analysis page, the program fits a model to one response and displays the fit, the statistics for assessing it, diagnostic plots and prediction plots. This document explains every number and plot on the page.
+On the Analysis page, the program fits a model to one response and displays the fit, the statistics for assessing it, diagnostic plots and prediction plots. With **All responses**, it analyses the responses together instead (see [Several responses](#several-responses)). This document explains every number and plot on the page.
 
 Related documents:
 
@@ -31,11 +31,12 @@ Related documents:
 15. [Data tab](#data-tab)
 16. [Robustness tab: signal-to-noise](#robustness-tab-signal-to-noise)
 17. [Environment x factor interaction note](#environment-x-factor-interaction-note)
-18. [Quick reference of thresholds](#quick-reference-of-thresholds)
+18. [Several responses](#several-responses)
+19. [Quick reference of thresholds](#quick-reference-of-thresholds)
 
 ## Page layout
 
-The top row selects the response, shows the model formula and holds the model controls (**Apply**, **Model**, **Hierarchical**, and the response transform box). These are described in [models.md](models.md). Everything below the top row refers to the response and model selected there.
+The top row selects the response (or **All responses**, the last entry when the project has two or more responses), shows the model formula and holds the model controls (**Apply**, **Model**, **Hierarchical**, and the response transform box). These are described in [models.md](models.md). Everything below the top row refers to the response and model selected there.
 
 The left pane, from top to bottom:
 
@@ -989,6 +990,119 @@ No note appears when:
 The test considers all products together, so it has several df. It can be significant even if no single product is. The note does not identify which product is needed. Check the individual terms after adding them.
 
 In the `reactor` example, the stored model contains A*E and D*E. Without them (see the [worked example](#removing-the-environment-interactions)) the note appears with p = 0.0004.
+
+## Several responses
+
+Experiments usually measure several responses on the same runs, and the responses are often related: a harder biscuit is also crisper, a purer product comes with a lower yield. **All responses**, the last entry of the response list, replaces the page with four tabs that look at the responses together. Selecting a single response in the same list returns to the usual page.
+
+The analyses of the last three tabs use the runs that have a value for every chosen response and for every factor of the model, on the original scale of the responses (no transform). Excluded, validation and test runs are left out, as in a single fit. The checkboxes next to the list choose the responses, at least two. The formula field above the tabs sets the model terms of **PLS** and **MANOVA**. When it is empty, they use the terms of the stored models of the chosen responses (each term once).
+
+The example is `food-biscuit-multiresponse-data.sdoe`: a biscuit recipe with butter (A, 40 to 80 g), sugar (B, 30 to 70 g) and baking time (C, 9 to 15 min) on a face-centred central composite design with 4 centre points (18 batches), and four responses: hardness (N), crispness (panel score), spread (mm) and liking (panel score). Each response has a quadratic model.
+
+### Summary tab
+
+The first table has one row per response: its model, transform, runs used, R², adjusted R², predicted R², residual standard deviation and the p value of the whole model. Statistics that a kind of model does not have (R² of a generalised linear or mixed model) show —. A response whose model cannot be fitted shows the reason in the Model column.
+
+The second table has one row per model term and one column per response, with the p value of the term in the ANOVA of that response (empty when the term is not in the model). The plot **p values of the model terms** shows the same table in colour: -log10(p), from p = 1 (dark) to p = 0.0001 or below (bright). A term that matters for several responses shows as a bright row. The correlation map below shows the Pearson correlation of each pair of responses over the runs that have both.
+
+In the example, hardness and crispness correlate with r = 0.92, crispness and liking with r = 0.72, and spread with none of the others (|r| < 0.25).
+
+### Principal components tab
+
+Principal component analysis replaces the responses by uncorrelated combinations of them, the principal components, ordered by the share of the variation they carry. Two or three components often describe four or more responses, and the loadings show which responses move together.
+
+| Control | Meaning |
+|---|---|
+| **Standardise** | On (default): each response is divided by its standard deviation, so that every response counts equally (correlation matrix). Off: the responses keep their units, and a response with a large spread dominates (covariance matrix). |
+| Component list, **Save as response** | Adds the chosen component as a derived response (see [setup-and-data.md](setup-and-data.md)) named PC1, PC2, …. Its formula is the sum of the loadings times the centred (and standardised) responses, so its values follow the data, and it can be modelled and optimised like any response. |
+
+**Method.** The responses are centred (and standardised), and the eigenvalues and eigenvectors of their covariance matrix (divisor n − 1) are computed. The eigenvectors are the loadings, the scores are the centred data times the loadings, and the eigenvalues are the variances of the scores. Each loading vector has its largest element positive. The results agree with R's `prcomp(Y, scale. = TRUE)` (loadings up to sign).
+
+| Table or plot | Content |
+|---|---|
+| Components | Eigenvalue, standard deviation, % of variance and cumulative %. With **Standardise**, components with an eigenvalue of at least 1 (more than one response's worth of variation) are bold. |
+| Loadings | One row per response, one column per component. Responses with large loadings of the same sign on a component move together. |
+| Scree plot | % of variance per component (bars) and cumulative % (line). |
+| Biplot | Scores of the runs on the first two components (points, labelled with the run number) and the loadings of the responses (lines from the origin, scaled to the scores). Runs lie towards the responses in which they are high. |
+
+In the example:
+
+```
+Component | Eigenvalue | % of variance | Cumulative %
+PC1       | 2.5148     | 62.87         | 62.87
+PC2       | 1.058      | 26.45         | 89.32
+PC3       | 0.37162    |  9.29         | 98.61
+Response  | PC1     | PC2
+Hardness  |  0.5873 | -0.1049
+Crispness |  0.6153 |  0.01053
+Spread    | -0.1439 |  0.9224
+Liking    |  0.5057 |  0.3715
+```
+
+PC1 is a texture component (hardness, crispness and liking together) and PC2 is spread: two components carry 89 % of the variation of the four responses.
+
+### PLS tab
+
+Partial least squares regression models all responses at once from the model terms. It finds a few components, combinations of the model columns, that explain the responses well, and regresses the responses on them. It suits correlated responses and models with many terms relative to the runs, and it gives one ranking of the terms for all responses (VIP).
+
+| Control | Meaning |
+|---|---|
+| **Components** | **Auto** (0, default) chooses the number by cross-validation (below); 1 or more fixes it. |
+| **Standardise responses** | On (default): each response is divided by its standard deviation, so that every response counts equally. |
+
+**Method.** PLS2 by the NIPALS algorithm with orthogonal scores, as `pls::plsr(method = "oscorespls")` in R, on the centred model columns (coded units, intercept left out) and the centred responses. The coefficients are converted back to the original scale of the responses, with an intercept. With **Auto**, the program fits 1 to m components, m = the smaller of the number of model columns, n − 2 and 10, and computes the leave-one-out prediction error sum of squares (PRESS) of each. Each leave-one-out fit divides the responses by the standard deviations of all runs, as `pls` does with a scaled response matrix. The total PRESS adds the responses on the standardised scale. The program takes the fewest components whose total PRESS is at most the smallest PRESS plus its standard error (√n times the standard deviation of the runs' contributions to it): the one-standard-error rule, which avoids components that improve the prediction only by chance.
+
+| Table or plot | Content |
+|---|---|
+| Notes | The number of components and how it was chosen, the runs and the model columns. |
+| Statistics | Per response: R² of the PLS fit, Q² (1 − PRESS / total sum of squares), RMSE and the leave-one-out RMSE. |
+| Variance | Per number of components: % of the X (model columns) and Y (responses) sums of squares explained by each component and cumulated, and the leave-one-out RMSE of each response. The chosen row is bold. |
+| Coefficients | Per model column, the coefficient for each response (coded units) and the VIP. |
+| Predicted vs actual | All responses, standardised when **Standardise responses** is on, with the line y = x. |
+| Cross-validation | Total PRESS against the number of components; the dashed line marks the chosen number. |
+| Variable importance (VIP) | VIP_k = √(p Σ_a SSY_a w_ka² / ‖w_a‖² / Σ_a SSY_a), with p model columns, w_a the weights and SSY_a the response sum of squares explained by component a. Its mean square over the columns is 1; columns with VIP > 1 (bold) matter most, those below 0.8 (muted) little. |
+
+In the example (quadratic model, 9 model columns), **Auto** chooses 4 components of 9:
+
+```
+Response  | R²     | Q² (LOO) | RMSE   | RMSE (LOO)
+Hardness  | 0.9436 | 0.7539   | 1.479  | 3.09
+Crispness | 0.9319 | 0.7937   | 0.2745 | 0.4776
+Spread    | 0.9696 | 0.7581   | 0.5593 | 1.578
+Liking    | 0.9591 | 0.7570   | 0.1827 | 0.4455
+```
+
+The VIP is 1.41 for butter, 1.56 for sugar and 1.68 for baking time, and below 0.85 for every interaction and square.
+
+### MANOVA tab
+
+Multivariate analysis of variance tests each model term on all chosen responses together. A term can be significant jointly although no single response shows it clearly, and the joint test keeps the overall error rate of one test per term instead of one per term and response.
+
+**Method.** E is the matrix of residual sums of squares and products of the full model. For each term, H is the increase of that matrix when the term's columns are removed, so each term is adjusted for all other terms, as in the ANOVA tables of the program; the **Model** row removes all columns but the intercept. The tests use the eigenvalues λ of E⁻¹H:
+
+| Test | Statistic |
+|---|---|
+| Pillai's trace (default) | Σ λ/(1 + λ) |
+| Wilks' lambda | Π 1/(1 + λ) |
+| Hotelling-Lawley trace | Σ λ |
+| Roy's largest root | max λ |
+
+Each statistic is converted to an approximate F with the formulas of R's `summary.manova()`; for a term with one degree of freedom, all four give the same exact F test. Pillai's trace is the most robust when the assumptions (normal errors with a common covariance matrix) are doubtful. The residual df must be at least the number of responses. The results agree with `summary(manova(Y ~ others + term))` in R, with the term entered last.
+
+In the example, with the quadratic model (residual df 8):
+
+```
+Source | df | Pillai's trace | Approx. F | Num df | Den df | p
+Model  | 9  | 3.3675         | 4.7324    | 36     | 32     | < 0.0001
+A      | 1  | 0.96524        | 34.709    | 4      | 5      | 0.0008
+B      | 1  | 0.96343        | 32.934    | 4      | 5      | 0.0009
+C      | 1  | 0.95525        | 26.683    | 4      | 5      | 0.0014
+A*B    | 1  | 0.63183        | 2.1451    | 4      | 5      | 0.2122
+B^2    | 1  | 0.91412        | 13.306    | 4      | 5      | 0.0071
+C^2    | 1  | 0.89245        | 10.373    | 4      | 5      | 0.0123
+```
+
+(the rows A*C, B*C and A^2 have p from 0.23 to 0.25). The interactions are not significant jointly, while the squares of sugar and baking time are: the recipe has an optimum inside the ranges of those two factors.
 
 ## Quick reference of thresholds
 

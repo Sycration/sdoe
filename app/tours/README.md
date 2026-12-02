@@ -34,6 +34,7 @@ until background commands end) and saves the picture named by `shot`.
 | `design` | `{method, options}` | Selects a design method on the Design page with these options and previews it. |
 | `response` | name | Selects a response on the Analysis page. |
 | `analysisTab` | `"diagnostics"`, `"effects"`, `"profiler"`, `"surface"`, `"interaction"`, `"data"`, `"robustness"` or an index | Shows a tab of the Analysis page. |
+| `multi` | `"summary"`, `"pca"`, `"pls"` or `"manova"` | Shows the analysis of all responses on the Analysis page at that tab (`response` returns to one response). |
 | `surface3d` | `true` | Shows the 3D surface. |
 | `edit` | `[row, column, text]` | Starts editing a cell of the Runs sheet (`[-1, -1]` ends it). |
 | `evaluate` | `{source, model, formula, snr, alpha, power, halfWidth, distribution, baseline, trials, theta, cv}` | Sets the Evaluate page controls and evaluates. |

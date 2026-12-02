@@ -22,6 +22,8 @@ Item {
     property bool envInteractions: false
     // Terms offered to model selection: "current" (the model's own terms) or a preset.
     property string selectionPool: "current"
+    // All responses together (MultiResponseView) instead of one.
+    property bool multi: false
 
     readonly property var modelFactors: page.model ? page.factors.filter(f => page.model.factors.indexOf(f.id) >= 0) : []
     readonly property var numericModelFactors: modelFactors.filter(f => !f.categorical)
@@ -221,10 +223,13 @@ Item {
     }
 
     function showTab(i) { tabs.currentIndex = i }
+    // Shows the analysis of all responses at tab `i` (the screenshot tour).
+    function showMulti(i) { page.multi = true; multiView.showTab(i) }
     // Selects the response named `name` (the screenshot tour).
     function selectResponse(name) {
         const i = page.responses.findIndex(r => r.name === name)
         if (i < 0) return
+        page.multi = false
         respBox.currentIndex = i
         respBox.activated(i)
     }
@@ -237,19 +242,39 @@ Item {
     }
     Component.onCompleted: reload()
 
+    MultiResponseView {
+        id: multiView
+        anchors.fill: parent
+        visible: page.multi
+        responses: page.responses
+        onResponseChosen: (i) => {
+            page.multi = false
+            respBox.currentIndex = i
+            respBox.activated(i)
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 8
         spacing: 6
+        visible: !page.multi
 
         RowLayout {
             Layout.fillWidth: true
             FitComboBox {
                 id: respBox
                 Layout.preferredWidth: 160
-                model: page.responses.map(r => r.name)
+                model: page.responses.map(r => r.name).concat(page.responses.length >= 2 ? [qsTr("All responses")] : [])
                 currentIndex: Math.max(0, page.responses.findIndex(r => r.id === page.rid))
-                onActivated: (i) => { page.rid = page.responses[i].id; page.selectionLog = []; page.autoTable = null; page.refreshModel() }
+                onActivated: (i) => {
+                    if (i >= page.responses.length) {
+                        page.multi = true
+                        currentIndex = Math.max(0, page.responses.findIndex(r => r.id === page.rid))
+                        return
+                    }
+                    page.rid = page.responses[i].id; page.selectionLog = []; page.autoTable = null; page.refreshModel()
+                }
             }
             TextField {
                 id: formula

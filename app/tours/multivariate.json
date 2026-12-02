@@ -1,0 +1,8 @@
+[
+  {"size": [1320, 860], "example": "reactor", "tab": "analysis", "multi": "summary", "wait": 3000, "shot": "multi-summary"},
+  {"multi": "pca", "wait": 2500, "shot": "multi-pca"},
+  {"multi": "pls", "wait": 6000, "shot": "multi-pls"},
+  {"multi": "manova", "wait": 2500, "shot": "multi-manova"},
+  {"size": [900, 600], "multi": "pls", "wait": 6000, "shot": "multi-pls-narrow"},
+  {"size": [1320, 860], "response": "Yield", "wait": 2500, "shot": "multi-back-to-yield"}
+]

@@ -179,7 +179,10 @@ candidate models, model averaging, variance models (the log of the variance as
 a model of the factors, by REML), canonical analysis,
 profiler, contours, 3D surfaces, interaction plots, signal-to-noise analysis,
 and equations in actual or coded units as plain text, LaTeX, Excel, Python or
-C.
+C. Several responses together: a summary of all models with a map of term p
+values, principal components of the responses (saved as derived responses),
+PLS regression with cross-validated components and VIP, and MANOVA (Pillai,
+Wilks, Hotelling-Lawley, Roy).
 
 **Exploration** — before modelling: a summary of every column with missing
 values, histograms and normal quantile plots with skewness and kurtosis, box

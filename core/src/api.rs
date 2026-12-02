@@ -6,6 +6,7 @@ use crate::analysis::{self, center_point, display_value, model_for, parse_value,
 use crate::design::{self, Generated};
 use crate::format::{self, num};
 use crate::io;
+use crate::multivar;
 use crate::model::equation::{Syntax, equations};
 use crate::model::select;
 use crate::model::terms::{Preset, Term, format_formula, parse_formula, preset_terms, term_label};
@@ -100,6 +101,16 @@ fn arg_usize(a: &Map<String, Json>, k: &str) -> Result<usize, String> {
 
 fn opt_str<'a>(a: &'a Map<String, Json>, k: &str, d: &'a str) -> &'a str {
     a.get(k).and_then(|v| v.as_str()).unwrap_or(d)
+}
+
+/// Optional array of ids (numbers or numeric strings); absent or null gives
+/// None.
+fn arg_ids(a: &Map<String, Json>, k: &str) -> Result<Option<Vec<u64>>, String> {
+    match a.get(k) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Array(v)) => v.iter().map(|x| json_u64(x).ok_or_else(|| format!("'{k}' must be a list of ids"))).collect::<Result<Vec<_>, _>>().map(Some),
+        _ => Err(format!("'{k}' must be a list of ids")),
+    }
 }
 
 fn opt_bool(a: &Map<String, Json>, k: &str, d: bool) -> bool {
@@ -961,6 +972,51 @@ impl Engine {
             }
             "analysis.plot" => self.analysis_plot(a),
             "analysis.robustness" => results::robustness(&self.project, arg_response(&self.project, a, "response")?, opt_str(a, "sn", "nominal")),
+            "analysis.summary" => multivar::summary(&self.project),
+            "analysis.pca" => {
+                let rids = multivar::chosen(&self.project, arg_ids(a, "responses")?.as_deref())?;
+                multivar::pca_report(&self.project, &rids, opt_bool(a, "scale", true))
+            }
+            "analysis.pls" => {
+                let p = &self.project;
+                let rids = multivar::chosen(p, arg_ids(a, "responses")?.as_deref())?;
+                let terms = multivar::terms(p, &rids, opt_str(a, "formula", ""), opt_str(a, "preset", ""))?;
+                let ncomp = match a.get("components") {
+                    None | Some(Json::Null) => 0,
+                    Some(v) => json_u64(v).filter(|&k| k <= 50).ok_or("'components' must be a whole number from 0 (automatic) to 50")? as usize,
+                };
+                multivar::pls_report(p, &rids, &terms, ncomp, opt_bool(a, "scale", true))
+            }
+            "analysis.manova" => {
+                let p = &self.project;
+                let rids = multivar::chosen(p, arg_ids(a, "responses")?.as_deref())?;
+                let terms = multivar::terms(p, &rids, opt_str(a, "formula", ""), opt_str(a, "preset", ""))?;
+                multivar::manova_report(p, &rids, &terms, opt_str(a, "test", "pillai"))
+            }
+            "analysis.save_component" => {
+                let rids = multivar::chosen(&self.project, arg_ids(a, "responses")?.as_deref())?;
+                let scale = opt_bool(a, "scale", true);
+                let k = arg_usize(a, "component")?;
+                let d = multivar::data(&self.project, &rids, &[Term(Vec::new())])?;
+                let pc = multivar::pca(&d.y, scale)?;
+                if k == 0 || k > d.names.len() {
+                    return Err(format!("'component' must be from 1 to {}", d.names.len()));
+                }
+                let formula = multivar::component_formula(&d.names, &pc, k - 1);
+                let base = opt_str(a, "name", "").trim().to_string();
+                self.mutate(|p| {
+                    let mut name = if base.is_empty() { format!("PC{k}") } else { base.clone() };
+                    let mut i = 2;
+                    while p.responses.iter().any(|r| r.name.eq_ignore_ascii_case(&name)) {
+                        name = format!("{} ({i})", if base.is_empty() { format!("PC{k}") } else { base.clone() });
+                        i += 1;
+                    }
+                    let ri = crate::sheet::new_response(p, &name);
+                    crate::expr::check_formula(p, ri, &formula)?;
+                    p.responses[ri].formula = formula.clone();
+                    Ok(json!({ "id": p.responses[ri].id, "name": name, "formula": formula }))
+                })
+            }
 
             // Evaluation ---------------------------------------------------
             "evaluate.run" => self.evaluate(a),

@@ -136,6 +136,7 @@ fn main() {
         "qml/CompareDialog.qml",
         "qml/ExplorePage.qml",
         "qml/RecommendDialog.qml",
+        "qml/MultiResponseView.qml",
         "qml/ReportDialog.qml",
         "qml/ScriptDialog.qml",
         "qml/FactorValueEditor.qml",

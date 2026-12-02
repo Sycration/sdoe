@@ -1,0 +1,809 @@
+{
+  "format": 1,
+  "title": "Biscuit recipe: texture, spread and liking",
+  "notes": "Biscuit recipe: butter (40 to 80 g), sugar (30 to 70 g) and baking time (9 to 15 min) per batch of 200 g flour. Design: face-centred central composite design with 4 centre points (Design page, Central composite, axial distance Face-centered); 18 batches in random order. Responses: hardness of the biscuit (N, texture analyser), crispness (panel score 1 to 9), spread (diameter in mm after baking) and overall liking (panel score 1 to 9). The four responses depend on each other: harder biscuits are crisper, and liking follows texture and sugar. Analysis: Analysis page, All responses: the summary of the four models, the principal components of the responses, PLS of the responses on the quadratic model, and MANOVA of its terms. DATA ARE SIMULATED for this example: hardness and crispness share one texture effect of time, sugar and butter; spread follows butter and sugar; liking follows crispness with an optimum in sugar and time. Stored models: quadratic.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Butter",
+      "units": "g",
+      "kind": {
+        "type": "continuous",
+        "low": 40.0,
+        "high": 80.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Sugar",
+      "units": "g",
+      "kind": {
+        "type": "continuous",
+        "low": 30.0,
+        "high": 70.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Baking time",
+      "units": "min",
+      "kind": {
+        "type": "continuous",
+        "low": 9.0,
+        "high": 15.0
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 4,
+      "name": "Hardness",
+      "units": "N",
+      "goal": "in_range",
+      "lower": 35.0,
+      "target": null,
+      "upper": 55.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 5,
+      "name": "Crispness",
+      "units": "score",
+      "goal": "maximize",
+      "lower": 5.0,
+      "target": null,
+      "upper": 8.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 6,
+      "name": "Spread",
+      "units": "mm",
+      "goal": "in_range",
+      "lower": 62.0,
+      "target": null,
+      "upper": 72.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 7,
+      "name": "Liking",
+      "units": "score",
+      "goal": "maximize",
+      "lower": 6.0,
+      "target": null,
+      "upper": 8.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 20,
+      "std_order": 13,
+      "run_order": 1,
+      "point_type": "axial",
+      "status": "done",
+      "settings": {
+        "1": 40.0,
+        "2": 50.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 51.9,
+        "5": 6.8,
+        "6": 62.5,
+        "7": 7.3
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 12,
+      "run_order": 2,
+      "point_type": "center",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 50.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 46.4,
+        "5": 6.6,
+        "6": 65.0,
+        "7": 6.8
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 11,
+      "run_order": 3,
+      "point_type": "center",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 50.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 42.3,
+        "5": 6.4,
+        "6": 66.0,
+        "7": 6.7
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 3,
+      "run_order": 4,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 40.0,
+        "2": 70.0,
+        "3": 9.0
+      },
+      "responses": {
+        "4": 43.5,
+        "5": 5.5,
+        "6": 64.7,
+        "7": 6.1
+      },
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 1,
+      "run_order": 5,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 40.0,
+        "2": 30.0,
+        "3": 9.0
+      },
+      "responses": {
+        "4": 37.6,
+        "5": 4.4,
+        "6": 61.8,
+        "7": 4.4
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 17,
+      "run_order": 6,
+      "point_type": "axial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 50.0,
+        "3": 9.0
+      },
+      "responses": {
+        "4": 32.7,
+        "5": 4.2,
+        "6": 66.5,
+        "7": 5.5
+      },
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 2,
+      "run_order": 7,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 80.0,
+        "2": 30.0,
+        "3": 9.0
+      },
+      "responses": {
+        "4": 36.4,
+        "5": 4.3,
+        "6": 68.7,
+        "7": 4.4
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 8,
+      "run_order": 8,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 80.0,
+        "2": 70.0,
+        "3": 15.0
+      },
+      "responses": {
+        "4": 51.8,
+        "5": 6.9,
+        "6": 70.7,
+        "7": 6.3
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 7,
+      "run_order": 9,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 40.0,
+        "2": 70.0,
+        "3": 15.0
+      },
+      "responses": {
+        "4": 59.6,
+        "5": 8.2,
+        "6": 62.8,
+        "7": 6.5
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 18,
+      "run_order": 10,
+      "point_type": "axial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 50.0,
+        "3": 15.0
+      },
+      "responses": {
+        "4": 49.8,
+        "5": 6.0,
+        "6": 64.8,
+        "7": 6.1
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 10,
+      "run_order": 11,
+      "point_type": "center",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 50.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 45.7,
+        "5": 6.2,
+        "6": 66.6,
+        "7": 7.0
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 9,
+      "run_order": 12,
+      "point_type": "center",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 50.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 45.8,
+        "5": 6.0,
+        "6": 65.5,
+        "7": 6.8
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 4,
+      "run_order": 13,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 80.0,
+        "2": 70.0,
+        "3": 9.0
+      },
+      "responses": {
+        "4": 37.7,
+        "5": 4.5,
+        "6": 73.7,
+        "7": 5.4
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 5,
+      "run_order": 14,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 40.0,
+        "2": 30.0,
+        "3": 15.0
+      },
+      "responses": {
+        "4": 45.8,
+        "5": 5.7,
+        "6": 61.9,
+        "7": 4.8
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 16,
+      "run_order": 15,
+      "point_type": "axial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 70.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 47.2,
+        "5": 7.0,
+        "6": 69.4,
+        "7": 6.8
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 15,
+      "run_order": 16,
+      "point_type": "axial",
+      "status": "done",
+      "settings": {
+        "1": 60.0,
+        "2": 30.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 40.9,
+        "5": 5.2,
+        "6": 63.5,
+        "7": 5.3
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 14,
+      "run_order": 17,
+      "point_type": "axial",
+      "status": "done",
+      "settings": {
+        "1": 80.0,
+        "2": 50.0,
+        "3": 12.0
+      },
+      "responses": {
+        "4": 44.0,
+        "5": 5.3,
+        "6": 70.0,
+        "7": 6.4
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 6,
+      "run_order": 18,
+      "point_type": "factorial",
+      "status": "done",
+      "settings": {
+        "1": 80.0,
+        "2": 30.0,
+        "3": 15.0
+      },
+      "responses": {
+        "4": 45.7,
+        "5": 5.5,
+        "6": 65.0,
+        "7": 4.8
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "4": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "5": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "6": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    },
+    "7": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          [
+            2,
+            2
+          ]
+        ],
+        [
+          [
+            3,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Central composite",
+    "notes": [
+      "Central composite design: 8 factorial, 6 axial and 4 center points.",
+      "Factorial core: full 2-level factorial.",
+      "Axial distance α = 1 (coded units)."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        [
+          2,
+          2
+        ]
+      ],
+      [
+        [
+          3,
+          2
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 26
+}

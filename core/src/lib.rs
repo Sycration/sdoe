@@ -23,6 +23,7 @@ pub mod io;
 pub mod linalg;
 pub mod log;
 pub mod model;
+pub mod multivar;
 pub mod optimize;
 pub mod pdf;
 pub mod plot;
