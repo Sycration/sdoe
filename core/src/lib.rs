@@ -7,6 +7,7 @@
 
 pub mod analysis;
 pub mod api;
+pub mod bayesopt;
 pub mod cancel;
 pub mod canvas;
 pub mod condition;

@@ -46,6 +46,8 @@ until background commands end) and saves the picture named by `shot`.
 | `reportOptions` | `true` | Opens the Export report dialog. |
 | `recommend` | `{goal, budget}` | Opens the design recommendations of the Design page for a goal (a key of `design.goals`) and a run budget. |
 | `nextRun` | `{suggest}` | Opens the Next run dialog on the Runs page; with `suggest` true, also computes a suggestion. |
+| `improvement` | number of runs | Opens the Next run dialog with Expected improvement for the first response with the goal Maximize or Minimize and proposes that many runs. |
+| `pareto` | `true` | Computes the Pareto front on the Optimize page (shows its tab). |
 | `scriptFile` | path | Opens the Run script dialog on a saved command log. |
 | `band` | `"ci"`, `"pi"`, `"none"` | Sets the band of the profilers (Analysis and Optimize pages). |
 | `average` | `true`, `false` | Model averaging in the profiler of the Analysis page. |

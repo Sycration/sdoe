@@ -938,6 +938,235 @@ impl<'a> Problem<'a> {
     }
 }
 
+impl Problem<'_> {
+    /// Random points of the decision space (levels of discrete and
+    /// categorical factors at random, mixtures uniform on the simplex) that
+    /// satisfy the constraints.
+    pub fn candidates(&self, n: usize, rng: &mut Rng) -> Vec<Vec<Option<Coded>>> {
+        let mut out = Vec::with_capacity(n);
+        let mut tries = 0;
+        while out.len() < n && tries < 20 * n.max(1) {
+            tries += 1;
+            let combo = Combo {
+                cats: self.cats.iter().map(|&f| rng.below(self.p.factors[f].level_count().max(1))).collect(),
+                disc: None,
+            };
+            let dim = self.dims(&combo);
+            let mut x: Vec<f64> = (0..dim - self.mixture.len()).map(|_| rng.uniform() * 2.0 - 1.0).collect();
+            if !self.mixture.is_empty() {
+                let e: Vec<f64> = self.mixture.iter().map(|_| -rng.uniform().max(1e-12).ln()).collect();
+                let sum: f64 = e.iter().sum();
+                x.extend(e.iter().map(|v| v / sum * self.mix_sum));
+            }
+            let mut pt = self.point_from(&x, &combo);
+            self.snap(&mut pt);
+            if self.cons.is_empty() || self.cons.feasible(&pt) {
+                out.push(pt);
+            }
+        }
+        out
+    }
+
+    /// Local search of `f` from `start`: Nelder-Mead over the continuous
+    /// coordinates with the levels held, then the levels one at a time,
+    /// while `f` improves. Points outside the constraints score -inf.
+    pub fn refine_from<F: Fn(&[Option<Coded>]) -> f64>(&self, f: &F, start: &[Option<Coded>]) -> (Vec<Option<Coded>>, f64) {
+        let score = |pt: &[Option<Coded>]| -> f64 {
+            if !self.cons.is_empty() && !self.cons.feasible(pt) {
+                return f64::NEG_INFINITY;
+            }
+            let v = f(pt);
+            if v.is_finite() { v } else { f64::NEG_INFINITY }
+        };
+        let mut pt = start.to_vec();
+        let mut best = score(&pt);
+        for _ in 0..3 {
+            let held = self.combo_of(&pt);
+            let d = self.dims(&held);
+            if d > 0 {
+                let x0 = self.x_from_point(&pt, &held);
+                let x = nelder_mead(|x| -score(&self.point_from(x, &held)), &x0, 0.1, 200 * d);
+                let cand = self.point_from(&x, &held);
+                let v = score(&cand);
+                if v > best {
+                    pt = cand;
+                    best = v;
+                }
+            }
+            let mut improved = false;
+            for &fi in self.discrete.iter().chain(&self.cats) {
+                for c in crate::design::level_grid(self.p, fi, 0) {
+                    let old = pt[fi];
+                    pt[fi] = Some(c);
+                    let v = score(&pt);
+                    if v > best + 1e-12 * best.abs().max(1.0) {
+                        best = v;
+                        improved = true;
+                    } else {
+                        pt[fi] = old;
+                    }
+                }
+            }
+            if !improved {
+                break;
+            }
+        }
+        (pt, best)
+    }
+
+    /// Maximum of `f` over the decision space: the best of `n_cand` random
+    /// points, the `n_refine` best of them refined. Distinct results, best
+    /// first.
+    pub fn maximize<F: Fn(&[Option<Coded>]) -> f64>(&self, f: &F, n_cand: usize, n_refine: usize, seed: u64) -> Vec<(Vec<Option<Coded>>, f64)> {
+        let mut rng = Rng::new(seed);
+        let mut scored: Vec<(Vec<Option<Coded>>, f64)> = self.candidates(n_cand, &mut rng).into_iter().map(|pt| {
+            let v = f(&pt);
+            (pt, if v.is_finite() { v } else { f64::NEG_INFINITY })
+        }).collect();
+        let bucket = |s: f64| (s * 1e10).round();
+        scored.sort_by(|a, b| bucket(b.1).total_cmp(&bucket(a.1)).then_with(|| compare_points(&a.0, &b.0)));
+        let mut out: Vec<(Vec<Option<Coded>>, f64)> = Vec::new();
+        for (pt, _) in scored.into_iter().take(n_refine.max(1)) {
+            if crate::cancel::cancelled() {
+                break;
+            }
+            let (q, v) = self.refine_from(f, &pt);
+            if v.is_finite() {
+                out.push((q, v));
+            }
+        }
+        out.sort_by(|a, b| bucket(b.1).total_cmp(&bucket(a.1)).then_with(|| compare_points(&a.0, &b.0)));
+        let mut distinct: Vec<(Vec<Option<Coded>>, f64)> = Vec::new();
+        for (pt, v) in out {
+            if !distinct.iter().any(|(q, _)| same_point(q, &pt)) {
+                distinct.push((pt, v));
+            }
+        }
+        distinct
+    }
+
+    /// Objective of model `mi` to minimise for the Pareto front: -y for
+    /// Maximize, y for Minimize, |y - target| for Target, the distance
+    /// outside the limits for In range.
+    pub fn objective(&self, mi: usize, y: f64) -> f64 {
+        let s = &self.models[mi].spec;
+        match s.goal {
+            Goal::Maximize => -y,
+            Goal::Minimize => y,
+            Goal::Target => (y - s.target).abs(),
+            Goal::InRange => (s.lower - y).max(y - s.upper).max(0.0),
+            Goal::None => f64::NAN,
+        }
+    }
+
+    /// The Pareto front of the responses with goals: the points that no
+    /// other point improves in one goal without worsening another. Random
+    /// points of the decision space, then each point of the front moved
+    /// towards the ideal point along its own direction (augmented Chebyshev
+    /// scalarisation, which gives Pareto-optimal points). Returns the front
+    /// (sorted by the first objective) and the objectives of every point
+    /// evaluated.
+    #[allow(clippy::type_complexity)]
+    pub fn pareto(&self, n_cand: usize, n_refine: usize) -> Result<(Vec<(Vec<Option<Coded>>, Evaluation)>, Vec<Vec<f64>>), String> {
+        let goals: Vec<usize> = (0..self.models.len()).filter(|&i| self.models[i].spec.goal != Goal::None).collect();
+        if goals.len() < 2 {
+            return Err("a Pareto front needs at least two responses with goals".into());
+        }
+        let objs = |e: &Evaluation| -> Vec<f64> { goals.iter().map(|&mi| self.objective(mi, e.responses[mi].0)).collect() };
+        let mut rng = Rng::new(4242);
+        let mut pool: Vec<(Vec<Option<Coded>>, Evaluation, Vec<f64>)> = self
+            .candidates(n_cand, &mut rng)
+            .into_iter()
+            .map(|pt| {
+                let e = self.evaluate(&pt);
+                let o = objs(&e);
+                (pt, e, o)
+            })
+            .filter(|(_, _, o)| o.iter().all(|v| v.is_finite()))
+            .collect();
+        if pool.is_empty() {
+            return Err("no point of the region could be evaluated".into());
+        }
+        let k = goals.len();
+        let ideal: Vec<f64> = (0..k).map(|j| pool.iter().map(|x| x.2[j]).fold(f64::INFINITY, f64::min)).collect();
+        let nadir: Vec<f64> = (0..k).map(|j| pool.iter().map(|x| x.2[j]).fold(f64::NEG_INFINITY, f64::max)).collect();
+        let range: Vec<f64> = (0..k).map(|j| (nadir[j] - ideal[j]).max(1e-12)).collect();
+        let front_of = |pool: &[(Vec<Option<Coded>>, Evaluation, Vec<f64>)]| -> Vec<usize> {
+            (0..pool.len()).filter(|&i| !(0..pool.len()).any(|j| j != i && dominates(&pool[j].2, &pool[i].2, &range))).collect()
+        };
+        let front = front_of(&pool);
+        // Refine an evenly spread subset of the front.
+        let mut order = front.clone();
+        order.sort_by(|&a, &b| pool[a].2[0].total_cmp(&pool[b].2[0]).then_with(|| compare_points(&pool[a].0, &pool[b].0)));
+        let step = (order.len() as f64 / n_refine.max(1) as f64).max(1.0);
+        let picks: Vec<usize> = (0..n_refine.min(order.len())).map(|i| order[((i as f64 * step) as usize).min(order.len() - 1)]).collect();
+        // Each refined point dominates (or equals) the point it started
+        // from: its weighted distance from the ideal point is at most that
+        // of the start in every goal. The front is made of refined points.
+        let mut added = Vec::new();
+        for i in picks {
+            if crate::cancel::cancelled() {
+                break;
+            }
+            let w: Vec<f64> = (0..k).map(|j| 1.0 / ((pool[i].2[j] - ideal[j]) / range[j]).max(1e-3)).collect();
+            let g = |pt: &[Option<Coded>]| -> f64 {
+                let o = objs(&self.evaluate(pt));
+                let scaled: Vec<f64> = (0..k).map(|j| (o[j] - ideal[j]) / range[j]).collect();
+                let worst = (0..k).map(|j| w[j] * scaled[j]).fold(f64::NEG_INFINITY, f64::max);
+                -(worst + 1e-4 * scaled.iter().sum::<f64>())
+            };
+            let (q, v) = self.refine_from(&g, &pool[i].0);
+            if v.is_finite() {
+                let e = self.evaluate(&q);
+                let o = objs(&e);
+                added.push((q, e, o));
+            }
+        }
+        let refined = !added.is_empty();
+        let n_pool = pool.len();
+        pool.extend(added);
+        let front: Vec<usize> = front_of(&pool).into_iter().filter(|&i| !refined || i >= n_pool).collect();
+        let all: Vec<Vec<f64>> = pool.iter().map(|x| goals.iter().map(|&mi| x.1.responses[mi].0).collect()).collect();
+        let mut out: Vec<(Vec<Option<Coded>>, Evaluation, Vec<f64>)> = Vec::new();
+        for i in front {
+            if !out.iter().any(|(q, _, o)| same_point(q, &pool[i].0) || o.iter().zip(&pool[i].2).enumerate().all(|(j, (a, b))| (a - b).abs() <= 1e-9 * range[j])) {
+                out.push(pool[i].clone());
+            }
+        }
+        out.sort_by(|a, b| (a.2[0] * 1e10).round().total_cmp(&(b.2[0] * 1e10).round()).then_with(|| compare_points(&a.0, &b.0)));
+        Ok((out.into_iter().map(|(pt, e, _)| (pt, e)).collect(), all))
+    }
+}
+
+/// a dominates b (objectives to minimise): no worse in every objective and
+/// better in one, beyond a tolerance relative to the range of each
+/// objective (so that rounding does not decide).
+fn dominates(a: &[f64], b: &[f64], range: &[f64]) -> bool {
+    let tol = |j: usize| 1e-9 * range[j];
+    a.iter().zip(b).enumerate().all(|(j, (x, y))| *x <= *y + tol(j)) && a.iter().zip(b).enumerate().any(|(j, (x, y))| *x < *y - tol(j))
+}
+
+/// Two points with the same levels and continuous coordinates within 1e-6.
+fn same_point(a: &[Option<Coded>], b: &[Option<Coded>]) -> bool {
+    a.iter().zip(b).all(|(x, y)| match (x, y) {
+        (Some(Coded::Num(u)), Some(Coded::Num(v))) => (u - v).abs() < 1e-6,
+        (x, y) => x == y,
+    })
+}
+
+/// Expected improvement over `best` of a normal prediction with mean `mu`
+/// and standard deviation `sd`: E[max(mu' - best, 0)] for a maximised
+/// response (`maximize`), E[max(best - mu', 0)] for a minimised one; `xi`
+/// is a margin that favours exploration.
+pub fn expected_improvement(mu: f64, sd: f64, best: f64, maximize: bool, xi: f64) -> f64 {
+    let gain = if maximize { mu - best - xi } else { best - mu - xi };
+    if !(sd > 0.0) {
+        return gain.max(0.0);
+    }
+    let z = gain / sd;
+    gain * stats::normal_cdf(z) + sd * (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt()
+}
+
 /// Lexicographic order of two points by their coded coordinates, rounded
 /// to 1e-6 so that rounding differences do not decide the order.
 fn compare_points(a: &[Option<Coded>], b: &[Option<Coded>]) -> std::cmp::Ordering {

@@ -16,6 +16,10 @@ Dialog {
     property var factors: []
     property var envValues: ({})
     property var suggestion: null
+    // Proposals of expected improvement ({table, values, notes}).
+    property var proposals: null
+    // Responses with the goal Maximize or Minimize.
+    property var targets: []
     property int seenEpoch: -1
 
     onAboutToShow: {
@@ -30,10 +34,26 @@ Dialog {
         for (const x of dlg.factors) v[x.id] = dlg.envValues[x.id] !== undefined ? dlg.envValues[x.id] : x.center
         dlg.envValues = v
         dlg.suggestion = null
+        dlg.proposals = null
+        dlg.targets = (Api.call("responses.list", {}) || []).filter(r => r.goal === "Maximize" || r.goal === "Minimize")
     }
 
     function suggest() {
-        Api.run("design.next_run", { env: dlg.envValues, mode: best.checked ? "best" : "info" }, r => dlg.suggestion = r)
+        if (ei.checked) {
+            const t = dlg.targets[eiResponse.currentIndex]
+            if (!t) return
+            Api.run("design.bayes", { response: t.id, runs: eiRuns.value, env: dlg.envValues }, r => { dlg.proposals = r; dlg.suggestion = null })
+            return
+        }
+        Api.run("design.next_run", { env: dlg.envValues, mode: best.checked ? "best" : "info" }, r => { dlg.suggestion = r; dlg.proposals = null })
+    }
+
+    // Selects expected improvement for the first target response and
+    // proposes `runs` runs (the screenshot tour).
+    function proposeImprovement(runs) {
+        ei.checked = true
+        eiRuns.value = runs
+        suggest()
     }
 
     contentHeight: column.implicitHeight
@@ -86,8 +106,43 @@ Dialog {
         RowLayout {
             RadioButton { id: info; text: qsTr("Most informative"); checked: true }
             RadioButton { id: best; text: qsTr("Best predicted") }
+            RadioButton { id: ei; text: qsTr("Expected improvement"); enabled: dlg.targets.length > 0 }
             Item { Layout.fillWidth: true }
             Button { text: qsTr("Suggest"); highlighted: true; enabled: !Api.busy; onClicked: dlg.suggest() }
+        }
+        RowLayout {
+            visible: ei.checked
+            FitComboBox {
+                id: eiResponse
+                model: dlg.targets.map(r => r.name)
+            }
+            Label { text: qsTr("Runs") }
+            SpinBox { id: eiRuns; from: 1; to: 20; value: 1; editable: true }
+        }
+        Repeater {
+            model: dlg.proposals ? dlg.proposals.notes : []
+            delegate: Label {
+                required property string modelData
+                Layout.fillWidth: true
+                text: modelData
+                wrapMode: Text.WordWrap
+                color: Theme.muted
+            }
+        }
+        ResultTable {
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            visible: dlg.proposals !== null
+            table: dlg.proposals ? dlg.proposals.table : null
+        }
+        Button {
+            visible: dlg.proposals !== null
+            text: dlg.proposals && dlg.proposals.values.length > 1 ? qsTr("Add as planned runs") : qsTr("Add as planned run")
+            onClicked: {
+                for (const v of dlg.proposals.values)
+                    if (Api.call("design.add_run", { values: v, type: "improvement" }) === undefined) return
+                dlg.close()
+            }
         }
         ResultTable {
             Layout.fillWidth: true

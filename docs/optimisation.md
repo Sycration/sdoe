@@ -1,6 +1,6 @@
 # Optimisation
 
-On the Optimize page, the program searches the factor space for the settings that give the best compromise between all response goals, based on the models fitted on the Analysis page and the goals set on the Responses sheet. It also shows how certain the result is: the intervals of the predictions, the probability that a run at a solution meets the goals, and a simulation of runs around it. This page also covers environmental and noise factors, adjustment laws, and the Next run dialog on the Runs page.
+On the Optimize page, the program searches the factor space for the settings that give the best compromise between all response goals, based on the models fitted on the Analysis page and the goals set on the Responses sheet. It also shows how certain the result is: the intervals of the predictions, the probability that a run at a solution meets the goals, and a simulation of runs around it. This page also covers the Pareto front of the goals, environmental and noise factors, adjustment laws, and the Next run dialog on the Runs page, with Bayesian optimisation by expected improvement.
 
 Related pages:
 
@@ -172,6 +172,25 @@ Example, project `field-heat-pump-sequential-data.sdoe`, environmental factors F
 ```
 
 Electricity gives `d = (250 - 147.34) / 200 = 0.5133`. Discomfort is 0, so `d = 1`. (Predictions within 10⁻⁹ of 0, relative to the largest observed value of the response, are shown as 0: an optimum on the limit of a goal can end a tiny distance from it.) Then `D = 0.5133^(3/7) * 1^(4/7) = 0.7514`.
+
+## Pareto front
+
+Desirability combines the goals into one number with chosen limits, weights and importances, and gives one best compromise. The **Pareto front** tab shows every compromise instead: the settings at which no goal can improve without another getting worse. It shows what one goal costs in terms of another, before weights are chosen.
+
+| Control | Meaning |
+|---|---|
+| Two response lists | The goals on the horizontal and vertical axis of the plot. |
+| **Compute** | Computes the front with the hold factors and environmental settings of the panel. |
+
+**Method.** Each response with a goal gives an objective to minimise: −y for Maximize, y for Minimize, |y − target| for Target and the distance outside the limits for In range, from the predicted mean (averaged over random factors as for the search). The program evaluates 2000 random settings of the decision factors within the constraints, keeps those that no other setting dominates, and refines 30 of them, evenly spread along the first goal. Each refinement minimises the augmented Chebyshev distance max_k w_k (f_k − f_k*) / r_k + 10⁻⁴ Σ_k (f_k − f_k*) / r_k from the ideal point f* (the best value of each objective among the settings evaluated; r_k the range of objective k), with weights w_k from the starting setting, so that the refined setting is at least as good in every goal as the one it starts from. The front consists of the refined settings that no other setting dominates (comparisons allow a tolerance of 10⁻⁹ of each range).
+
+| Output | Content |
+|---|---|
+| Note | The number of settings on the front and evaluated. |
+| Plot | Every evaluated setting (grey) and the front (connected), for the two chosen goals. With three or more goals, the front of all goals is shown in the plane of two of them, so some front points lie inside the cloud. |
+| Table | The front, sorted by the first goal: the decision factors, the predicted responses with goals and the overall desirability D. |
+
+**Example.** `chem-flow-reactor-bayesopt-data.sdoe`, yield (maximise) against cost (minimise): the front runs from a yield of 91.3 % at 6.92 EUR/kg (113 °C, 8.9 min, 2.04 mol% catalyst) to lower yields at lower catalyst loading; 2.7 % of yield buys 0.8 EUR/kg down to a loading of 1.1 mol% (88.6 % at 6.11 EUR/kg), while below 0.5 mol% the yield falls fast for little saving.
 
 ## Desirability profiler
 
@@ -404,13 +423,14 @@ The setpoint is at the upper limit of 16 for most loads and falls to about 15.4 
 
 ## Next run
 
-The Next run dialog is opened with the button Next run… on the Runs page. It suggests the settings of one more run for today's environmental conditions. The suggestion can be added to the Runs sheet.
+The Next run dialog is opened with the button Next run… on the Runs page. It suggests the settings of one more run for today's environmental conditions, or with **Expected improvement** proposes one or more runs for Bayesian optimisation. The suggestion can be added to the Runs sheet.
 
 | Control | Meaning | Default |
 |---|---|---|
 | Environmental factor fields | Today's value of each environmental factor, with units. Absent when the project has no environmental factor. | Centre of the factor range. The values are kept until the project changes. |
 | Most informative | Suggests the settings that improve the model most. | Selected |
 | Best predicted | Suggests the settings with the best predicted outcome. | |
+| Expected improvement | Proposes runs by Bayesian optimisation of one response (see [Expected improvement](#expected-improvement)), with the response (goal Maximize or Minimize) and the number of runs (1 to 20). Available when a response has one of these goals. | |
 | Suggest | Computes the suggestion for the entered conditions. | |
 | Add as planned run | Appends the suggestion to the Runs sheet. Shown after a suggestion exists. | |
 
@@ -462,9 +482,29 @@ Discomfort: 4.3091 (95% PI -2.893 to 11.51)
 
 The prediction interval is the interval for one new observation: it covers the model uncertainty at the point plus the residual variation of a single run. It is wider than the confidence interval of the mean. A negative lower limit for a quantity that cannot be negative shows that the model is not precise at that point.
 
+### Expected improvement
+
+Bayesian optimisation finds the best setting of an expensive experiment in few runs. A surrogate model predicts the response with an uncertainty, and each new run goes where the expected gain over the best run so far is largest: where the prediction is good (exploitation) or uncertain (exploration). After each run, the surrogate is refitted and the next run proposed.
+
+**Surrogate.** The response's [Gaussian-process model](models.md#gaussian-process-models) when it has one; otherwise a Gaussian process with Matérn 5/2 correlation over the continuous and discrete designed factors of its model, fitted for the proposal.
+
+**Criterion.** With the prediction μ(x) and its standard deviation σ(x), and the best value y* of the runs so far (largest for Maximize, smallest for Minimize), the expected improvement is
+
+```
+EI(x) = g Φ(g / σ) + σ φ(g / σ),   g = μ(x) - y*  (Maximize)  or  y* - μ(x)  (Minimize)
+```
+
+the mean of max(0, improvement) under the normal predictive distribution (Jones, Schonlau and Welch, 1998). The program maximises it over the decision space of the Optimize page (hold factors and constraints apply; environmental factors take the values entered in the dialog): 2000 random settings, the best 8 refined.
+
+**Several runs.** For a batch, the runs are chosen one after another. Each chosen run joins the surrogate at its predicted mean, with the estimated parameters held, and counts as reached in y* ("kriging believer"), so that the next run goes elsewhere.
+
+The table lists the proposed runs with the predicted response, its standard deviation and the expected improvement. **Add as planned runs** appends them with the point type `improvement`. When the expected improvement is nearly 0 everywhere, a note says so: the surrogate expects no better setting in the region.
+
+**Example.** `chem-flow-reactor-bayesopt-data.sdoe`: 10 runs of a Sobol sequence gave a best yield of 85.7 %; six runs proposed one at a time by expected improvement (runs 11 to 16) reached 90.7 %, against a true maximum of 91 %.
+
 ### Added runs
 
-Add as planned run appends a run with status `planned`. The point type is `sequential` for Most informative and `best` for Best predicted. After the run is done, enter the responses on the Runs page. Repeat Suggest with the next set of conditions for sequential experimentation.
+Add as planned run appends a run with status `planned`. The point type is `sequential` for Most informative, `best` for Best predicted and `improvement` for Expected improvement. After the run is done, enter the responses on the Runs page. Repeat Suggest with the next set of conditions for sequential experimentation.
 
 ## Settings that persist
 

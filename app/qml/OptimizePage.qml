@@ -17,6 +17,9 @@ Item {
     property var law: null
     property var sim: null
     property var simSd: ({})
+    property var pareto: null
+    // Responses with a goal ([{id, name}]), the choices of the Pareto plot.
+    property var goalResponses: []
     property int seenRevision: -1
     property int seenEpoch: -1
 
@@ -33,10 +36,12 @@ Item {
             page.law = null
             page.sim = null
             page.selected = 0
+            page.pareto = null
             tabs.currentIndex = 0
             lawFactor.currentIndex = 0
         }
         page.info = i
+        page.goalResponses = (Api.call("responses.list", {}) || []).filter(r => r.goal !== "None")
         const e = {}
         for (const x of i.env) e[x.id] = { mode: x.mode, value: x.value, mean: x.mean, sd: x.sd }
         page.env = e
@@ -99,6 +104,16 @@ Item {
         const p = { values: page.result.solutions[page.selected].values, sd: page.simSd,
                     coefficients: simCoef.checked, error: simErr.checked, runs: Number(simRuns.text) }
         Api.run("optimize.simulate", p, r => { page.sim = r; tabs.currentIndex = 2 })
+    }
+
+    // Computes the Pareto front with the responses chosen for the plot.
+    function computePareto() {
+        Api.call("optimize.set", settings())
+        const gx = page.goalResponses[paretoX.currentIndex], gy = page.goalResponses[paretoY.currentIndex]
+        const p = {}
+        if (gx) p.x = gx.id
+        if (gy) p.y = gy.id
+        Api.run("optimize.pareto", p, r => { page.pareto = r; tabs.currentIndex = 3 })
     }
 
     function computeLaw() {
@@ -302,6 +317,7 @@ Item {
                 TabButton { text: qsTr("Solutions"); width: implicitWidth }
                 TabButton { text: qsTr("Adjustment law"); width: implicitWidth; enabled: page.law !== null }
                 TabButton { text: qsTr("Simulation"); width: implicitWidth; enabled: !!(page.result && page.result.solutions.length > 0) }
+                TabButton { text: qsTr("Pareto front"); width: implicitWidth; enabled: page.goalResponses.length >= 2 }
             }
             StackLayout {
                 Layout.fillWidth: true
@@ -511,6 +527,53 @@ Item {
                                 }
                             }
                         }
+                    }
+                }
+
+                ColumnLayout {
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        FitComboBox {
+                            id: paretoX
+                            model: page.goalResponses.map(r => r.name)
+                            currentIndex: 0
+                            onActivated: if (page.pareto) page.computePareto()
+                        }
+                        FitComboBox {
+                            id: paretoY
+                            model: page.goalResponses.map(r => r.name)
+                            currentIndex: page.goalResponses.length > 1 ? 1 : 0
+                            onActivated: if (page.pareto) page.computePareto()
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            text: qsTr("Compute")
+                            highlighted: true
+                            enabled: !Api.busy && page.goalResponses.length >= 2
+                            onClicked: page.computePareto()
+                        }
+                    }
+                    Repeater {
+                        model: page.pareto ? page.pareto.notes : []
+                        delegate: Label {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: modelData
+                            wrapMode: Text.WordWrap
+                            color: Theme.muted
+                        }
+                    }
+                    PlotView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 200
+                        plot: page.pareto ? page.pareto.plot : null
+                    }
+                    ResultTable {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(implicitHeight, 260)
+                        table: page.pareto ? page.pareto.table : null
                     }
                 }
             }

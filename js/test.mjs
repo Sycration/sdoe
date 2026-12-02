@@ -95,6 +95,7 @@ for (const [method, params] of sources) {
     const best = opt.ok ? opt.result.solutions[0] : null;
     if (best) {
         run("optimize.run", { criterion: "probability" });
+        run("optimize.pareto", { candidates: 300, refine: 4 });
         run("optimize.run", { criterion: "desirability" });
         run("optimize.profile", { values: best.values, band: "pi" });
         run("optimize.simulate", { values: best.values, runs: 2000 });
@@ -112,6 +113,7 @@ for (const [method, params] of sources) {
     if (methods.find?.((m) => m.id === "variance_components")?.available) run("design.preview", { method: "variance_components", options: { structure: "crossed" } });
     if (params.name === "reactor") {
         run("design.goals");
+        run("design.bayes", { response: responses[0].id, runs: 2 });
         for (const goal of ["screening", "optimisation", "space_filling", "configuration"]) run("design.recommend", { goal, budget: 20 });
         run("design.preview", { method: "uniform", options: { runs: 15, iterations: 3000 } });
         run("design.preview", { method: "sequence", options: { runs: 16 } });

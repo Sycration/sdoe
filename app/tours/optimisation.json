@@ -1,0 +1,7 @@
+[
+  {"size": [1320, 860], "open": "../../examples/chem-flow-reactor-bayesopt-data.sdoe", "tab": "runs", "improvement": 3, "wait": 5000, "shot": "bayes-proposals"},
+  {"close": true, "tab": "optimize", "wait": 1000},
+  {"pareto": true, "wait": 6000, "shot": "pareto-front"},
+  {"size": [900, 600], "wait": 2000, "shot": "pareto-front-narrow"},
+  {"tab": "runs", "improvement": 2, "wait": 5000, "shot": "bayes-proposals-narrow"}
+]

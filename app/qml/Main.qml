@@ -584,6 +584,8 @@ ApplicationWindow {
             if (s.reportOptions) reportOptions.open()
             if (s.recommend) designPage.openRecommend(s.recommend.goal, s.recommend.budget)
             if (s.nextRun) runsPage.openNextRun(s.nextRun.suggest)
+            if (s.improvement) runsPage.openImprovement(s.improvement)
+            if (s.pareto) optimizePage.computePareto()
             if (s.scriptFile) {
                 const r = JSON.parse(Backend.readFile("file://" + resolve(s.scriptFile)))
                 if (r.ok) scriptDialog.load(r.text)

@@ -1,0 +1,299 @@
+{
+  "format": 1,
+  "title": "Flow reactor: Bayesian optimisation of the yield",
+  "notes": "Each run of a flow reactor takes half a day of material and analysis, so the yield is optimised with as few runs as possible: temperature (60 to 140 °C), residence time (2 to 20 min) and catalyst loading (0.5 to 5 mol%). Design: 10 points of a Sobol sequence (Design page, Sobol or Halton sequence) to start, then runs proposed one or a few at a time by expected improvement (Runs page, Next run…, Expected improvement), each run done before the next proposal. Models: Yield, Gaussian process with Matérn 5/2 correlation (the surrogate); Cost (EUR/kg, from the catalyst, time and energy), linear. Optimize page: Pareto front of yield against cost.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Temperature",
+      "units": "°C",
+      "kind": {
+        "type": "continuous",
+        "low": 60.0,
+        "high": 140.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Residence time",
+      "units": "min",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 20.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Catalyst loading",
+      "units": "mol%",
+      "kind": {
+        "type": "continuous",
+        "low": 0.5,
+        "high": 5.0
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 4,
+      "name": "Yield",
+      "units": "%",
+      "goal": "maximize",
+      "lower": 70.0,
+      "target": null,
+      "upper": 95.0,
+      "weight": 1.0,
+      "importance": 3.0
+    },
+    {
+      "id": 5,
+      "name": "Cost",
+      "units": "EUR/kg",
+      "goal": "minimize",
+      "lower": 5.0,
+      "target": null,
+      "upper": 10.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 6,
+      "std_order": 1,
+      "run_order": 1,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 60.0,
+        "2": 2.0,
+        "3": 0.5
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 100.0,
+        "2": 11.0,
+        "3": 2.75
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 3,
+      "run_order": 3,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 120.0,
+        "2": 6.5,
+        "3": 1.625
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 4,
+      "run_order": 4,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 80.0,
+        "2": 15.5,
+        "3": 3.875
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 5,
+      "run_order": 5,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 90.0,
+        "2": 8.75,
+        "3": 3.3125
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 6,
+      "run_order": 6,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 130.0,
+        "2": 17.75,
+        "3": 1.0625
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 7,
+      "run_order": 7,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 110.0,
+        "2": 4.25,
+        "3": 4.4375
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 8,
+      "run_order": 8,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 70.0,
+        "2": 13.25,
+        "3": 2.1875
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 9,
+      "run_order": 9,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 75.0,
+        "2": 7.625,
+        "3": 4.71875
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 10,
+      "run_order": 10,
+      "point_type": "sequence",
+      "status": "planned",
+      "settings": {
+        "1": 115.0,
+        "2": 16.625,
+        "3": 2.46875
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {
+    "4": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      },
+      "gp": {
+        "kernel": "matern52",
+        "nugget": false
+      }
+    },
+    "5": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Sobol or Halton sequence",
+    "notes": [
+      "Sobol sequence: points 1 to 10 in 3 dimensions, unscrambled.",
+      "Centred L2 discrepancy (squared) 0.021103, smallest distance between runs 0.2165 (unit cube).",
+      "A Sobol sequence is best balanced for a power of 2 runs starting at the first point."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 16
+}

@@ -69,8 +69,9 @@ pub struct GpSpec {
 pub struct GpInfo {
     pub kernel: Kernel,
     pub nugget: bool,
-    /// Coded design (one row per run).
+    /// Coded design (one row per run) and responses.
     pub x: Mat,
+    pub y: Vec<f64>,
     pub theta: Vec<f64>,
     /// Share of the process variance in the total (1 without a nugget).
     pub alpha: f64,
@@ -347,6 +348,7 @@ impl GpInfo {
             kernel,
             nugget,
             x: x.clone(),
+            y: y.to_vec(),
             theta: theta.to_vec(),
             alpha,
             beta: lk.beta,

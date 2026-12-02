@@ -185,7 +185,9 @@ PLS regression with cross-validated components and VIP, and MANOVA (Pillai,
 Wilks, Hotelling-Lawley, Roy). User-defined nonlinear models (Levenberg-Marquardt
 with bounds, profile-likelihood intervals) and Gaussian-process (kriging)
 models with Gaussian or Matérn 5/2 correlation, both used by the profiler and
-the optimiser.
+the optimiser. Multi-objective optimisation shows the Pareto front of the goals,
+and Bayesian optimisation proposes the next runs by expected improvement on a
+Gaussian-process surrogate.
 
 **Exploration** — before modelling: a summary of every column with missing
 values, histograms and normal quantile plots with skewness and kurtosis, box

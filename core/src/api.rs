@@ -1115,6 +1115,21 @@ impl Engine {
                 })
             }
             "optimize.run" => self.optimize_run(a),
+            "optimize.pareto" => self.optimize_pareto(a),
+            "design.bayes" => {
+                let p = &self.project;
+                let rid = arg_response(p, a, "response")?;
+                let runs = match a.get("runs") {
+                    None | Some(Json::Null) => 1,
+                    Some(v) => json_u64(v).filter(|&k| (1..=20).contains(&k)).ok_or("'runs' must be a whole number from 1 to 20")? as usize,
+                };
+                let env_now = point_from_json(p, a.get("env"))?;
+                let xi = opt_f64(a, "xi", 0.0);
+                if !(xi >= 0.0) {
+                    return Err("'xi' must be 0 or more".into());
+                }
+                crate::bayesopt::propose(p, rid, runs, &env_now, xi)
+            }
             "optimize.profile" => self.optimize_profile(a),
             "optimize.simulate" => self.optimize_simulate(a),
             "optimize.control_law" => self.control_law(a),
@@ -1917,6 +1932,100 @@ impl Engine {
             notes.push("Mixed models: each simulated run is in a new whole plot (and block).".into());
         }
         Ok(json!({ "table": t, "plots": plots, "notes": notes, "runs": sim.runs }))
+    }
+
+    fn optimize_pareto(&self, a: &Map<String, Json>) -> R {
+        let p = &self.project;
+        let n_cand = match a.get("candidates") {
+            None | Some(Json::Null) => 2000,
+            Some(v) => json_u64(v).filter(|&k| (100..=20_000).contains(&k)).ok_or("'candidates' must be a whole number from 100 to 20000")? as usize,
+        };
+        let n_refine = match a.get("refine") {
+            None | Some(Json::Null) => 30,
+            Some(v) => json_u64(v).filter(|&k| k <= 200).ok_or("'refine' must be a whole number from 0 to 200")? as usize,
+        };
+        let (models, problems) = optimize::response_models(p);
+        let prob = optimize::Problem::new(p, &p.optimize, models)?;
+        let (front, all) = prob.pareto(n_cand, n_refine)?;
+        let goals: Vec<usize> = (0..prob.models.len()).filter(|&i| prob.models[i].spec.goal != crate::project::Goal::None).collect();
+        let pick = |key: &str, default: usize| -> Result<usize, String> {
+            match a.get(key) {
+                None | Some(Json::Null) => Ok(default),
+                Some(v) => {
+                    let id = json_u64(v).ok_or_else(|| format!("'{key}' must be a response id"))?;
+                    goals.iter().position(|&mi| p.responses[prob.models[mi].index].id == id).ok_or_else(|| format!("'{key}' must be a response with a goal"))
+                }
+            }
+        };
+        let (gx, gy) = (pick("x", 0)?, pick("y", 1)?);
+        // Table: the front, by the first goal.
+        let dec: Vec<usize> = prob.cont.iter().chain(&prob.discrete).chain(&prob.mixture).chain(&prob.cats).copied().collect();
+        let mut dec_sorted = dec.clone();
+        dec_sorted.sort_unstable();
+        let mut cols: Vec<String> = vec!["#".into()];
+        cols.extend(dec_sorted.iter().map(|&fi| p.factors[fi].name.clone()));
+        cols.extend(goals.iter().map(|&mi| p.responses[prob.models[mi].index].name.clone()));
+        cols.push("D".into());
+        let cref: Vec<&str> = cols.iter().map(|c| c.as_str()).collect();
+        let numeric: Vec<bool> = (0..cref.len()).map(|i| i == 0 || i > dec_sorted.len()).collect();
+        let mut t = Table::new(&cref, &numeric);
+        let mut solutions = Vec::new();
+        for (k, (pt, e)) in front.iter().enumerate() {
+            let mut row = vec![(k + 1).to_string()];
+            let mut vals = Map::new();
+            for &fi in &dec_sorted {
+                let txt = display_value(p, fi, pt[fi]);
+                vals.insert(p.factors[fi].id.to_string(), json!(txt));
+                row.push(txt);
+            }
+            row.extend(goals.iter().map(|&mi| num(e.responses[mi].0, 5)));
+            row.push(format::fixed(e.d, 4));
+            t.push(row, &k.to_string(), if e.d > 0.0 { "" } else { "muted" });
+            solutions.push(json!({ "values": vals, "d": e.d }));
+        }
+        // Plot of two goals: every evaluated point and the front.
+        let name = |mi: usize| crate::results::resp_label(p, p.responses[prob.models[mi].index].id);
+        let gi = |mi: usize| goals.iter().position(|&g| g == mi).unwrap();
+        let (ix, iy) = (gi(goals[gx]), gi(goals[gy]));
+        let ax: Vec<f64> = all.iter().map(|o| o[ix]).collect();
+        let ay: Vec<f64> = all.iter().map(|o| o[iy]).collect();
+        let mut fpts: Vec<(f64, f64)> = front.iter().map(|(_, e)| (e.responses[goals[gx]].0, e.responses[goals[gy]].0)).collect();
+        fpts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut xs: Vec<f64> = ax.clone();
+        xs.extend(fpts.iter().map(|q| q.0));
+        let mut ys: Vec<f64> = ay.clone();
+        ys.extend(fpts.iter().map(|q| q.1));
+        let mut front_s = Series::new("Pareto front", "points", fpts.iter().map(|q| q.0).collect(), fpts.iter().map(|q| q.1).collect(), 1);
+        front_s.ids = (1..=front.len() as i64).collect();
+        let plot = Plot {
+            title: "Pareto front".into(),
+            x_label: name(goals[gx]),
+            y_label: name(goals[gy]),
+            x: data_axis(&xs, 6),
+            y: data_axis(&ys, 6),
+            series: vec![
+                Series::new("Evaluated settings", "points", ax, ay, -1),
+                Series::new("", "line", fpts.iter().map(|q| q.0).collect(), fpts.iter().map(|q| q.1).collect(), 1),
+                front_s,
+            ],
+            kind: "xy",
+            legend: true,
+            ..Default::default()
+        };
+        let mut notes = vec![format!(
+            "{} settings on the Pareto front of {} goals ({} settings evaluated): no other setting is better in one goal without being worse in another.",
+            front.len(),
+            goals.len(),
+            all.len()
+        )];
+        notes.extend(problems);
+        Ok(json!({
+            "table": t,
+            "solutions": solutions,
+            "plot": plot,
+            "goals": goals.iter().map(|&mi| json!({"id": p.responses[prob.models[mi].index].id.to_string(), "name": p.responses[prob.models[mi].index].name})).collect::<Vec<_>>(),
+            "notes": notes,
+        }))
     }
 
     fn optimize_run(&mut self, a: &Map<String, Json>) -> R {
