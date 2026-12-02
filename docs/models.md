@@ -386,6 +386,16 @@ A nonlinear model is a formula that the user writes, with parameters that enter 
 
 The profile interval follows the shape of the sum of squares and is more accurate than the Wald interval when the model is strongly nonlinear in a parameter: it can be asymmetric, and it shows — when the data do not limit the parameter on one side within its bounds. The estimates, standard errors and profile intervals agree with R's `nls()` (and `nls(algorithm = "port")` with bounds).
 
+**Warnings about poorly determined parameters.** Runs that cover only part of the curve (for example substrate concentrations far below K of a Michaelis–Menten model, where the data show only a straight line of slope V/K) leave parameters that trade off against each other. The fit then warns when:
+
+- a standard error exceeds its estimate;
+- two estimates have a correlation above 0.99 in absolute value (named in the warning);
+- J'J is singular: the model has redundant parameters (such as `a * b * A`, where one coefficient would do), or the runs cannot separate them; no standard errors or profile intervals are given;
+- a profile interval has an open end (—): the profile search stops at the parameter bounds, at 10⁴ (|estimate| + SE) from the estimate, or where the refit with the parameter held does not converge;
+- a parameter is at a bound.
+
+With any of the first three, the warnings point to runs over a wider factor range placed where the parameters act: the design method [Optimal (nonlinear model)](designs.md#optimal-nonlinear-model), with the factor range wide enough to reach them (for Michaelis–Menten, beyond K).
+
 The parameter table replaces the coefficient table, and the page has no analysis of variance. Predictions have a confidence interval from the delta method (gᵀ Cov g, g the derivatives at the point) and a prediction interval that adds s². The profiler, contour and surface plots, the optimiser, the simulation and **Next run** use the fitted model; the Pareto chart, half-normal plot, Box-Cox plot and the equation in coded units apply to linear models only. The **Equation** shows the formula and the estimates. Validation and test runs are scored as for linear models.
 
 **Example.** `bio-enzyme-kinetics-nonlinear-data.sdoe`: initial rate against substrate concentration (0 to 50 mM), 8 runs of a locally optimal design (see [designs.md](designs.md#optimal-nonlinear-model)), model `Vmax * Substrate / (Km + Substrate)` with both parameters at least 0:
@@ -400,7 +410,7 @@ The profile interval of Km lies slightly to the right of the Wald interval: the 
 
 ## Gaussian-process models
 
-A Gaussian-process (kriging) model predicts the response at new settings from the runs nearby, without an assumed form: it suits computer experiments (deterministic simulations) and smooth responses measured on space-filling designs. The prediction passes through the runs unless the model has a nugget.
+A Gaussian-process (kriging) model predicts the response at new settings from the runs nearby, without an assumed form: it suits computer experiments (deterministic simulations) and smooth responses measured on space-filling designs. The prediction passes through the runs unless the model has a nugget. Without a nugget, runs at identical settings (replicates) make the correlation matrix singular: the fit stops with an error that asks for the nugget. Runs very close together (for example 10⁻⁴ apart in coded units) with slightly different responses pull the ranges down to explain the difference as a rough process; a nugget treats it as noise instead.
 
 **Model**, **Gaussian process** on the Analysis page, then **Gaussian correlation** or **Matérn 5/2 correlation**, stores the model; **Estimate a nugget (noise)** adds a noise variance (for measured, not simulated, responses). The factors of the model are those of its current terms (for example `A + B + C`); categorical factors cannot enter.
 
@@ -413,7 +423,7 @@ A Gaussian-process (kriging) model predicts the response at new settings from th
 
 The Gaussian correlation gives very smooth predictions; Matérn 5/2 allows more local variation and is often more robust. A large range θ_k means the response changes smoothly along factor k; a small one, that it changes quickly. With a nugget, the runs have an independent error of variance τ², and α = σ² / (σ² + τ²) is estimated.
 
-**Method.** Maximum likelihood with μ and σ² concentrated out: the program minimises n ln σ̂² + ln det R over the ranges θ_k (from 0.001 to 2 times the span of factor k in the runs, coded units) and α (0.01 to 1), by BFGS with exact gradients from 12 starting points (the centre and Halton points). The prediction at x is the universal-kriging mean μ̂ + r(x)ᵀR⁻¹(y − μ̂1) with the standard deviation σ̂ √(1 − rᵀR⁻¹r + (1 − 1ᵀR⁻¹r)² / 1ᵀR⁻¹1) (without the nugget); the 95% confidence interval uses the normal quantile, and the prediction interval adds τ². The likelihood, predictions and leave-one-out values agree with DiceKriging (whose standard deviation includes τ²).
+**Method.** Maximum likelihood with μ and σ² concentrated out: the program minimises n ln σ̂² + ln det R over the ranges θ_k (from 0.001 to 2 times the span of factor k in the runs, coded units) and α (0.01 to 1 − 10⁻⁸, with 1 − α on a log scale so that small nuggets are resolved), by BFGS with exact gradients from 12 starting points (the centre and Halton points), with a nugget 8 more (small and large nuggets). The prediction at x is the universal-kriging mean μ̂ + r(x)ᵀR⁻¹(y − μ̂1) with the standard deviation σ̂ √(1 − rᵀR⁻¹r + (1 − 1ᵀR⁻¹r)² / 1ᵀR⁻¹1) (without the nugget); the 95% confidence interval uses the normal quantile, and the prediction interval adds τ². The likelihood, predictions and leave-one-out values agree with DiceKriging (whose standard deviation includes τ²).
 
 | Output | Content |
 |---|---|

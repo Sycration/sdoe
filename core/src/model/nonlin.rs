@@ -523,24 +523,27 @@ impl Problem<'_> {
     /// Profile interval of parameter `k`: the values where the residual sum
     /// of squares with parameter k held (the others refitted) reaches
     /// `target`, searched outward from the estimate in steps of `se`. An end
-    /// beyond a bound, or not found, is None.
+    /// beyond a bound, beyond 10⁴ (|estimate| + se) from the estimate, or not
+    /// found (a refit that fails or does not converge), is None.
     pub fn profile_interval(&self, est: &Estimate, k: usize, se: f64, target: f64) -> (Option<f64>, Option<f64>) {
         let mut fixed = vec![false; est.theta.len()];
         fixed[k] = true;
-        let prof = |b: f64, warm: &mut Vec<f64>| -> f64 {
-            let mut start = warm.clone();
+        // SSE of the refit with θ_k = b from the warm start; None when the
+        // refit fails or stops without converging.
+        let prof = |b: f64, warm: &[f64]| -> Option<(f64, Vec<f64>)> {
+            let mut start = warm.to_vec();
             start[k] = b;
             match self.fit(&start, &fixed) {
-                Ok(e) => {
-                    *warm = e.theta.clone();
-                    e.sse
-                }
-                Err(_) => f64::NAN,
+                Ok(e) if e.converged && e.sse.is_finite() => Some((e.sse, e.theta)),
+                _ => None,
             }
         };
         let step0 = if se.is_finite() && se > 0.0 { se } else { est.theta[k].abs().max(1.0) * 0.1 };
+        let reach = 1e4 * (est.theta[k].abs() + step0);
         let side = |dir: f64| -> Option<f64> {
-            let mut warm = est.theta.clone();
+            // The refit at `inner` (below the target) is the warm start of
+            // the next step and of the bisection.
+            let mut warm_inner = est.theta.clone();
             let mut inner = est.theta[k];
             let mut step = step0;
             let bound = if dir > 0.0 { self.upper[k] } else { self.lower[k] };
@@ -550,24 +553,23 @@ impl Problem<'_> {
                 if at_bound {
                     b = bound;
                 }
-                let s = prof(b, &mut warm);
-                if !s.is_finite() {
+                if (b - est.theta[k]).abs() > reach {
                     return None;
                 }
+                let (s, w) = prof(b, &warm_inner)?;
                 if s >= target {
-                    // Bisection between inner (below) and b (above).
+                    // Bisection between inner (below) and b (above), each
+                    // refit starting from the last point below the target.
                     let (mut lo, mut hi) = (inner, b);
-                    let mut w = warm.clone();
+                    let mut w_lo = warm_inner.clone();
                     for _ in 0..80 {
                         let mid = 0.5 * (lo + hi);
-                        let sm = prof(mid, &mut w);
-                        if !sm.is_finite() {
-                            return None;
-                        }
+                        let (sm, wm) = prof(mid, &w_lo)?;
                         if sm >= target {
                             hi = mid;
                         } else {
                             lo = mid;
+                            w_lo = wm;
                         }
                         if (hi - lo).abs() <= 1e-12 * (lo.abs() + hi.abs()).max(1e-300) {
                             break;
@@ -579,6 +581,7 @@ impl Problem<'_> {
                     return None;
                 }
                 inner = b;
+                warm_inner = w;
                 step *= 1.6;
             }
             None
@@ -688,7 +691,9 @@ pub fn fit_info(p: &Project, spec: &NonlinearSpec, x: &[Vec<f64>], y: &[f64], co
     let wald = (0..k).map(|i| (est.theta[i] - tq * se[i], est.theta[i] + tq * se[i])).collect();
     let prob = Problem { model: &model, x, y, lower: lower.clone(), upper: upper.clone() };
     let target = est.sse * (1.0 + tq * tq / df);
-    let profile = (0..k).map(|i| prob.profile_interval(&est, i, se[i], target)).collect();
+    // Without standard errors (singular J'J) the profile follows a ridge of
+    // equal fit, and its ends are not meaningful.
+    let profile = (0..k).map(|i| if se[i].is_finite() { prob.profile_interval(&est, i, se[i], target) } else { (None, None) }).collect();
     let at_bound = (0..k).map(|i| est.theta[i] <= lower[i] || est.theta[i] >= upper[i]).collect();
     let fitted: Vec<f64> = x.iter().map(|xi| model.value(xi, &est.theta)).collect();
     let info = NlInfo {

@@ -193,8 +193,13 @@ fn sigmoid(z: f64) -> f64 {
     1.0 / (1.0 + (-z).exp())
 }
 
+/// Smallest nugget share 1 − α.
+const MIN_NUGGET: f64 = 1e-8;
+
 /// Maps unconstrained z to the parameters (θ in the bounds, α in
-/// [0.01, 1)) and the derivative of each parameter with respect to its z.
+/// [0.01, 1 − 1e-8]) and the derivative of each parameter with respect to
+/// its z. The nugget share 1 − α is on a log scale, so that the search
+/// resolves small nuggets (α near 1) as well as large ones.
 fn params_of(z: &[f64], lower: &[f64], upper: &[f64], nugget: bool) -> (Vec<f64>, f64, Vec<f64>) {
     let d = lower.len();
     let mut theta = Vec::with_capacity(d);
@@ -209,8 +214,10 @@ fn params_of(z: &[f64], lower: &[f64], upper: &[f64], nugget: bool) -> (Vec<f64>
     }
     let alpha = if nugget {
         let s = sigmoid(z[d]);
-        jac.push(0.99 * s * (1.0 - s) * (1.0 - 1e-9));
-        0.01 + 0.99 * s * (1.0 - 1e-9)
+        let (a, b) = (MIN_NUGGET.ln(), 0.99f64.ln());
+        let u = (a + (b - a) * s).exp();
+        jac.push(-u * (b - a) * s * (1.0 - s));
+        1.0 - u
     } else {
         1.0
     };
@@ -307,10 +314,34 @@ impl GpInfo {
             let lk = neg2_loglik(kernel, x, y, &theta, alpha, nugget, true)?;
             Some((lk.value, lk.grad.iter().zip(&jac).map(|(g, j)| g * j).collect()))
         };
-        // Starts: Halton points in the z box (-2, 2), plus the centre.
+        if !nugget {
+            // Runs at the same settings make the correlation matrix singular.
+            let mut dup = 0;
+            for i in 0..n {
+                if (0..i).any(|j| (0..d).all(|k| (x[(i, k)] - x[(j, k)]).abs() <= 1e-12 * (upper[k] / 2.0))) {
+                    dup += 1;
+                }
+            }
+            if dup > 0 {
+                return Err(format!(
+                    "{dup} runs repeat the factor settings of other runs; a Gaussian process without a nugget interpolates and cannot take them: turn on the nugget"
+                ));
+            }
+        }
+        // Starts: Halton points in the z box (-2, 2), plus the centre; with
+        // a nugget, also starts with a small and a large nugget.
         let mut starts: Vec<Vec<f64>> = vec![vec![0.0; nz]];
         for h in crate::design::filling::halton(11, nz, 1) {
             starts.push(h.iter().map(|u| -2.0 + 4.0 * u).collect());
+        }
+        if nugget {
+            for h in crate::design::filling::halton(4, d, 7) {
+                for zn in [-5.0, 5.0] {
+                    let mut s: Vec<f64> = h.iter().map(|u| -2.0 + 4.0 * u).collect();
+                    s.push(zn);
+                    starts.push(s);
+                }
+            }
         }
         let mut best: Option<(Vec<f64>, f64)> = None;
         for s in &starts {

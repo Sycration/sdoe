@@ -27,7 +27,11 @@ impl Criterion {
     }
 }
 
-const RIDGE: f64 = 1e-7;
+/// Ridge added to the diagonal of X'X during the search, relative to the
+/// mean diagonal element. It keeps the updates stable; a fixed ridge would
+/// swamp the small eigenvalues of designs in small constrained regions and
+/// make singular designs look as good as full-rank ones.
+const RIDGE: f64 = 1e-12;
 
 /// Region description for every factor of the project: the candidate
 /// coordinate values for designed factors and sampling rules for the
@@ -537,8 +541,9 @@ impl InfoState {
                 }
             }
         }
+        let scale = (0..p).map(|i| m[(i, i)]).sum::<f64>() / p.max(1) as f64;
         for i in 0..p {
-            m[(i, i)] += RIDGE * rows.len().max(1) as f64 + prior.map_or(0.0, |k| k[i]);
+            m[(i, i)] += RIDGE * scale.max(1e-300) + prior.map_or(0.0, |k| k[i]);
         }
         let l = cholesky(&m)?;
         let logdet = chol_logdet(&l);
@@ -1050,13 +1055,46 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     // variance on that sample, so its value there is optimistic. The
     // reported value then uses an independent, larger sample.
     let w_report = w.as_ref().map(|w| if exact_w.is_some() { w.clone() } else { region.moment_matrix(&layout, &known_env, 20_000, 0x5EED_1234) });
-    if let Some(v) = design_values(&all_rows, pcols, w_report.as_ref()) {
-        notes.push(format!("D-efficiency {}%, A = {}{}.", crate::format::num(v.d_eff, 4), crate::format::num(v.a_value, 4), if v.i_value.is_finite() {
-            format!(", average prediction variance {}", crate::format::num(v.i_value, 4))
-        } else {
-            String::new()
-        }));
-        notes.extend(super::mixture_d_eff_note(p, &layout.terms));
+    match design_values(&all_rows, pcols, w_report.as_ref()) {
+        Some(v) => {
+            notes.push(format!("D-efficiency {}%, A = {}{}.", crate::format::num(v.d_eff, 4), crate::format::num(v.a_value, 4), if v.i_value.is_finite() {
+                format!(", average prediction variance {}", crate::format::num(v.i_value, 4))
+            } else {
+                String::new()
+            }));
+            notes.extend(super::mixture_d_eff_note(p, &layout.terms));
+            // Condition number of X: estimates nearly collinear when large.
+            let mut m = Mat::zeros(pcols, pcols);
+            for r in &all_rows {
+                for i in 0..pcols {
+                    for j in 0..pcols {
+                        m[(i, j)] += r[i] * r[j];
+                    }
+                }
+            }
+            let (ev, _) = crate::linalg::sym_eigen(&m);
+            let (lo, hi) = ev.iter().fold((f64::INFINITY, 0.0f64), |a, &e| (a.0.min(e), a.1.max(e)));
+            let cond = (hi / lo.max(1e-300)).sqrt();
+            if cond > 1e4 {
+                notes.push(format!(
+                    "The model matrix is ill-conditioned (condition number {}): the feasible region is small compared with the factor ranges, so the estimates are strongly correlated and D-efficiency (relative to the full ranges) is low. Factor ranges set to the feasible region, or a smaller model, give a better-conditioned design.",
+                    crate::format::num(cond, 3)
+                ));
+            }
+        }
+        None if bayes.is_none() => {
+            let mut distinct: Vec<&Vec<f64>> = Vec::new();
+            for r in &all_rows {
+                if !distinct.iter().any(|d| d.iter().zip(r.iter()).all(|(a, b)| (a - b).abs() <= 1e-9)) {
+                    distinct.push(r);
+                }
+            }
+            return Err(format!(
+                "the design cannot estimate the {pcols} coefficients of the model: the region leaves room for only {} distinct settings that the search could separate. Relax the constraints, set the factor ranges to the feasible region, or choose a smaller model.",
+                distinct.len()
+            ));
+        }
+        None => {}
     }
     if !known_env.is_empty() {
         let names: Vec<String> = known_env.iter().map(|&e| p.factors[e].name.clone()).collect();

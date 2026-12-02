@@ -701,10 +701,40 @@ pub fn special_tables(p: &Project, rid: u64, f: &Fit) -> Result<(Vec<(String, St
             warnings.push(format!("The fit stopped after {} iterations without converging; try other starting values.", nl.iterations));
         }
         if nl.se.iter().any(|v| !v.is_finite()) {
-            warnings.push("The parameters are not all identifiable from these runs (singular J'J): no standard errors.".into());
+            warnings.push("The parameters are not all identifiable (singular J'J): the model has redundant parameters (such as a * b where one coefficient would do), or the runs cannot separate them. No standard errors.".into());
         }
         if nl.profile.iter().any(|e| e.0.is_none() || e.1.is_none()) {
             warnings.push("A profile interval without an end (—) is unbounded within the parameter bounds: the data do not limit the parameter on that side.".into());
+        }
+        // Poorly determined parameters: large relative standard errors and
+        // nearly collinear pairs.
+        let names = &nl.model.params;
+        let k = names.len();
+        let loose: Vec<&str> = (0..k).filter(|&i| !nl.at_bound[i] && nl.se[i].is_finite() && nl.se[i] > nl.theta[i].abs()).map(|i| names[i].as_str()).collect();
+        if !loose.is_empty() {
+            warnings.push(format!(
+                "The standard error of {} exceeds the estimate: the runs determine {} poorly.",
+                loose.join(", "),
+                if loose.len() == 1 { "it" } else { "them" }
+            ));
+        }
+        let mut pairs = Vec::new();
+        for i in 0..k {
+            for j in (i + 1)..k {
+                let r = nl.cov[(i, j)] / (nl.se[i] * nl.se[j]);
+                if r.is_finite() && r.abs() > 0.99 {
+                    pairs.push(format!("{} and {} ({})", names[i], names[j], format::fixed(r, 4)));
+                }
+            }
+        }
+        if !pairs.is_empty() {
+            warnings.push(format!(
+                "Correlation of the estimates above 0.99 in absolute value: {}. The runs cannot separate these parameters; changes of one are offset by the other.",
+                pairs.join(", ")
+            ));
+        }
+        if !loose.is_empty() || !pairs.is_empty() || nl.se.iter().any(|v| !v.is_finite()) {
+            warnings.push("Runs over a wider factor range, placed where the parameters act (the design method Optimal (nonlinear model)), separate the parameters.".into());
         }
         coefficients = t;
     } else if let Some(g) = &f.gp {

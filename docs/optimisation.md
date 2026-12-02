@@ -496,7 +496,9 @@ EI(x) = g Φ(g / σ) + σ φ(g / σ),   g = μ(x) - y*  (Maximize)  or  y* - μ(
 
 the mean of max(0, improvement) under the normal predictive distribution (Jones, Schonlau and Welch, 1998). The program maximises it over the decision space of the Optimize page (hold factors and constraints apply; environmental factors take the values entered in the dialog): 2000 random settings, the best 8 refined.
 
-**Several runs.** For a batch, the runs are chosen one after another. Each chosen run joins the surrogate at its predicted mean, with the estimated parameters held, and counts as reached in y* ("kriging believer"), so that the next run goes elsewhere.
+**Several runs.** For a batch, the runs are chosen one after another. Each chosen run joins the surrogate at its predicted mean, with the estimated parameters held, and counts as reached in y* ("kriging believer"), so that the next run goes elsewhere. A setting within 2 % of the correlation range (and 10⁻³ coded) of a run or an earlier proposal is not proposed: it adds almost no information, and the process cannot resolve it numerically. When the expected improvement becomes negligible (below 10⁻⁶ of the range of the response), the remaining runs of the batch go where the surrogate is least certain (largest predictive standard deviation), and a note gives the first such run.
+
+**Surrogate.** Without a stored Gaussian-process model, the surrogate is fitted without a nugget; when the runs repeat factor settings (or that fit fails), it takes a nugget, and a note says so.
 
 The table lists the proposed runs with the predicted response, its standard deviation and the expected improvement. **Add as planned runs** appends them with the point type `improvement`. When the expected improvement is nearly 0 everywhere, a note says so: the surrogate expects no better setting in the region.
 
