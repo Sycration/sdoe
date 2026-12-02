@@ -45,10 +45,17 @@ pub fn default_terms(p: &Project) -> Vec<Term> {
 pub fn set_model(p: &mut Project, rid: u64, terms: &[Term], transform: Transform) {
     let specs = crate::model::terms::to_specs(p, terms);
     let (family, random_blocks, dispersion) = p.models.get(&rid).map(|m| (m.family.clone(), m.random_blocks, m.dispersion.clone())).unwrap_or_default();
-    p.models.insert(rid, ModelSpec { terms: specs, transform, family, random_blocks, dispersion });
+    // A linear model replaces a nonlinear or Gaussian-process one.
+    p.models.insert(rid, ModelSpec { terms: specs, transform, family, random_blocks, dispersion, nonlinear: None, gp: None });
 }
 
+/// The fit of the stored model of a response: linear (with its
+/// distribution, random effects and variance model), nonlinear or a
+/// Gaussian process.
 pub fn fit_response(p: &Project, rid: u64) -> Result<Fit, String> {
+    if let Some(r) = crate::model::special::fit_special(p, rid) {
+        return r;
+    }
     let (terms, tr) = model_for(p, rid);
     fit(gather(p, rid, &terms, tr))
 }

@@ -174,8 +174,8 @@ pub fn summary(p: &Project) -> Result<Json, String> {
     let mut pvals: Vec<Vec<(String, f64)>> = Vec::new();
     let mut fitted: Vec<String> = Vec::new();
     for r in &p.responses {
-        let (terms, tr) = model_for(p, r.id);
-        let f = match crate::model::fit::fit(gather(p, r.id, &terms, tr)) {
+        let (_, mut tr) = model_for(p, r.id);
+        let f = match crate::analysis::fit_response(p, r.id) {
             Ok(f) => f,
             Err(e) => {
                 t.push(vec![r.name.clone(), e, String::new(), String::new(), String::new(), String::new(), String::new(), String::new(), String::new()], &r.id.to_string(), "muted");
@@ -183,13 +183,18 @@ pub fn summary(p: &Project) -> Result<Json, String> {
             }
         };
         let plain = f.glm.is_none() && f.mixed.is_none() && f.dispersion.is_none();
+        let special = f.nonlinear.is_some() || f.gp.is_some();
+        if special {
+            tr = Transform::None;
+        }
+        let model_text = if special { crate::results::special_formula(p, &f) } else { format_formula(p, &f.layout().terms) };
         let opt = |v: f64, ok: bool| if ok && v.is_finite() { format::fixed(v, 4) } else { "—".to_string() };
         let sd = if let Some(mx) = &f.mixed { mx.fit.sigma2.sqrt() } else { f.mse.sqrt() };
         let pm = f.model_row.p;
         t.push(
             vec![
                 r.name.clone(),
-                format_formula(p, &f.layout().terms),
+                model_text,
                 if tr == Transform::None { String::new() } else { tr.label().to_string() },
                 f.n.to_string(),
                 opt(f.r2, plain),

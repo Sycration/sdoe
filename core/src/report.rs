@@ -247,6 +247,31 @@ pub fn blocks(p: &Project, template: Template, opt: Option<&Table>) -> Vec<Block
         if !r.formula.is_empty() {
             b.push(Block::Para(format!("Computed as {}.", r.formula)));
         }
+        if f.nonlinear.is_some() || f.gp.is_some() {
+            let kind = if f.gp.is_some() { format!("Gaussian process ({} correlation)", f.gp.as_ref().unwrap().kernel.label()) } else { "nonlinear".to_string() };
+            b.push(Block::Para(format!("Model ({kind}): {}", results::special_formula(p, &f))));
+            match results::special_tables(p, r.id, &f) {
+                Ok((stats, table, warnings)) => {
+                    for w in warnings {
+                        b.push(Block::Warn(w));
+                    }
+                    b.push(Block::Pairs(stats));
+                    b.push(Block::Subheading("Parameters".into()));
+                    b.push(Block::Table(table));
+                }
+                Err(e) => b.push(Block::Warn(e)),
+            }
+            if let Some(nl) = &f.nonlinear {
+                b.push(Block::Subheading("Equation in actual units".into()));
+                let mut text = format!("{} = {}", r.name, nl.spec.formula);
+                for (k, name) in nl.model.params.iter().enumerate() {
+                    text.push_str(&format!("\n{name} = {}", crate::format::num(nl.theta[k], 10)));
+                }
+                b.push(Block::Pre(text));
+            }
+            b.push(Block::Plots(vec![results::plot_pred_actual(p, &f, r.id), results::plot_resid_normal(p, &f), results::plot_resid_fitted(p, &f)]));
+            continue;
+        }
         b.push(Block::Para(format!("Model: {}", model_text(p, r.id))));
         for w in results::warnings(p, &f) {
             b.push(Block::Warn(w));

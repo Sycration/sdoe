@@ -144,7 +144,7 @@ Plackett-Burman (Hadamard orders up to 100+), definitive screening
 spherical, inscribed, blocked), Box-Behnken, D/I/A-optimal coordinate exchange
 for any factor mix and model (including augmentation of existing runs,
 planning around known/forecast environmental values and Bayesian D-optimal
-designs with potential terms), optimal split-plot designs for hard-to-change
+designs with potential terms), locally D-optimal designs for nonlinear models, optimal split-plot designs for hard-to-change
 factors, extreme vertices of constrained regions, space-filling designs
 (maximin Latin hypercube, uniform designs of small centred L2 discrepancy,
 Sobol and Halton sequences, fast flexible filling of constrained regions),
@@ -182,7 +182,10 @@ and equations in actual or coded units as plain text, LaTeX, Excel, Python or
 C. Several responses together: a summary of all models with a map of term p
 values, principal components of the responses (saved as derived responses),
 PLS regression with cross-validated components and VIP, and MANOVA (Pillai,
-Wilks, Hotelling-Lawley, Roy).
+Wilks, Hotelling-Lawley, Roy). User-defined nonlinear models (Levenberg-Marquardt
+with bounds, profile-likelihood intervals) and Gaussian-process (kriging)
+models with Gaussian or Matérn 5/2 correlation, both used by the profiler and
+the optimiser.
 
 **Exploration** — before modelling: a summary of every column with missing
 values, histograms and normal quantile plots with skewness and kurtosis, box

@@ -1,0 +1,9 @@
+[
+  {"size": [1320, 860], "open": "../../examples/bio-enzyme-kinetics-nonlinear-data.sdoe", "tab": "analysis", "wait": 3000, "shot": "nonlinear-analysis"},
+  {"analysisTab": "profiler", "wait": 2500, "shot": "nonlinear-profiler"},
+  {"nonlinear": true, "wait": 1500, "shot": "nonlinear-dialog"},
+  {"close": true, "open": "../../examples/field-heat-sink-gp-data.sdoe", "tab": "analysis", "analysisTab": "diagnostics", "wait": 4000, "shot": "gp-analysis"},
+  {"analysisTab": "surface", "wait": 3000, "shot": "gp-surface"},
+  {"tab": "design", "design": {"method": "nonlinear_optimal", "options": {"formula": "a * exp(-k * \"Fin height\")", "guesses": "a = 100, k = 0.05", "runs": 6}}, "wait": 2500, "shot": "nonlinear-design"},
+  {"size": [900, 600], "open": "../../examples/bio-enzyme-kinetics-nonlinear-data.sdoe", "tab": "analysis", "nonlinear": true, "wait": 2500, "shot": "nonlinear-dialog-narrow"}
+]

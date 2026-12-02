@@ -103,6 +103,16 @@ fn opt_str<'a>(a: &'a Map<String, Json>, k: &str, d: &'a str) -> &'a str {
     a.get(k).and_then(|v| v.as_str()).unwrap_or(d)
 }
 
+/// The stored model of `rid`, created from the current terms when absent.
+fn special_entry(p: &mut Project, rid: u64) -> &mut crate::project::ModelSpec {
+    if !p.models.contains_key(&rid) {
+        let (terms, tr) = model_for(p, rid);
+        let terms = crate::model::terms::to_specs(p, &terms);
+        p.models.insert(rid, crate::project::ModelSpec { terms, transform: tr, ..Default::default() });
+    }
+    p.models.get_mut(&rid).unwrap()
+}
+
 /// Optional array of ids (numbers or numeric strings); absent or null gives
 /// None.
 fn arg_ids(a: &Map<String, Json>, k: &str) -> Result<Option<Vec<u64>>, String> {
@@ -749,7 +759,69 @@ impl Engine {
                     "presets": Preset::all().iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
                     "syntaxes": Syntax::all().iter().map(|(k, l)| json!([k, l])).collect::<Vec<_>>(),
                     "transforms": transforms,
+                    "kind": match p.models.get(&rid) {
+                        Some(m) if m.nonlinear.is_some() => "nonlinear",
+                        Some(m) if m.gp.is_some() => "gp",
+                        _ => "linear",
+                    },
+                    "nonlinear": p.models.get(&rid).and_then(|m| m.nonlinear.clone()),
+                    "gp": p.models.get(&rid).and_then(|m| m.gp.clone()),
+                    "special_factors": p.models.get(&rid).and_then(|m| m.nonlinear.as_ref()).and_then(|nl| crate::model::nonlin::Model::parse(p, &nl.formula).ok()).map(|m| m.factors.iter().map(|&f| p.factors[f].id.to_string()).collect::<Vec<_>>()),
                 }))
+            }
+            "model.parameters" => {
+                let rid = arg_response(&self.project, a, "response")?;
+                let ps = crate::model::special::parameters(&self.project, rid, arg_str(a, "formula")?)?;
+                Ok(json!(ps))
+            }
+            "model.nonlinear" => {
+                let rid = arg_response(&self.project, a, "response")?;
+                let formula = arg_str(a, "formula")?.trim().to_string();
+                let mut params = crate::model::special::parameters(&self.project, rid, &formula)?;
+                if let Some(v) = a.get("parameters") {
+                    let given: Vec<crate::model::nonlin::ParamSpec> = serde_json::from_value(v.clone()).map_err(|e| format!("'parameters': {e}"))?;
+                    for q in params.iter_mut() {
+                        if let Some(g) = given.iter().find(|g| g.name == q.name) {
+                            if !g.start.is_finite() {
+                                return Err(format!("the start value of {} must be a number", q.name));
+                            }
+                            if let (Some(lo), Some(hi)) = (g.lower, g.upper) {
+                                if lo > hi {
+                                    return Err(format!("the bounds of {} are reversed", q.name));
+                                }
+                            }
+                            *q = g.clone();
+                        }
+                    }
+                }
+                let spec = crate::model::nonlin::NonlinearSpec { formula, parameters: params.clone() };
+                self.mutate(|p| {
+                    let entry = special_entry(p, rid);
+                    entry.nonlinear = Some(spec);
+                    entry.gp = None;
+                    Ok(json!({ "parameters": params }))
+                })
+            }
+            "model.gp" => {
+                let rid = arg_response(&self.project, a, "response")?;
+                let kernel = crate::model::gp::Kernel::parse(opt_str(a, "kernel", "gauss")).ok_or("'kernel' must be gauss or matern52")?;
+                let spec = crate::model::gp::GpSpec { kernel, nugget: opt_bool(a, "nugget", false) };
+                self.mutate(|p| {
+                    let entry = special_entry(p, rid);
+                    entry.gp = Some(spec);
+                    entry.nonlinear = None;
+                    Ok(json!(null))
+                })
+            }
+            "model.linear" => {
+                let rid = arg_response(&self.project, a, "response")?;
+                self.mutate(|p| {
+                    if let Some(m) = p.models.get_mut(&rid) {
+                        m.nonlinear = None;
+                        m.gp = None;
+                    }
+                    Ok(json!(null))
+                })
             }
             "model.set" => {
                 let rid = arg_response(&self.project, a, "response")?;
@@ -929,6 +1001,17 @@ impl Engine {
                 let rid = arg_response(&self.project, a, "response")?;
                 let f = results::fit_for(p, rid)?;
                 let ri = p.response_index(rid).ok_or("unknown response")?;
+                if let Some(nl) = &f.nonlinear {
+                    // The formula (actual units) and the estimates.
+                    let mut text = format!("{} = {}\n", p.responses[ri].name, nl.spec.formula);
+                    for (k, name) in nl.model.params.iter().enumerate() {
+                        text.push_str(&format!("{name} = {}\n", num(nl.theta[k], 10)));
+                    }
+                    return Ok(json!({ "text": text }));
+                }
+                if f.gp.is_some() {
+                    return Ok(json!({ "text": "A Gaussian-process model has no closed-form equation: the prediction is the mean plus a weighted sum of the correlations with the runs." }));
+                }
                 let actual = opt_str(a, "units", "actual") == "actual";
                 let syntax = Syntax::parse(opt_str(a, "syntax", "plain"));
                 let eqs = equations(p, &f, &p.responses[ri].name, actual, syntax, 6);
@@ -1261,6 +1344,9 @@ impl Engine {
             return Ok(serde_json::to_value(results::data_scatter(p, rid, fi)?).unwrap());
         }
         let f = results::fit_for(p, rid)?;
+        if (f.nonlinear.is_some() || f.gp.is_some()) && (matches!(kind, "boxcox" | "pareto" | "halfnormal") || (f.gp.is_some() && kind == "cooks")) {
+            return Err(format!("this plot applies to linear models; the response has a {} model", if f.gp.is_some() { "Gaussian-process" } else { "nonlinear" }));
+        }
         let current = point_from_json(p, a.get("values"))?;
         let factor = |k: &str| -> Result<usize, String> { p.factor_index(arg_u64(a, k)?).ok_or_else(|| "unknown factor".to_string()) };
         let plot: Plot = match kind {

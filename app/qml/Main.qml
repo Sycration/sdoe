@@ -576,6 +576,7 @@ ApplicationWindow {
             if (s.response) analysisPage.selectResponse(s.response)
             if (s.analysisTab !== undefined) analysisPage.showTab(typeof s.analysisTab === "number" ? s.analysisTab : analysisTabs.indexOf(s.analysisTab))
             if (s.multi !== undefined) analysisPage.showMulti(Math.max(0, ["summary", "pca", "pls", "manova"].indexOf(s.multi)))
+            if (s.nonlinear) analysisPage.openNonlinear()
             if (s.surface3d) analysisPage.showSurface3d()
             if (s.edit) runsPage.startEdit(s.edit[0], s.edit[1], s.edit.length > 2 ? s.edit[2] : null)
             if (s.evaluate) evaluatePage.configure(s.evaluate)

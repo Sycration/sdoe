@@ -15,6 +15,8 @@ Each response has its own model: a list of terms and a response transform. The t
 - [Response transforms](#response-transforms)
 - [Response distributions (generalised linear models)](#response-distributions-generalised-linear-models)
 - [Variance models](#variance-models)
+- [Nonlinear models](#nonlinear-models)
+- [Gaussian-process models](#gaussian-process-models)
 - [Model selection](#model-selection)
 - [Automatic model and transform search](#automatic-model-and-transform-search)
 - [Comparing models](#comparing-models)
@@ -354,6 +356,82 @@ Fitting, as in Smyth's `statmod::remlscore` (R):
 Replicated runs make the variance model much better determined, but it also works from the residuals of unreplicated runs, as long as the mean model is adequate: a missing mean term inflates the residuals where it matters and shows up as a spurious variance effect. Fit the mean model first, then add the variance terms, and check the residual plots. About 6 to 10 runs per variance coefficient give usable estimates; a variance effect needs a larger experiment than a mean effect of the same importance.
 
 The Analysis page then shows the [variance model results](analysis.md#variance-models), the profiler adds the predicted standard deviation of single runs, and predictions, prediction intervals, the [probability of meeting the goals](optimisation.md#probability-of-meeting-the-goals) and the simulation use the variance of each point. The optimiser can [maximise the probability](optimisation.md#search-criterion) that a run meets every goal, which weighs the mean against the spread.
+
+## Nonlinear models
+
+A nonlinear model is a formula that the user writes, with parameters that enter it nonlinearly: a rise to a plateau `c + a * (1 - exp(-k * Time))`, an enzyme rate `Vmax * S / (Km + S)`, an Arrhenius rate `A * exp(-E / (8.314 * (T + 273.15)))`. Such models often follow from the science of the process, need fewer parameters than a polynomial, and their parameters have a meaning (a maximum rate, a time constant).
+
+**Model**, **Nonlinear model…** on the Analysis page opens the dialog:
+
+| Control | Meaning |
+|---|---|
+| Formula | The model. Factors by symbol or name, in actual units (names with spaces in double quotes: `"Fin height"`); every other name is a parameter. Operators `+ - * / ^` and parentheses; functions `exp`, `ln` (or `log`), `log10`, `sqrt`, `abs`, `sin`, `cos`, `tan`, `atan`, `tanh`; the constant `pi`. Categorical factors cannot enter. |
+| Start | Starting value of each parameter (default 1). The fit can only find the optimum near a sensible start: use rough values from the data or the science (a plateau near the largest response, a time constant near the time of half the rise). |
+| Lower bound, Upper bound | Optional limits, for example 0 for a rate constant. |
+
+**OK** stores the model for the response, in place of its terms; the formula field of the page then edits the nonlinear formula. **Model** with a preset, or a linear formula, returns to a linear model. The model is saved with the project.
+
+**Method.** Least squares by the Levenberg-Marquardt method, with the steps kept inside the bounds (a parameter at a bound whose gradient points outward is held for that step). The derivatives with respect to the parameters are exact (forward-mode automatic differentiation of the formula). For p parameters and n runs:
+
+| Quantity | Formula |
+|---|---|
+| Residual SD s | √(SSE / (n − p)) |
+| Standard errors | √diag(s² (J'J)⁻¹), J the derivatives of the model at the runs |
+| t, p | estimate / SE, t distribution with n − p df |
+| 95% CI | estimate ± t(0.975, n − p) SE (Wald) |
+| Profile interval | the values of the parameter where the residual sum of squares, with that parameter held and the others refitted, reaches SSE (1 + t² / (n − p)) |
+| R², adjusted R² | 1 − SSE / SST and 1 − (SSE / (n − p)) / (SST / (n − 1)) |
+| Predicted R², PRESS | from n refits, each without one run |
+| AICc, BIC | from the normal log-likelihood with p + 1 parameters |
+
+The profile interval follows the shape of the sum of squares and is more accurate than the Wald interval when the model is strongly nonlinear in a parameter: it can be asymmetric, and it shows — when the data do not limit the parameter on one side within its bounds. The estimates, standard errors and profile intervals agree with R's `nls()` (and `nls(algorithm = "port")` with bounds).
+
+The parameter table replaces the coefficient table, and the page has no analysis of variance. Predictions have a confidence interval from the delta method (gᵀ Cov g, g the derivatives at the point) and a prediction interval that adds s². The profiler, contour and surface plots, the optimiser, the simulation and **Next run** use the fitted model; the Pareto chart, half-normal plot, Box-Cox plot and the equation in coded units apply to linear models only. The **Equation** shows the formula and the estimates. Validation and test runs are scored as for linear models.
+
+**Example.** `bio-enzyme-kinetics-nonlinear-data.sdoe`: initial rate against substrate concentration (0 to 50 mM), 8 runs of a locally optimal design (see [designs.md](designs.md#optimal-nonlinear-model)), model `Vmax * Substrate / (Km + Substrate)` with both parameters at least 0:
+
+```
+Parameter | Estimate | Std. error | t      | 95% CI low | 95% CI high | Profile low | Profile high
+Vmax      | 12.937   | 0.1509     | 85.736 | 12.5678    | 13.3062     | 12.5731     | 13.3121
+Km        | 6.75356  | 0.29       | 23.289 | 6.04399    | 7.46314     | 6.07913     | 7.50242
+```
+
+The profile interval of Km lies slightly to the right of the Wald interval: the sum of squares rises more slowly for large Km than for small.
+
+## Gaussian-process models
+
+A Gaussian-process (kriging) model predicts the response at new settings from the runs nearby, without an assumed form: it suits computer experiments (deterministic simulations) and smooth responses measured on space-filling designs. The prediction passes through the runs unless the model has a nugget.
+
+**Model**, **Gaussian process** on the Analysis page, then **Gaussian correlation** or **Matérn 5/2 correlation**, stores the model; **Estimate a nugget (noise)** adds a noise variance (for measured, not simulated, responses). The factors of the model are those of its current terms (for example `A + B + C`); categorical factors cannot enter.
+
+**Model.** y(x) = μ + Z(x), with Z a Gaussian process of variance σ² and correlation Π_k r(h_k; θ_k) over the coded factors (h_k the difference of factor k between two settings), as `DiceKriging::km()` with a constant trend:
+
+| Correlation | r(h; θ) |
+|---|---|
+| Gaussian | exp(−h² / (2θ²)) |
+| Matérn 5/2 | (1 + √5 \|h\|/θ + 5h²/(3θ²)) exp(−√5 \|h\|/θ) |
+
+The Gaussian correlation gives very smooth predictions; Matérn 5/2 allows more local variation and is often more robust. A large range θ_k means the response changes smoothly along factor k; a small one, that it changes quickly. With a nugget, the runs have an independent error of variance τ², and α = σ² / (σ² + τ²) is estimated.
+
+**Method.** Maximum likelihood with μ and σ² concentrated out: the program minimises n ln σ̂² + ln det R over the ranges θ_k (from 0.001 to 2 times the span of factor k in the runs, coded units) and α (0.01 to 1), by BFGS with exact gradients from 12 starting points (the centre and Halton points). The prediction at x is the universal-kriging mean μ̂ + r(x)ᵀR⁻¹(y − μ̂1) with the standard deviation σ̂ √(1 − rᵀR⁻¹r + (1 − 1ᵀR⁻¹r)² / 1ᵀR⁻¹1) (without the nugget); the 95% confidence interval uses the normal quantile, and the prediction interval adds τ². The likelihood, predictions and leave-one-out values agree with DiceKriging (whose standard deviation includes τ²).
+
+| Output | Content |
+|---|---|
+| Statistics | Runs, correlation, mean μ̂, process SD σ̂, nugget SD τ̂, log-likelihood, predicted R² and RMSE from the leave-one-out predictions, AICc and BIC. |
+| Parameters | The mean, the variances and the range of each factor with its bounds. A range at a bound is grey, with a warning: at the upper bound the response is close to a low-order polynomial along that factor; at the lower bound the runs are not correlated along it. |
+| Diagnostics | Predicted vs actual and the residual plots show the leave-one-out predictions (closed form with the trend re-estimated), standardised by their standard deviations: an interpolating model would otherwise show zero residuals. |
+
+The profiler, contour and 3D surface plots, the optimiser and the simulation use the predictor. The Effects tab, Box-Cox and Cook's distance apply to linear models only, and there is no closed-form equation.
+
+**Example.** `field-heat-sink-gp-data.sdoe`: peak temperature of a simulated heat sink against fin height, fin spacing and air velocity on a uniform design of 24 runs, Matérn 5/2 correlation:
+
+```
+Mean 104.509, Process SD 42.987, Log-likelihood -70.512
+Predicted R² 0.9697, RMSE (leave-one-out) 2.2926
+Range A (coded) 3.8333 (at its upper bound), Range B 2.2132, Range C 2.8469
+```
+
+The range of fin height is at its upper bound: the temperature falls smoothly with fin height. The contour plot of fin height and spacing shows the lowest temperatures at tall fins with a spacing of about 4 mm.
 
 ## Random effects
 

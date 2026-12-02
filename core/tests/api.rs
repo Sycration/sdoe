@@ -128,7 +128,8 @@ fn every_design_method() {
             continue;
         }
         let id = m["id"].as_str().unwrap();
-        let pv = call(&mut e, "design.preview", json!({"method": id, "options": {}}));
+        let opts = if id == "nonlinear_optimal" { json!({"formula": "a * exp(-k * Temp)", "guesses": "a = 1, k = 0.5"}) } else { json!({}) };
+        let pv = call(&mut e, "design.preview", json!({"method": id, "options": opts}));
         assert!(pv["runs"].as_u64().unwrap() > 0, "{id}");
         call(&mut e, "evaluate.run", json!({"source": "preview"}));
         tried += 1;

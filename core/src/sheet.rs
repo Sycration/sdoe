@@ -426,7 +426,7 @@ fn convert_runs(p: &mut Project, fi: usize) {
         let s = crate::model::terms::to_specs(p, &ok);
         let disp: Vec<_> = from_specs(p, &spec.dispersion).into_iter().filter(|t| crate::model::terms::validate_term(p, t).is_ok()).collect();
         let dispersion = crate::model::terms::to_specs(p, &disp);
-        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone(), random_blocks: spec.random_blocks, dispersion });
+        p.models.insert(rid, ModelSpec { terms: s, transform: spec.transform, family: spec.family.clone(), random_blocks: spec.random_blocks, dispersion, nonlinear: spec.nonlinear.clone(), gp: spec.gp.clone() });
     }
 }
 

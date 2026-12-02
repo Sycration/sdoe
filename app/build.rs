@@ -137,6 +137,7 @@ fn main() {
         "qml/ExplorePage.qml",
         "qml/RecommendDialog.qml",
         "qml/MultiResponseView.qml",
+        "qml/NonlinearDialog.qml",
         "qml/ReportDialog.qml",
         "qml/ScriptDialog.qml",
         "qml/FactorValueEditor.qml",

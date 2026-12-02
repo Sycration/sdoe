@@ -25,7 +25,11 @@ Item {
     // All responses together (MultiResponseView) instead of one.
     property bool multi: false
 
-    readonly property var modelFactors: page.model ? page.factors.filter(f => page.model.factors.indexOf(f.id) >= 0) : []
+    readonly property var modelFactors: page.model ? page.factors.filter(f => (page.model.special_factors || page.model.factors).indexOf(f.id) >= 0) : []
+    // "linear", "nonlinear" or "gp".
+    readonly property string kind: page.model && page.model.kind ? page.model.kind : "linear"
+    // Estimate a nugget in a new Gaussian-process model.
+    property bool gpNugget: page.model && page.model.gp ? page.model.gp.nugget : false
     readonly property var numericModelFactors: modelFactors.filter(f => !f.categorical)
 
     function reload() {
@@ -92,6 +96,7 @@ Item {
             if (g !== page.gen) return
             page.fit = res.ok ? res.result : null
             page.fitError = res.ok ? "" : res.error
+            if (page.fit && page.kind !== "linear" && !formula.activeFocus) formula.text = page.fit.formula
             if (!res.ok) clearResults()
             refreshEquation()
             refreshPlots()
@@ -102,7 +107,7 @@ Item {
         const ri = page.responses.findIndex(x => x.id === page.rid)
         if (ri >= 0) respBox.currentIndex = ri
         if (page.model) {
-            if (!formula.activeFocus) formula.text = page.model.formula
+            if (!formula.activeFocus) formula.text = page.kind === "nonlinear" ? page.model.nonlinear.formula : page.kind === "gp" ? (page.fit ? page.fit.formula : "") : page.model.formula
             const ti = page.model.transforms.indexOf(page.model.transform)
             if (ti >= 0) transform.currentIndex = ti
             distribution.currentIndex = Math.max(0, page.model.distributions.indexOf(page.model.distribution))
@@ -133,7 +138,9 @@ Item {
         })
     }
 
-    function closeDialogs() { compareDialog.close() }
+    function closeDialogs() { compareDialog.close(); nonlinearDialog.close() }
+    // Opens the nonlinear model dialog (the screenshot tour).
+    function openNonlinear() { nonlinearDialog.show(page.rid, page.model) }
 
     // Opens the model comparison (screenshot tours).
     function openCompare() { compareDialog.show(page.rid, page.envInteractions) }
@@ -197,6 +204,10 @@ Item {
     }
 
     function setFormula(text) {
+        if (page.kind === "nonlinear") {
+            Api.call("model.nonlinear", { response: page.rid, formula: text })
+            return
+        }
         if (Api.call("model.set", { response: page.rid, formula: text, hierarchy: hierarchy.checked }) !== undefined) {
             page.selectionLog = []
             // The field keeps the focus after Enter: it shows the canonical formula.
@@ -279,6 +290,7 @@ Item {
             TextField {
                 id: formula
                 Layout.fillWidth: true
+                readOnly: page.kind === "gp"
                 font.family: "monospace"
                 placeholderText: qsTr("Model formula, e.g. A + B + A*B + A^2")
                 onAccepted: page.setFormula(text)
@@ -297,6 +309,21 @@ Item {
                     MenuItem { text: qsTr("Two-factor interactions"); onTriggered: Api.call("model.preset", { response: page.rid, preset: "2fi", env_interactions: page.envInteractions }) }
                     MenuItem { text: qsTr("Quadratic"); onTriggered: Api.call("model.preset", { response: page.rid, preset: "quadratic", env_interactions: page.envInteractions }) }
                     MenuItem { text: qsTr("Cubic"); onTriggered: Api.call("model.preset", { response: page.rid, preset: "cubic", env_interactions: page.envInteractions }) }
+                    MenuItem { text: qsTr("Nonlinear model…"); onTriggered: nonlinearDialog.show(page.rid, page.model) }
+                    FitMenu {
+                        title: qsTr("Gaussian process")
+                        MenuItem { text: qsTr("Gaussian correlation"); onTriggered: Api.call("model.gp", { response: page.rid, kernel: "gauss", nugget: page.gpNugget }) }
+                        MenuItem { text: qsTr("Matérn 5/2 correlation"); onTriggered: Api.call("model.gp", { response: page.rid, kernel: "matern52", nugget: page.gpNugget }) }
+                        MenuItem {
+                            text: qsTr("Estimate a nugget (noise)")
+                            checkable: true
+                            checked: page.gpNugget
+                            onToggled: {
+                                page.gpNugget = checked
+                                if (page.kind === "gp") Api.call("model.gp", { response: page.rid, kernel: page.model.gp.kernel, nugget: checked })
+                            }
+                        }
+                    }
                     MenuItem {
                         text: qsTr("Include environment × factor interactions")
                         checkable: true
@@ -338,6 +365,7 @@ Item {
             }
             CheckBox {
                 id: hierarchy
+                visible: page.kind === "linear"
                 text: qsTr("Hierarchical")
                 checked: true
                 ToolTip.visible: hovered
@@ -349,6 +377,7 @@ Item {
         // Distribution and transform of the response.
         RowLayout {
             Layout.fillWidth: true
+            visible: page.kind === "linear"
             FitComboBox {
                 id: distribution
                 Layout.preferredWidth: 150
@@ -526,23 +555,23 @@ Item {
                             wrapMode: Text.WordWrap
                         }
                     }
-                    Label { visible: page.fit !== null; text: qsTr("Coefficients (coded units)"); font.bold: true; Layout.topMargin: 6 }
+                    Label { visible: page.fit !== null; text: page.kind === "linear" ? qsTr("Coefficients (coded units)") : qsTr("Parameters"); font.bold: true; Layout.topMargin: 6 }
                     ResultTable {
                         visible: page.fit !== null
                         Layout.fillWidth: true
                         Layout.preferredHeight: implicitHeight
                         table: page.fit ? page.fit.coefficients : null
-                        rowActionText: qsTr("Remove term")
+                        rowActionText: page.kind === "linear" ? qsTr("Remove term") : ""
                         onRowAction: (row, tag) => Api.call("model.remove_term", { response: page.rid, term: tag })
                     }
                     Label {
-                        visible: page.fit !== null
+                        visible: page.fit !== null && page.kind === "linear"
                         text: !page.fit ? qsTr("Analysis of variance") : page.fit.anova.columns[1] === "Deviance" ? qsTr("Analysis of deviance") : page.fit.anova.columns[1] === "Num df" ? qsTr("F tests") : page.fit.anova.columns[2] === "Chi-square" ? qsTr("Wald tests of the mean") : qsTr("Analysis of variance")
                         font.bold: true
                         Layout.topMargin: 6
                     }
                     ResultTable {
-                        visible: page.fit !== null
+                        visible: page.fit !== null && page.kind === "linear"
                         Layout.fillWidth: true
                         Layout.preferredHeight: implicitHeight
                         table: page.fit ? page.fit.anova : null
@@ -838,4 +867,5 @@ Item {
     }
 
     CompareDialog { id: compareDialog }
+    NonlinearDialog { id: nonlinearDialog }
 }

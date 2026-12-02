@@ -1,0 +1,506 @@
+{
+  "format": 1,
+  "title": "Heat sink: simulated peak temperature",
+  "notes": "Computer experiment with a thermal simulation of a finned heat sink: fin height (10 to 40 mm), fin spacing (2 to 8 mm) and air velocity (0.5 to 4 m/s); response the peak temperature of the chip (°C). Design: uniform design of 24 runs (Design page, Uniform), since the simulation is deterministic and its response is smooth but of unknown form. Analysis: Analysis page, Model, Gaussian process, Matérn 5/2 correlation (stored): the predictor interpolates the runs; the leave-one-out predictions show how well it predicts new settings. Optimize page: the settings of lowest temperature. DATA ARE SIMULATED for this example by a smooth formula standing in for the thermal simulation (no noise).",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Fin height",
+      "units": "mm",
+      "kind": {
+        "type": "continuous",
+        "low": 10.0,
+        "high": 40.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Fin spacing",
+      "units": "mm",
+      "kind": {
+        "type": "continuous",
+        "low": 2.0,
+        "high": 8.0
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Air velocity",
+      "units": "m/s",
+      "kind": {
+        "type": "continuous",
+        "low": 0.5,
+        "high": 4.0
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 4,
+      "name": "Peak temperature",
+      "units": "°C",
+      "goal": "minimize",
+      "lower": 60.0,
+      "target": null,
+      "upper": 90.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 5,
+      "std_order": 1,
+      "run_order": 1,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 19.375,
+        "2": 6.625,
+        "3": 3.48958333333
+      },
+      "responses": {
+        "4": 44.11
+      },
+      "note": ""
+    },
+    {
+      "id": 6,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 23.125,
+        "2": 3.375,
+        "3": 3.05208333333
+      },
+      "responses": {
+        "4": 40.85
+      },
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 3,
+      "run_order": 3,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 35.625,
+        "2": 2.375,
+        "3": 3.63541666667
+      },
+      "responses": {
+        "4": 37.28
+      },
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 4,
+      "run_order": 4,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 24.375,
+        "2": 6.375,
+        "3": 0.572916666667
+      },
+      "responses": {
+        "4": 72.99
+      },
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 5,
+      "run_order": 5,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 39.375,
+        "2": 5.875,
+        "3": 2.32291666667
+      },
+      "responses": {
+        "4": 37.83
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 6,
+      "run_order": 6,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 28.125,
+        "2": 5.125,
+        "3": 1.73958333333
+      },
+      "responses": {
+        "4": 45.14
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 7,
+      "run_order": 7,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 36.875,
+        "2": 4.375,
+        "3": 1.15625
+      },
+      "responses": {
+        "4": 45.43
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 8,
+      "run_order": 8,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 16.875,
+        "2": 6.125,
+        "3": 2.61458333333
+      },
+      "responses": {
+        "4": 50.13
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 9,
+      "run_order": 9,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 38.125,
+        "2": 7.625,
+        "3": 2.90625
+      },
+      "responses": {
+        "4": 37.93
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 10,
+      "run_order": 10,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 18.125,
+        "2": 3.875,
+        "3": 2.17708333333
+      },
+      "responses": {
+        "4": 49.13
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 11,
+      "run_order": 11,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 13.125,
+        "2": 7.375,
+        "3": 0.864583333333
+      },
+      "responses": {
+        "4": 85.56
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 12,
+      "run_order": 12,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 29.375,
+        "2": 3.125,
+        "3": 2.46875
+      },
+      "responses": {
+        "4": 40.32
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 13,
+      "run_order": 13,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 26.875,
+        "2": 7.125,
+        "3": 3.78125
+      },
+      "responses": {
+        "4": 39.08
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 14,
+      "run_order": 14,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 20.625,
+        "2": 2.125,
+        "3": 1.01041666667
+      },
+      "responses": {
+        "4": 75.71
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 15,
+      "run_order": 15,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 15.625,
+        "2": 5.625,
+        "3": 1.30208333333
+      },
+      "responses": {
+        "4": 64.71
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 16,
+      "run_order": 16,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 30.625,
+        "2": 4.125,
+        "3": 0.71875
+      },
+      "responses": {
+        "4": 57.24
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 17,
+      "run_order": 17,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 11.875,
+        "2": 2.625,
+        "3": 1.88541666667
+      },
+      "responses": {
+        "4": 67.1
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 18,
+      "run_order": 18,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 25.625,
+        "2": 5.375,
+        "3": 2.76041666667
+      },
+      "responses": {
+        "4": 41.08
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 19,
+      "run_order": 19,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 34.375,
+        "2": 6.875,
+        "3": 1.44791666667
+      },
+      "responses": {
+        "4": 46.78
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 20,
+      "run_order": 20,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 31.875,
+        "2": 2.875,
+        "3": 1.59375
+      },
+      "responses": {
+        "4": 45.26
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 21,
+      "run_order": 21,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 14.375,
+        "2": 3.625,
+        "3": 3.34375
+      },
+      "responses": {
+        "4": 47.12
+      },
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 22,
+      "run_order": 22,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 21.875,
+        "2": 7.875,
+        "3": 2.03125
+      },
+      "responses": {
+        "4": 52.24
+      },
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 23,
+      "run_order": 23,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 10.625,
+        "2": 4.625,
+        "3": 3.92708333333
+      },
+      "responses": {
+        "4": 50.73
+      },
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 24,
+      "run_order": 24,
+      "point_type": "uniform",
+      "status": "done",
+      "settings": {
+        "1": 33.125,
+        "2": 4.875,
+        "3": 3.19791666667
+      },
+      "responses": {
+        "4": 36.12
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "4": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      },
+      "gp": {
+        "kernel": "matern52",
+        "nugget": false
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Uniform",
+    "notes": [
+      "Uniform design: Latin hypercube of 24 runs with a small centred L2 discrepancy (20000 exchange steps).",
+      "Centred L2 discrepancy (squared) 0.0019041, smallest distance between runs 0.2465 (unit cube)."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 29
+}

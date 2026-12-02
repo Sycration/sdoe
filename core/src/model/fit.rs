@@ -345,6 +345,14 @@ pub struct Fit {
     /// (X'WX)^-1 with W = diag(1 / phi), `mse` is 1, `leverage` that of the
     /// weighted fit and `resid` the raw residuals.
     pub dispersion: Option<DispersionInfo>,
+    /// Nonlinear model results; None for a linear model. `fitted` and
+    /// `resid` are those of the nonlinear fit, `mse` = SSE / (n - p), and
+    /// `coef` and the other per-column vectors are NaN.
+    pub nonlinear: Option<Box<super::nonlin::NlInfo>>,
+    /// Gaussian-process results; None for a linear model. `fitted` holds
+    /// the leave-one-out predictions, `resid` their errors, `mse` the nugget
+    /// variance and `df_resid` is infinite (normal quantiles).
+    pub gp: Option<Box<super::gp::GpInfo>>,
 }
 
 /// The variance model log σ² = z'γ of a fit.
@@ -491,6 +499,8 @@ fn fit_dglm(input: FitInput) -> Result<Fit, String> {
         lack_of_fit: None,
         glm: None,
         mixed: None,
+        nonlinear: None,
+        gp: None,
         dispersion: Some(DispersionInfo {
             layout: dlayout,
             coef: dc,
@@ -835,6 +845,8 @@ pub fn fit(input: FitInput) -> Result<Fit, String> {
         glm: None,
         mixed: None,
         dispersion: None,
+        nonlinear: None,
+        gp: None,
     })
 }
 
@@ -973,6 +985,8 @@ fn fit_glm(input: FitInput) -> Result<Fit, String> {
         resid_row,
         lack_of_fit: None,
         dispersion: None,
+        nonlinear: None,
+        gp: None,
         mixed: None,
         glm: Some(GlmInfo {
             family: fam,
@@ -1109,6 +1123,8 @@ fn fit_mixed(input: FitInput) -> Result<Fit, String> {
         lack_of_fit: None,
         glm: None,
         dispersion: None,
+        nonlinear: None,
+        gp: None,
         mixed: Some(MixedInfo { fit: m, factors, labels, coef_df }),
         decomp,
         input,
@@ -1145,6 +1161,12 @@ impl Fit {
 
     /// Prediction on the transformed scale with its standard error.
     pub fn predict_row(&self, row: &[f64]) -> (f64, f64) {
+        if let Some(nl) = &self.nonlinear {
+            return nl.predict(&nl.x_of_row(self.input.factor_names.len(), row));
+        }
+        if let Some(g) = &self.gp {
+            return g.predict(&g.x_of_row(row));
+        }
         let xk: Vec<f64> = self.decomp.kept.iter().map(|&c| row[c]).collect();
         let yhat = dot(&xk, &self.kept_coefs());
         let v = self.xtx_inv.quad_form(&xk);
@@ -1234,7 +1256,7 @@ impl Fit {
             let z = if g.estimated { q(self.df_resid) } else { stats::normal_quantile(1.0 - alpha / 2.0) };
             return (yt, z * se, f64::NAN);
         }
-        let tq = q(self.df_resid);
+        let tq = if self.gp.is_some() { stats::normal_quantile(1.0 - alpha / 2.0) } else { q(self.df_resid) };
         (yt, tq * se, tq * (se * se + self.mse).sqrt())
     }
 
@@ -1282,6 +1304,10 @@ impl Fit {
     /// residuals (`rstudent.glm`), divided by the root of the dispersion
     /// when it is estimated.
     pub fn ext_studentized(&self) -> Vec<f64> {
+        if let Some(g) = &self.gp {
+            // Leave-one-out errors over their standard deviations.
+            return self.resid.iter().zip(&g.loo_sd).map(|(e, s)| e / s).collect();
+        }
         if self.dispersion.is_some() {
             return self.studentized();
         }
@@ -1313,7 +1339,7 @@ impl Fit {
 
     pub fn cooks_distance(&self) -> Vec<f64> {
         let p = self.rank as f64;
-        if self.mixed.is_some() {
+        if self.mixed.is_some() || self.gp.is_some() {
             return vec![f64::NAN; self.n];
         }
         if let Some(g) = &self.glm {

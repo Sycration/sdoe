@@ -106,6 +106,7 @@ The optimal and Latin hypercube designs use random numbers. Their **Seed** optio
 | Central composite | yes | yes, nearest level | yes, crossed with the design | no |
 | Box-Behnken | yes | yes, at least 3 levels | yes, crossed with the design | no |
 | Optimal (custom) | yes | yes | yes | yes |
+| Optimal (nonlinear model) | yes, in the formula | yes, own levels | no | no |
 | Split-plot (optimal) | yes | yes | yes | no |
 | Variance components | centre point | centre point | random factors (role Whole plot or Block) | no |
 | Latin hypercube | yes | yes, balanced | yes, balanced | no |
@@ -602,6 +603,37 @@ The plain D-optimal design has D-efficiency 100 % for the main effects, but each
 
 **Mixture components.** Efficiency numbers for mixture designs are small (1 % to 5 %) and not comparable with those of other designs, because the mixture coding is not a ±1 cube. Compare mixture designs with each other only.
 
+### Optimal (nonlinear model)
+
+A locally D-optimal design for a nonlinear model: the settings at which runs give the most precise estimates of the model's parameters, for best guesses of those parameters.
+
+**When to use.** The form of the model is known from the science (a decay, a saturation, an Arrhenius rate), and the parameters are to be estimated. Designs for linear models waste runs here: the best times to sample an exponential decay are the start and one time constant later, not equally spaced times.
+
+**Availability.** At least one continuous or discrete controlled or noise factor.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Model formula** | The nonlinear model, in the syntax of [nonlinear models](models.md#nonlinear-models): factors in actual units, other names are parameters. | empty |
+| **Parameter guesses** | A value for every parameter, e.g. `a = 10, k = 0.3` (commas, semicolons or new lines). | empty |
+| **Runs (0 = 2 × parameters)** | Number of runs, 1 to 1000; at least the number of parameters. | 0 |
+| **Random starts**, **Seed** | As for [optimal designs](#optimal-custom). | 20, 1 |
+
+**Method.** The information matrix of the linearised model, M = Σ g gᵀ with g the derivatives of the model with respect to the parameters at the guesses (exact), is maximised in log det M. Coordinate exchange over 21 levels of each factor of the formula (the levels of a discrete factor) from random starts, then a golden-section search of each continuous coordinate; coordinates within 10⁻⁴ (coded) of each other are merged. Factors outside the formula stay at the centre point.
+
+The design depends on the guesses: it is optimal only if they are close to the true values. With uncertain guesses, add runs at other settings, or run the design in stages and update the guesses from the first fit.
+
+**Model supported.** The nonlinear model; set it on the Analysis page (**Model**, **Nonlinear model…**). The **Model** line of the preview is empty.
+
+**Examples.** The design often has as many distinct points as parameters, each replicated:
+
+| Model, range, guesses | Points |
+|---|---|
+| `a * exp(-k * t)`, t 0 to 10, k = 0.3 | 0 and 1/k = 3.333 |
+| `a * exp(-k * h)`, h 10 to 40, k = 0.05 | 10 and 10 + 1/k = 30 |
+| `V * S / (K + S)`, S 0 to 100, K = 20 | K Smax / (2K + Smax) = 14.286 and 100 |
+
+These are the known optima (Box and Lucas, 1959). `bio-enzyme-kinetics-nonlinear-blank.sdoe` and `-data.sdoe` hold the Michaelis-Menten design for 0 to 50 mM at Km = 6: 4 runs at 4.84 mM and 4 at 50 mM.
+
 ### Split-plot (optimal)
 
 An optimal design for experiments in which some factors are hard to change: an oven temperature, a furnace atmosphere, a reactor set-up, a field irrigation level. Resetting such a factor for every run is slow or costly, so the runs come in **whole plots**: groups of runs that share the settings of the hard-to-change factors, while the other factors change from run to run within the group.
@@ -1066,6 +1098,7 @@ The model line is quadratic with edge midpoints and linear without. An extreme v
 | Same, ranges are hard limits | Central composite, face-centred or inscribed, or Box-Behnken |
 | 3 to 7 factors, corners infeasible | Box-Behnken |
 | Constraints, mixed factor types, odd run budget, special model | Optimal |
+| Parameters of a known nonlinear model (decay, saturation, rate law) | Optimal (nonlinear model) |
 | Some factors hard to change (oven temperature, set-up) | Split-plot (optimal) |
 | Bounded or constrained mixture, all corners of the region wanted | Extreme vertices |
 | Existing data, add runs | Optimal with **Augment existing runs** |
@@ -1077,6 +1110,7 @@ The model line is quadratic with edge midpoints and linear without. An extreme v
 | Prediction over the region matters more than coefficients | Optimal, I criterion |
 | Simulation or unknown response form | Latin hypercube or Uniform |
 | Simulation, runs added over time | Sobol or Halton sequence |
+| Model of a simulation or a smooth response on a space-filling design | Any space-filling design, then a [Gaussian-process model](models.md#gaussian-process-models) |
 | Space filling with constraints, categorical factors or mixtures | Fast flexible filling |
 | Software or configuration testing | Covering array |
 | Variation of batches, samples, operators, measurements | Variance components |

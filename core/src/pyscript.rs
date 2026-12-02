@@ -660,6 +660,10 @@ pub fn script(p: &Project) -> String {
                 continue;
             }
         };
+        if fit.nonlinear.is_some() || fit.gp.is_some() {
+            let _ = writeln!(out, "# Model in sdoe: {} ({} model; not part of this script).", comment(&crate::results::special_formula(p, &fit)), if fit.gp.is_some() { "Gaussian-process" } else { "nonlinear" });
+            continue;
+        }
         let layout = fit.layout();
         let _ = writeln!(out, "# Model in sdoe: {}", comment(&format_formula(p, &layout.terms)));
         let (inc, left_out) = included(&fit);

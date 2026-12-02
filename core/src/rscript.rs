@@ -1919,6 +1919,10 @@ pub fn script(p: &Project) -> String {
                 continue;
             }
         };
+        if fit.nonlinear.is_some() || fit.gp.is_some() {
+            let _ = writeln!(out, "# Model in sdoe: {} ({} model; not part of this script).", comment(&crate::results::special_formula(p, &fit)), if fit.gp.is_some() { "Gaussian-process" } else { "nonlinear" });
+            continue;
+        }
         if let Some(g) = &fit.glm {
             if glm_response(&mut out, p, &n, &fit, i, &g.family) {
                 fitted.push((i, fit.clone(), Vec::new(), Vec::new()));

@@ -6,6 +6,7 @@ pub mod evaluate;
 pub mod factorial;
 pub mod filling;
 pub mod mixture;
+pub mod nonlinear;
 pub mod oarray;
 pub mod optimal;
 pub mod power;
@@ -539,6 +540,24 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         reason: r,
     });
 
+    let numeric = d.iter().any(|&f| matches!(p.factors[f].kind, FactorKind::Continuous { .. } | FactorKind::Discrete { .. }));
+    let (a, r) = avail(numeric, "Requires a continuous or discrete controlled or noise factor.");
+    out.push(MethodSpec {
+        id: "nonlinear_optimal",
+        name: "Optimal (nonlinear model)",
+        group: "Optimal",
+        description: "Locally D-optimal design for a nonlinear model at guessed parameter values, e.g. the times to sample an exponential decay.".into(),
+        options: vec![
+            OptSpec::text("formula", "Model formula", "", "Nonlinear model in the factors (actual units) and parameters, e.g. a * exp(-k * Time) or V * S / (K + S)"),
+            OptSpec::text("guesses", "Parameter guesses", "", "Best guesses of the parameters, e.g. a = 10, k = 0.3"),
+            OptSpec::int("runs", "Runs (0 = 2 × parameters)", 0, 0, 1000, ""),
+            OptSpec::int("starts", "Random starts", 20, 1, 500, ""),
+            OptSpec::int("seed", "Seed", 1, 0, 1_000_000_000, ""),
+        ],
+        available: a,
+        reason: r,
+    });
+
     let hard = d.iter().filter(|&&f| p.factors[f].hard_to_change).count();
     let (a, r) = if hard == 0 {
         (false, "Requires a hard-to-change factor (Changes: Hard on the Setup page).".to_string())
@@ -881,6 +900,7 @@ pub fn generate(p: &Project, method: &str, opts: &Map<String, Json>) -> Result<G
         "box_behnken" => rsm::box_behnken(p, &o),
         "optimal" => optimal::generate(p, &o),
         "split_plot" => splitplot::generate(p, &o),
+        "nonlinear_optimal" => nonlinear::generate(p, &o),
         "variance_components" => vc::generate(p, &o),
         "lhs" => space::latin_hypercube(p, &o),
         "uniform" => filling::uniform(p, &o),

@@ -165,6 +165,11 @@ fn eval_python(line: &str, vars: &[(String, f64)]) -> f64 {
 /// requested) and `predict_point`, over the runs, their midpoints and the centre of the box.
 fn equation_error(p: &Project, rid: u64) -> Option<f64> {
     let fit = sdoe::results::fit_for(p, rid).ok()?;
+    // The equation of a nonlinear model is its formula; a Gaussian process
+    // has none.
+    if fit.nonlinear.is_some() || fit.gp.is_some() {
+        return None;
+    }
     let name = &p.responses[p.response_index(rid).unwrap()].name;
     let eqs = equations(p, &fit, name, true, Syntax::Python, 6);
     if eqs.iter().any(|e| e.text.starts_with('#')) {

@@ -462,6 +462,13 @@ pub struct ModelSpec {
     /// intercept is always in it). Empty: a constant variance.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dispersion: Vec<TermSpec>,
+    /// A user-defined nonlinear model, used instead of the terms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nonlinear: Option<crate::model::nonlin::NonlinearSpec>,
+    /// A Gaussian-process model over the factors of the terms, used instead
+    /// of the linear model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gp: Option<crate::model::gp::GpSpec>,
 }
 
 /// Distribution of a response.

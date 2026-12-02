@@ -120,6 +120,7 @@ for (const [method, params] of sources) {
         run("design.preview", { method: "orthogonal_array", options: { levels: 3 } });
         run("design.preview", { method: "covering_array", options: { strength: 3 } });
         run("design.preview", { method: "optimal", options: { model: "linear", potential: "(A+B+C)^2", runs: 8 } });
+        run("design.preview", { method: "nonlinear_optimal", options: { formula: "a * (1 - exp(-k * A)) + c * B", guesses: "a = 5, k = 0.02, c = 1", runs: 6 } });
         run("evaluate.run", { preset: "linear" });
     }
     run("analysis.summary", {});

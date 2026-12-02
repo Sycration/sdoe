@@ -38,7 +38,14 @@ fn check_in_r(e: &mut Engine, name: &str) -> String {
 fn check_in_r_output(e: &mut Engine, name: &str) -> (String, String) {
     let ids: Vec<String> =
         call(e, "responses.list", json!({})).as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
-    let fitted = ids.iter().filter(|id| reply(e, "analysis.fit", json!({"response": id}))["ok"] == json!(true)).count();
+    // Nonlinear and Gaussian-process models are not part of the scripts.
+    let fitted = ids
+        .iter()
+        .filter(|id| {
+            let r = reply(e, "analysis.fit", json!({"response": id}));
+            r["ok"] == json!(true) && r["result"]["kind"] == json!("linear")
+        })
+        .count();
     let text = call(e, "export.r", json!({}))["text"].as_str().unwrap().to_string();
     // Firth fits need brglm2 in R.
     let firth = text.matches("# Firth correction: brglm2").count();

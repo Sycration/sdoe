@@ -1,0 +1,180 @@
+{
+  "format": 1,
+  "title": "Enzyme kinetics: Michaelis-Menten parameters",
+  "notes": "Initial rate of an enzyme reaction against the substrate concentration (0 to 50 mM), to estimate the maximum rate Vmax and the Michaelis constant Km of the Michaelis-Menten model Rate = Vmax · S / (Km + S). Design: locally D-optimal design for that model at the guesses Vmax = 12 µmol/min and Km = 6 mM (Design page, Optimal (nonlinear model)), 8 runs: 4 at the highest concentration and 4 at Km · Smax / (2 Km + Smax) = 4.84 mM. Analysis: Analysis page, Model, Nonlinear model (stored): the estimates with standard errors and profile-likelihood intervals.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Substrate",
+      "units": "mM",
+      "kind": {
+        "type": "continuous",
+        "low": 0.0,
+        "high": 50.0
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 2,
+      "name": "Rate",
+      "units": "µmol/min",
+      "goal": "none",
+      "lower": null,
+      "target": null,
+      "upper": null,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 3,
+      "std_order": 1,
+      "run_order": 1,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 4.83871015332
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 4,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 50.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 6,
+      "run_order": 3,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 4.83871015332
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 8,
+      "run_order": 4,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 50.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 7,
+      "run_order": 5,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 4.83871015332
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 6,
+      "std_order": 4,
+      "run_order": 6,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 4.83871015332
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 5,
+      "run_order": 7,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 50.0
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 5,
+      "std_order": 3,
+      "run_order": 8,
+      "point_type": "optimal",
+      "status": "planned",
+      "settings": {
+        "1": 50.0
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {
+    "2": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      },
+      "nonlinear": {
+        "formula": "Vmax * Substrate / (Km + Substrate)",
+        "parameters": [
+          {
+            "name": "Vmax",
+            "start": 12.0,
+            "lower": 0.0
+          },
+          {
+            "name": "Km",
+            "start": 6.0,
+            "lower": 0.0
+          }
+        ]
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Optimal (nonlinear model)",
+    "notes": [
+      "Locally D-optimal design for Vmax * Substrate / (Km + Substrate) at Vmax = 12, Km = 6: 8 runs at 2 distinct points; log det(J'J) = 0.7063.",
+      "The design is optimal for these guesses only: with other parameter values, other settings are best. Set the model on the Analysis page (Model, Nonlinear model) to fit the data."
+    ],
+    "model": []
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 11
+}

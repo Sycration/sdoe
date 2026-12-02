@@ -6,7 +6,7 @@ use crate::model::effects;
 use crate::model::fit::{Fit, fit, gather};
 use crate::model::terms::{ColPart, Term, format_formula};
 use crate::plot::*;
-use crate::project::{Coded, FactorKind, Project, Role, RunStatus};
+use crate::project::{Coded, FactorKind, Project, Role, RunStatus, Transform};
 use crate::stats;
 use crate::table::Table;
 use serde_json::{Value as Json, json};
@@ -16,8 +16,7 @@ use serde_json::{Value as Json, json};
 pub const OUTLIER_LIMIT: f64 = 3.5;
 
 pub fn fit_for(p: &Project, rid: u64) -> Result<Fit, String> {
-    let (terms, tr) = model_for(p, rid);
-    fit(gather(p, rid, &terms, tr))
+    crate::analysis::fit_response(p, rid)
 }
 
 pub fn coefficient_table(fit: &Fit) -> Table {
@@ -577,6 +576,9 @@ pub fn canonical(p: &Project, fit: &Fit) -> Vec<String> {
 
 pub fn fit_summary(p: &Project, rid: u64) -> Result<Json, String> {
     let ri = p.response_index(rid).ok_or("unknown response")?;
+    if let Some(r) = crate::model::special::fit_special(p, rid) {
+        return special_summary(p, rid, &r?);
+    }
     let (terms, tr) = model_for(p, rid);
     let f = fit(gather(p, rid, &terms, tr))?;
     let screen = effects::screen(&f, 0.05);
@@ -607,12 +609,141 @@ pub fn fit_summary(p: &Project, rid: u64) -> Result<Json, String> {
         })),
         "anova": anova_table(&f),
         "coefficients": coefficient_table(&f),
+        "kind": "linear",
         "warnings": warnings(p, &f),
         "canonical": canonical(p, &f),
         "lenth": { "pse": screen.pse, "me": screen.me, "sme": screen.sme, "used": screen.uses_lenth },
         "df_resid": f.df_resid,
         "suggestion": suggestion,
     }))
+}
+
+/// Formula text of a special model: the nonlinear formula, or the factors
+/// of the Gaussian process.
+pub fn special_formula(p: &Project, f: &Fit) -> String {
+    if let Some(nl) = &f.nonlinear {
+        return nl.spec.formula.clone();
+    }
+    if let Some(g) = &f.gp {
+        let names: Vec<String> = g.cols.iter().map(|&(_, fi)| p.factors[fi].symbol.clone()).collect();
+        return format!("GP({})", names.join(", "));
+    }
+    String::new()
+}
+
+/// Fit summary of a nonlinear or Gaussian-process model, with the fields
+/// of `fit_summary` (an empty ANOVA table, a table of the parameters as
+/// `coefficients`).
+fn special_summary(p: &Project, rid: u64, f: &Fit) -> Result<Json, String> {
+    let ri = p.response_index(rid).ok_or("unknown response")?;
+    let (stats, coefficients, warnings) = special_tables(p, rid, f)?;
+    let anova = Table::new(&["Source", "Sum of squares", "df", "Mean square", "F", "p"], &[false, true, true, true, true, true]);
+    Ok(json!({
+        "response": p.responses[ri].name,
+        "formula": special_formula(p, f),
+        "kind": if f.nonlinear.is_some() { "nonlinear" } else { "gp" },
+        "transform": Transform::None.label(),
+        "stats": stats,
+        "dispersion": Json::Null,
+        "anova": anova,
+        "coefficients": coefficients,
+        "warnings": warnings,
+        "canonical": Vec::<String>::new(),
+        "lenth": { "pse": f64::NAN, "me": f64::NAN, "sme": f64::NAN, "used": false },
+        "df_resid": f.df_resid,
+        "suggestion": Json::Null,
+    }))
+}
+
+/// Statistics (with the validation and test scores), the table of the
+/// parameters and the warnings of a nonlinear or Gaussian-process fit.
+pub fn special_tables(p: &Project, rid: u64, f: &Fit) -> Result<(Vec<(String, String)>, Table, Vec<String>), String> {
+    let (terms, tr) = model_for(p, rid);
+    let rep = crate::model::validate::Report {
+        validation: crate::model::validate::held_out(p, rid, &terms, tr, f, RunStatus::Validation),
+        test: crate::model::validate::held_out(p, rid, &terms, tr, f, RunStatus::Test),
+        ..Default::default()
+    };
+    let mut stats: Vec<(String, String)> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let coefficients;
+    if let Some(nl) = &f.nonlinear {
+        stats.push(("Runs used".into(), f.n.to_string()));
+        stats.push(("Parameters".into(), nl.theta.len().to_string()));
+        stats.push(("Std. deviation".into(), num(f.mse.sqrt(), 5)));
+        stats.push(("Residual df".into(), num(f.df_resid, 4)));
+        stats.push(("Residual SS".into(), num(f.sse, 6)));
+        stats.push(("R²".into(), format::fixed(f.r2, 4)));
+        stats.push(("Adjusted R²".into(), format::fixed(f.adj_r2, 4)));
+        stats.push(("Predicted R²".into(), format::fixed(f.pred_r2, 4)));
+        stats.push(("PRESS".into(), num(f.press, 5)));
+        stats.push(("RMSE (leave-one-out)".into(), num((f.press / f.n as f64).sqrt(), 5)));
+        stats.push(("AICc".into(), format::fixed(f.aicc, 2)));
+        stats.push(("BIC".into(), format::fixed(f.bic, 2)));
+        stats.push(("Iterations".into(), nl.iterations.to_string()));
+        let mut t = Table::new(
+            &["Parameter", "Estimate", "Std. error", "t", "p", "95% CI low", "95% CI high", "Profile low", "Profile high"],
+            &[false, true, true, true, true, true, true, true, true],
+        );
+        let end = |v: Option<f64>| v.map_or("—".to_string(), |x| num(x, 6));
+        for (k, name) in nl.model.params.iter().enumerate() {
+            let em = if nl.at_bound[k] { "muted" } else if nl.p[k] < 0.05 { "good" } else if nl.p[k] > 0.10 { "muted" } else { "" };
+            t.push(
+                vec![name.clone(), num(nl.theta[k], 6), num(nl.se[k], 4), format::fixed(nl.t[k], 3), pval(nl.p[k]), num(nl.wald[k].0, 6), num(nl.wald[k].1, 6), end(nl.profile[k].0), end(nl.profile[k].1)],
+                name,
+                em,
+            );
+            if nl.at_bound[k] {
+                warnings.push(format!("{name} is at a bound ({}); its standard error and intervals are not reliable.", num(nl.theta[k], 6)));
+            }
+        }
+        if !nl.converged {
+            warnings.push(format!("The fit stopped after {} iterations without converging; try other starting values.", nl.iterations));
+        }
+        if nl.se.iter().any(|v| !v.is_finite()) {
+            warnings.push("The parameters are not all identifiable from these runs (singular J'J): no standard errors.".into());
+        }
+        if nl.profile.iter().any(|e| e.0.is_none() || e.1.is_none()) {
+            warnings.push("A profile interval without an end (—) is unbounded within the parameter bounds: the data do not limit the parameter on that side.".into());
+        }
+        coefficients = t;
+    } else if let Some(g) = &f.gp {
+        stats.push(("Runs used".into(), f.n.to_string()));
+        stats.push(("Correlation".into(), g.kernel.label().into()));
+        stats.push(("Mean".into(), num(g.beta, 6)));
+        stats.push(("Process SD".into(), num(g.sigma2.sqrt(), 5)));
+        if g.nugget {
+            stats.push(("Nugget SD".into(), num(g.tau2.sqrt(), 5)));
+        }
+        stats.push(("Log-likelihood".into(), format::fixed(g.loglik, 3)));
+        stats.push(("Predicted R²".into(), format::fixed(f.pred_r2, 4)));
+        stats.push(("RMSE (leave-one-out)".into(), num((f.press / f.n as f64).sqrt(), 5)));
+        stats.push(("AICc".into(), format::fixed(f.aicc, 2)));
+        stats.push(("BIC".into(), format::fixed(f.bic, 2)));
+        let mut t = Table::new(&["Parameter", "Estimate", "Lower bound", "Upper bound"], &[false, true, true, true]);
+        t.push(vec!["Mean".into(), num(g.beta, 6), String::new(), String::new()], "", "");
+        t.push(vec!["Process variance".into(), num(g.sigma2, 6), String::new(), String::new()], "", "");
+        if g.nugget {
+            t.push(vec!["Nugget variance".into(), num(g.tau2, 6), String::new(), String::new()], "", "");
+        }
+        for (k, &(_, fi)) in g.cols.iter().enumerate() {
+            let at = g.theta[k] <= g.lower[k] * (1.0 + 1e-6) || g.theta[k] >= g.upper[k] * (1.0 - 1e-6);
+            t.push(vec![format!("Range {} (coded)", p.factors[fi].symbol), num(g.theta[k], 5), num(g.lower[k], 4), num(g.upper[k], 4)], &p.factors[fi].symbol, if at { "muted" } else { "" });
+            if at {
+                warnings.push(if g.theta[k] >= g.upper[k] * (1.0 - 1e-6) {
+                    format!("The range of {} is at its upper bound: the response is smooth along this factor, close to a low-order polynomial.", p.factors[fi].name)
+                } else {
+                    format!("The range of {} is at its lower bound: neighbouring runs along this factor are not correlated; add a nugget or more runs.", p.factors[fi].name)
+                });
+            }
+        }
+        warnings.push("Predicted vs actual and the residual plots show leave-one-out predictions.".into());
+        coefficients = t;
+    } else {
+        return Err("not a nonlinear or Gaussian-process model".into());
+    }
+    stats.extend(rep.pairs());
+    Ok((stats, coefficients, warnings))
 }
 
 // ---------------------------------------------------------------------------
