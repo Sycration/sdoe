@@ -169,6 +169,12 @@ fn main() {
         println!("cargo:rerun-if-env-changed=QMAKE");
         builder = builder.cpp_file(webassembly(&qml));
     }
+    // GNU ld resolves symbols in the order of the command line, where Qt6Quick
+    // comes before the library with cpp/grab.cpp; link arguments come last.
+    let target = |k: &str| std::env::var(format!("CARGO_CFG_TARGET_{k}")).unwrap_or_default();
+    if target("OS") == "windows" && target("ENV") == "gnu" && target("ARCH") == "x86_64" {
+        println!("cargo:rustc-link-arg-bins=-lQt6Quick");
+    }
     builder
         .qt_module("Quick")
         .qt_module("QuickControls2")
