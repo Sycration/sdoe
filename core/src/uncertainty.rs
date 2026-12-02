@@ -288,6 +288,10 @@ pub fn quantile_sorted(s: &[f64], p: f64) -> f64 {
     let h = (s.len() - 1) as f64 * p;
     let i = h.floor() as usize;
     let j = (i + 1).min(s.len() - 1);
+    // Equal neighbours (infinite ones too) need no interpolation.
+    if s[i] == s[j] {
+        return s[i];
+    }
     s[i] + (h - i as f64) * (s[j] - s[i])
 }
 
@@ -313,9 +317,13 @@ mod tests {
         // Log: Y = exp(Z), limits below 0 do not bind.
         let p = t(Transform::Ln).prob_between(-5.0, 1f64.exp());
         assert!((p - 0.5).abs() < 1e-14);
-        // Inverse: Y = 1 / Z, P(Y >= 1) = P(0 < Z <= 1).
+        // Inverse: Y = 1 / Z for Z > 0 and ∞ for Z <= 0 (beyond every
+        // positive response), so P(Y >= 1) = P(Z <= 1) and
+        // P(Y <= 2) = P(Z >= 0.5).
         let p = t(Transform::Inverse).prob_between(1.0, f64::INFINITY);
-        assert!((p - (0.5 - stats::t_cdf(-2.0, 8.0))).abs() < 1e-14);
+        assert!((p - 0.5).abs() < 1e-14);
+        let p = t(Transform::Inverse).prob_between(0.0, 2.0);
+        assert!((p - (1.0 - stats::t_cdf(-1.0, 8.0))).abs() < 1e-14);
         // Square root: Y = max(Z, 0)^2 is 0 for Z <= 0.
         let p = t(Transform::Sqrt).prob_between(0.0, 1.0);
         assert!((p - 0.5).abs() < 1e-14);

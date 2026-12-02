@@ -19,6 +19,7 @@ The examples use the factors Temperature (A, 150 to 190 °C), Pressure (B, 1 to 
 - [Augmenting existing runs](#augmenting-existing-runs)
 - [Constraints](#constraints)
 - [Choosing a design](#choosing-a-design)
+- [Recommend…](#recommend)
 - [Evaluate page](#evaluate-page)
 - [Adding single runs](#adding-single-runs)
 
@@ -26,7 +27,7 @@ The examples use the factors Temperature (A, 150 to 190 °C), Pressure (B, 1 to 
 
 The page has three columns.
 
-1. **Method list.** Methods are grouped as Factorial, Screening, Response surface, Optimal, Space filling, Mixture, Robust, Constrained and Augment. A method that cannot be used with the current factors is greyed out. Hovering over it shows the reason. If no method is available, the page shows "Add factors on the Setup page first."
+1. **Method list.** Methods are grouped as Factorial, Screening, Response surface, Optimal, Split plot, Space filling, Mixture, Robust, Constrained and Augment. **Recommend…** above the list opens the design recommendations (see [Recommend…](#recommend)). A method that cannot be used with the current factors is greyed out. Hovering over it shows the reason. If no method is available, the page shows "Add factors on the Setup page first."
 2. **Options.** The name and a short description of the selected method, followed by its options. Hovering over an option label shows a tooltip. The values entered for a method are kept while the project is open, so switching between methods does not reset them.
 3. **Preview.** The notes of the design (run counts, resolution, alias structure, efficiencies), the line `Model:` with the model the design supports, and the table of runs.
 
@@ -99,12 +100,17 @@ The optimal and Latin hypercube designs use random numbers. Their **Seed** optio
 | Full factorial | yes | yes, own levels | yes, any number of levels | no |
 | Fractional factorial | yes | yes, lowest and highest level | exactly 2 levels | no |
 | Plackett-Burman | yes | yes, lowest and highest level | exactly 2 levels | no |
+| Orthogonal array | yes, 2 to 13 levels | yes, own levels | yes, own levels | no |
+| Covering array | yes, 2 to 10 levels | yes, own levels | yes, own levels | no |
 | Definitive screening | yes | yes, at least 3 levels with one at the centre of the range | not available | no |
 | Central composite | yes | yes, nearest level | yes, crossed with the design | no |
 | Box-Behnken | yes | yes, at least 3 levels | yes, crossed with the design | no |
 | Optimal (custom) | yes | yes | yes | yes |
 | Split-plot (optimal) | yes | yes | yes | no |
+| Variance components | centre point | centre point | random factors (role Whole plot or Block) | no |
 | Latin hypercube | yes | yes, balanced | yes, balanced | no |
+| Uniform, Sobol or Halton sequence | yes | yes, level of the interval | yes, level of the interval | no |
+| Fast flexible filling | yes | yes | yes | yes |
 | Simplex lattice, simplex centroid | process factors only, crossed | process factors, crossed | process factors, crossed | at least 2 |
 | Taguchi | yes | yes | yes | no |
 
@@ -256,6 +262,90 @@ Main effects are fully aliased with two-factor interactions (regular design, res
 ```
 
 Evaluated for the main-effects model: 1 residual df, standard error 0.354 σ, power 17.6 % at Effect / σ = 2. Eight runs are enough to estimate the effects but give almost no power.
+
+### Orthogonal array
+
+A strength-2 orthogonal array for any mix of level counts: every pair of factors holds each combination of their levels equally often. The Taguchi tables are a few such arrays; this method builds one for the factors at hand.
+
+**When to use.** Screening of categorical factors with more than two levels, or of a mix of two-, three- and four-level factors, with main effects only. Each main effect is estimated independently of the others.
+
+**Availability.** At least 2 factors, no mixture components. The level counts must be products of the primes 2 to 13 (2, 3, 4, 5, 6, 7, 8, 9, 10, 12, …).
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Levels per continuous factor** | 2 to 13 equally spaced levels for continuous factors. Discrete and categorical factors keep their own levels. | 2 |
+| **Replicates** | Copies of the array, 1 to 20. | 1 |
+
+**Method.** The level count of each factor is split into prime powers; a 12-level factor, for example, combines a 4-level and a 3-level part. For each prime p, the program builds two arrays and keeps the smaller:
+
+- a Rao-Hamming array over the Galois field GF(p^E), E the largest power of p among the factors, in which a factor with p^e levels takes e digits of a column;
+- an array of p^m runs over GF(p), in which a factor with p^e levels takes an e-dimensional subspace of GF(p)^m and the subspaces of different factors meet only in 0.
+
+For two-level factors only, a Hadamard (Plackett-Burman) array is used when it is smaller. The arrays of different primes are combined by their product: every run of one with every run of the other. The pairs of columns of each array hold every pair of levels equally often, and so does the product.
+
+With three-level factors, the program also builds arrays of 3r runs from a difference scheme D(r, r, 3), an r × r table of the levels 0, 1, 2 in which the differences of any two columns hold each level r/3 times (r = 3, 6, 9, 12, 18, 27, 36, 54, 81, 108). Each row of the table gives 3 runs: the row plus 0, 1 and 2. Its columns hold up to r three-level factors. The other factors take an array of r runs (built in the same way), whose run i is repeated in the 3 runs of row i. This gives arrays that are not products, such as L18 (2 · 3^7), L36 (2^11 · 3^12 or 2^3 · 3^13) and L54 (2 · 3^25). The smaller of the two constructions is used.
+
+**Run count.** The product of the array sizes of the primes, times the replicates. The limit is 100000 runs. Any strength-2 array has a multiple of s_i · s_j runs for every pair of factors with s_i and s_j levels, and at least 1 + Σ (s_i − 1) runs; the arrays in the table have the smallest count these allow.
+
+| Factors | Runs |
+|---|---|
+| 11 × 2 levels | 12 |
+| 13 × 3 levels | 27 |
+| 5 × 4 levels | 16 |
+| 1 × 4, 4 × 2 levels | 8 |
+| 2 × 2, 3 × 3 levels | 36 |
+| 1 × 4, 2 × 3, 2 × 2 levels | 72 |
+| 1 × 2, 7 × 3 levels | 18 |
+| 5 × 3, 2 × 2 levels | 36 |
+| 11 × 2, 12 × 3 levels | 36 |
+
+**Model supported.** Main effects. Interactions are partly aliased with main effects.
+
+**Example.** Temperature and Pressure (continuous, 2 levels), Grade (X, Y, Z), Supplier (S1, S2, S3) and Line (1 to 4):
+
+```
+Orthogonal array OA(72, 4^1 3^2 2^2, 2): every pair of factors holds each combination of their levels equally often.
+Continuous factors take 2 equally spaced levels.
+Main effects are estimable and mutually orthogonal; interactions are partly aliased with main effects.
+```
+
+The Evaluate page shows correlation 0 between the columns of different factors.
+
+### Covering array
+
+Every combination of the levels of any t factors (the strength) appears in at least one run. A covering array tests interactions of up to t settings with far fewer runs than all combinations.
+
+**When to use.** Configuration and software testing: operating systems, browsers, options, versions. Most faults that depend on the settings are caused by one or two settings together, a few by three. A covering array of strength 2 finds every fault caused by a pair of settings; strength 3 by a triple. It is not a design for estimating effects: the combinations do not appear equally often.
+
+**Availability.** At least 2 factors, no mixture components.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Strength** | t, 2 to 6, at most the number of factors. | 2 |
+| **Levels per continuous factor** | 2 to 10 equally spaced levels for continuous factors. | 2 |
+
+**Method.** IPOG (Lei, Kacker, Kuhn, Okun and Lawrence, 2007), with the factors in decreasing order of level count: the program starts from all combinations of the first t factors, then adds one factor at a time. In each existing run, the new factor takes the level that covers the most combinations not yet covered. Each combination still missing then goes into a run whose cells for its factors are free or already equal, or into a new run. Runs whose combinations all appear in other runs are removed, and cells left free take the first level. The program does this 25 times, breaking ties at random (seeded, so the result is reproducible), and keeps the smallest array.
+
+**Run count.** At least the product of the t largest level counts. Examples: 10 two-level factors with strength 2 in 8 runs, 13 three-level factors in 19 runs, 10 four-level factors in 29 runs.
+
+**Model supported.** Main effects, when the runs are enough.
+
+**Constraints.** Runs that break the constraints are left out after construction, and the combinations that only they covered stay untested. The notes say so.
+
+**Example.** Six settings of a web application: OS (3 levels), Browser (4), Locale (3), Network (2), Theme (2), Font size (3); 432 combinations in all.
+
+```
+Covering array of strength 2: each of the 119 level combinations of 2 factors appears in at least one of the 12 runs; the full factorial has 432 runs.
+A covering array is for finding combinations that fail (configuration and software testing), not for estimating effects: it is not balanced.
+ #  Type      A: OS    B: Browser  C: Locale  D: Network  E: Theme  F: Font size
+ 1  covering  Linux    Firefox     de         WiFi        Dark      Normal
+ 2  covering  Windows  Firefox     ja         Wired       Light     Small
+ 3  covering  macOS    Firefox     en         WiFi        Light     Large
+ 4  covering  Linux    Chrome      ja         Wired       Dark      Large
+ ...
+```
+
+12 runs is the least possible for strength 2 here (Browser × OS alone has 12 combinations). Strength 3 needs 37 runs. An orthogonal array for the same settings needs 72. `field-software-config-covering-blank.sdoe` and `-data.sdoe` hold a strength-3 test of seven settings of a web service in 40 runs; in the data, every run with macOS and SQLite fails.
 
 ### Definitive screening
 
@@ -431,6 +521,8 @@ A design built by an algorithm to optimise a statistical criterion for a chosen 
 | **Seed** | Seed of the random numbers, 0 to 1000000000. | 1 |
 | **Environment × factor interactions** | Only with environmental factors. Adds interactions between environmental and designed factors to the model. | off |
 | **Known values of** (factor name) | One option per environmental factor. Forecast or scheduled values, one per run, separated by commas, spaces or new lines. | empty |
+| **Potential terms** | D criterion only. Formula of terms that may matter, for example `A*B + A*C` or `(A+B+C)^2`. See Bayesian D-optimal designs below. | empty |
+| **Prior SD of potential terms** | D criterion only. Smaller values give the potential terms less weight. | 1 |
 
 **Criteria.** M = X'X is the information matrix for the model matrix X, p the number of coefficients and n the number of runs.
 
@@ -496,6 +588,18 @@ Planned around the known values of Inlet air absolute humidity; the runs use the
 
 The standard errors of the environment terms (E, A*E, ...) are 0.66 to 0.75 σ against 0.26 to 0.28 σ for the others, and the VIF is 1.5 to 2.0, because the humidity values are fixed and cannot be balanced against the other factors. A fit with 16 runs for 16 coefficients has no residual df. Add runs for an error estimate.
 
+**Bayesian D-optimal designs.** The model terms are *primary*: they must be estimated. **Potential terms** are terms that may matter but need not be estimated, for example the two-factor interactions in a screening experiment. The design may have fewer runs than primary and potential coefficients together. The criterion is det(X'X + K) (DuMouchel and Jones, 1994), X with the primary and the potential columns and K the prior precision: 0 for the primary coefficients and 1/τ² for the potential ones, τ the **Prior SD of potential terms**. Each potential column is first adjusted for the primary columns (its least-squares regression on them over 2000 points of the region is subtracted) and scaled to a range of 2, so that τ = 1 means a potential effect about as large as the noise. The design keeps the primary terms estimable and makes the potential terms as estimable as the runs allow, and their aliasing with the primary terms small. The notes give log det(X'X + K). Potential terms already in the model are dropped.
+
+Five continuous factors, main-effects model, 12 runs, with and without the two-factor interactions as potential terms:
+
+```
+Bayesian D-optimal design (DuMouchel and Jones): 6 primary coefficients and 10 potential ones (A*B + A*C + A*D + A*E + B*C + B*D + B*E + C*D + C*E + D*E) with prior SD 1 (scaled potential columns); log det(X'X + K) = 32.5239.
+D-optimal design: 12 runs for a model with 6 coefficients.
+D-efficiency 97.54%, A = 0.5269.
+```
+
+The plain D-optimal design has D-efficiency 100 % for the main effects, but each main effect has correlation 0.33 with several interactions. In the Bayesian design, the correlation of each main effect with each interaction is 0.17 (Evaluate page, two-factor interaction model, correlation map). **Recommend…** proposes such a design when the run budget is below the coefficients of the interaction model.
+
 **Mixture components.** Efficiency numbers for mixture designs are small (1 % to 5 %) and not comparable with those of other designs, because the mixture coding is not a ±1 cube. Compare mixture designs with each other only.
 
 ### Split-plot (optimal)
@@ -535,6 +639,45 @@ log det(X' V^-1 X) = 30.0174.
 
 The analysis treats the whole plots as a random effect ([analysis](analysis.md#mixed-models-whole-plots-and-random-blocks)). `mfg-coating-splitplot-blank.sdoe` and `-data.sdoe` hold the same factors in 9 whole plots.
 
+### Variance components
+
+A balanced design for estimating how much of the variation comes from each of several random sources: production batches, samples within a batch, operators, measurement days, repeated tests.
+
+**When to use.** Measurement system studies (parts and operators), assay validation (batches, vials, replicate assays), studies of the variation of a process across lots and stages.
+
+**Availability.** At least one random factor: a categorical factor with the role **Whole plot** (or **Block**) on the Setup page. The random factors are taken in the order of the factor list, outermost first. Controlled and noise factors stay at the centre point.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Structure** | `Nested (each within the one before)` or `Crossed (every combination)`. | Nested |
+| **Replicates per cell** | Measurements of each innermost group (nested) or each combination (crossed), 1 to 100. | 2 |
+| **(factor) groups** | One option per random factor, 1 to 1000. Nested: groups within each group of the factor before. Crossed: groups of the factor. | number of levels of the factor |
+
+**Nested.** Each group of a factor lies within one group of the factor before: 3 vials of each batch are 3 different vials for every batch. The program numbers the groups 1, 2, … across the whole design (vials 1 to 18 for 6 batches), so that every label means one group. The mixed model of the Analysis page then estimates the variance of each factor with the factors as crossed random effects, which for these labels is the nested model.
+
+**Crossed.** Every group of one factor meets every group of the other: each operator measures each part.
+
+**Result.** Apply with **Replace runs**: the levels of the random factors become the group labels 1, 2, …. The point type is `random`. The notes give the degrees of freedom of the components.
+
+**Analysis.** Fit the mean model (often the intercept only) on the Analysis page. The fit is a linear mixed model (REML) with a variance for each random factor and the residual (see [analysis](analysis.md#mixed-models-whole-plots-and-random-blocks)). Block factors are random only with **Random blocks** on.
+
+**Example 1.** Assay validation: Batch and Vial with role Whole plot, nested, 6 batches, 3 vials of each, 2 assays of each vial:
+
+```
+Nested variance-component design: 3 Vial in each of 6 Batch, 2 replicate(s) each; 36 runs.
+Degrees of freedom of the variance components: Batch 5, Vial 12, residual 18.
+Apply with Replace runs: the group labels start at 1.
+```
+
+`bio-potency-variance-components-blank.sdoe` and `-data.sdoe` hold this study.
+
+**Example 2.** Gauge study: Part and Operator, crossed, 10 parts, 3 operators, 2 measurements each:
+
+```
+Crossed variance-component design: 10 Part × 3 Operator in every combination, 2 replicate(s) each; 60 runs.
+Degrees of freedom of the main components: Part 9, Operator 2; residual 48 (with the interactions).
+```
+
 ### Latin hypercube
 
 A space-filling design that places runs evenly through the factor space without an assumed model.
@@ -568,6 +711,107 @@ Minimum distance between runs: 1.258 (coded units).
 ```
 
 The main-effects model for this design has D-efficiency 53 %. Latin hypercubes are weak for parameter estimation: with three continuous factors and 20 runs the quadratic model has D-efficiency 15.9 % against 61.6 % for a rotatable central composite design.
+
+### Uniform
+
+A Latin hypercube with a small discrepancy: the runs cover the region evenly in every projection onto one, two or more factors.
+
+**When to use.** Computer experiments and simulations, like the Latin hypercube. A uniform design spreads the runs evenly over the whole region; a maximin Latin hypercube keeps the runs far apart from each other.
+
+**Availability.** At least one controlled or noise factor, no mixture components.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Runs** | 2 to 2000. | 10 × number of factors |
+| **Exchange steps** | 0 to 2000000 trials. 0 gives a random Latin hypercube. | 20000 |
+| **Seed** | 0 to 1000000000. | 1 |
+
+**Method.** The centred L2 discrepancy (Hickernell, 1998) measures how far the fraction of runs in each box of the unit cube differs from the volume of the box, over all boxes with a corner at a vertex of the cube and all projections. The program starts from a random Latin hypercube in the unit cube and exchanges two values within a column. An exchange that lowers the discrepancy is kept; one that raises it is kept when the rise is below a threshold that falls to 0 over the steps (threshold acceptance). Each step updates the discrepancy in O(n) operations. The best design found is used. Discrete and categorical factors take the level of the interval of their unit coordinate.
+
+**Run count.** The number entered in **Runs**.
+
+**Model supported.** Main effects.
+
+**Example.** Three continuous factors, 20 runs:
+
+```
+Uniform design: Latin hypercube of 20 runs with a small centred L2 discrepancy (20000 exchange steps).
+Centred L2 discrepancy (squared) 0.0027012, smallest distance between runs 0.15 (unit cube).
+```
+
+The values match `scipy.stats.qmc.discrepancy(x, method="CD")`. A Sobol sequence of 16 points has 0.0078734, the Halton sequence of 20 points 0.012876.
+
+### Sobol or Halton sequence
+
+Points of a low-discrepancy sequence: a fixed, deterministic sequence whose first n points fill the unit cube evenly for every n.
+
+**When to use.** Simulations in which runs are added over time: the next points of the sequence fill the gaps left by the earlier ones. Monte Carlo integration and sensitivity analysis.
+
+**Availability.** At least one controlled or noise factor, no mixture components. The Sobol sequence takes at most 40 factors.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Sequence** | `Sobol` or `Halton`. | Sobol |
+| **Runs** | 2 to 100000. A Sobol sequence is best balanced for a power of 2. | 16 |
+| **Skip points** | Points left out at the start, 0 to 1000000. To continue a design, enter the number of points it has. | 0 |
+
+**Method.** Sobol: the sequence with the direction numbers of Joe and Kuo (2008), in Gray-code order, unscrambled. Halton: the radical inverses of the run number in the bases 2, 3, 5, 7, …, unscrambled. The points match `scipy.stats.qmc.Sobol(d, scramble=False)` and `scipy.stats.qmc.Halton(d, scramble=False)`. The unit coordinate u becomes low + u (high − low); discrete and categorical factors take the level of the interval of u.
+
+**Run count.** The number entered in **Runs**.
+
+**Model supported.** Main effects.
+
+**Example.** Three continuous factors, 16 Sobol points, then 16 more with **Skip points** 16:
+
+```
+Sobol sequence: points 1 to 16 in 3 dimensions, unscrambled.
+Centred L2 discrepancy (squared) 0.0078734, smallest distance between runs 0.2165 (unit cube).
+ #  Type      A: Temperature  B: Pressure  C: Time
+ 1  sequence  150             1            10
+ 2  sequence  170             2            20
+ 3  sequence  180             1.5          15
+ 4  sequence  160             2.5          25
+ ...
+
+Sobol sequence: points 17 to 32 in 3 dimensions, unscrambled.
+ 1  sequence  153.75          1.9375       19.375
+ 2  sequence  173.75          2.9375       29.375
+ ...
+```
+
+The first point of both sequences is the low corner of the region. Use **Append to runs** for the second part.
+
+### Fast flexible filling
+
+Runs spread evenly over any region: constrained, with categorical factors or with mixture components.
+
+**When to use.** A space-filling design where the Latin hypercube and the uniform design do not apply: [constraints](#constraints), mixture components, categorical factors.
+
+**Availability.** At least one controlled or noise factor. Mixture components are allowed.
+
+| Option | Meaning | Default |
+|---|---|---|
+| **Runs** | 2 to 2000. | 10 × number of factors |
+| **Seed** | 0 to 1000000000. | 1 |
+
+**Method.** After Lekivetz and Jones (2015). The program draws 100 random points of the region per run (at least 5000, at most 40000) that satisfy the constraints, and groups them into as many clusters as runs by k-means (k-means++ start). In the distance, numeric factors count the squared difference in coded units, and a categorical factor counts 1 when the levels differ. Each cluster contributes the point nearest to the cluster mean, so every run lies in the region.
+
+**Run count.** The number entered in **Runs**.
+
+**Model supported.** Main effects.
+
+**Example.** Temperature and Pressure with the constraint `A + 50*B <= 280` and Grade (X, Y, Z), 12 runs:
+
+```
+Fast flexible filling design: 12 clusters of 5000 points of the region (k-means); each run is the point nearest its cluster mean.
+Smallest distance between runs 0.2982 (unit cube).
+ #  Type     A: Temperature  B: Pressure  C: Grade
+ 1  filling  178.13          1.5022       Y
+ 2  filling  157.01          1.3866       X
+ 3  filling  169.66          1.8888       Z
+ 4  filling  184.06          1.4573       X
+ ...
+```
 
 ### Simplex lattice
 
@@ -815,6 +1059,8 @@ The model line is quadratic with edge midpoints and linear without. An extreme v
 | 2 to 4 factors, interactions matter | Full factorial |
 | 5 to 15 two-level factors, find the active ones | Fractional factorial, resolution IV (main effects clear of interactions) |
 | Many factors, few runs, main effects only | Plackett-Burman |
+| Categorical factors with 3 or more levels, or mixed level counts, main effects | Orthogonal array |
+| Main effects to estimate, interactions possible, too few runs for the interaction model | Optimal (D) with the interactions as **Potential terms** |
 | 6 or more continuous factors, curvature possible | Definitive screening |
 | 2 to 6 continuous factors, fit a quadratic model, extension beyond the ranges allowed | Central composite, rotatable |
 | Same, ranges are hard limits | Central composite, face-centred or inscribed, or Box-Behnken |
@@ -829,7 +1075,11 @@ The model line is quadratic with edge midpoints and linear without. An extreme v
 | Too little power or no pure error | Replicate runs |
 | Environmental conditions known in advance | Optimal with **Known values of** |
 | Prediction over the region matters more than coefficients | Optimal, I criterion |
-| Simulation or unknown response form | Latin hypercube |
+| Simulation or unknown response form | Latin hypercube or Uniform |
+| Simulation, runs added over time | Sobol or Halton sequence |
+| Space filling with constraints, categorical factors or mixtures | Fast flexible filling |
+| Software or configuration testing | Covering array |
+| Variation of batches, samples, operators, measurements | Variance components |
 | Components of a blend, fixed total | Simplex lattice or centroid; optimal when bounds constrain the region |
 | Response must be insensitive to noise | Taguchi |
 
@@ -853,6 +1103,26 @@ Guidelines:
 | Latin hypercube, 20 runs | 20 | 10 | 15.91 % | 11.25 % | 0.6055 | 1.33 |
 
 The central composite design has the best precision per run, and the optimal designs are close with 16 runs. The Latin hypercube is not suited to this question.
+
+## Recommend…
+
+**Recommend…** above the method list opens a dialog that lists candidate designs for the goal of the study and the current factors.
+
+| Control | Meaning |
+|---|---|
+| Goal | Screening, interactions, optimisation, mixture, robustness, space filling, configuration testing or variance components. |
+| **Runs at most** | The run budget. Empty: no budget. |
+
+Each card gives the design name, its run count and the reason for it. **Use** selects the method with the proposed options on the Design page and shows the preview. Designs over the budget are greyed out and listed after the others. The rules follow the table of [Choosing a design](#choosing-a-design): for example, with constraints or mixture components the first candidate is an optimal design, and definitive screening is proposed for six or more numeric factors. With a budget, optimal and space-filling designs take the budget as their run count. Methods not available for the factors are left out. A note says what to add when the factors do not fit the goal (random factors, mixture components, noise factors).
+
+Example: four continuous factors.
+
+| Goal, budget | Candidates (runs) |
+|---|---|
+| Screening, none | Plackett-Burman (8), definitive screening (9), D-optimal for main effects (11) |
+| Interactions, 10 | Bayesian D-optimal with the six interactions as potential terms (10); full factorial with 3 centre points (19, over budget) |
+| Optimisation, 30 | Box-Behnken (29), I-optimal quadratic (30); central composite (31, over budget) |
+| Space filling, 40 | Latin hypercube, uniform design, Sobol sequence (40 each) |
 
 ## Evaluate page
 

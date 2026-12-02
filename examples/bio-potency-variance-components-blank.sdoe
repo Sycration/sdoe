@@ -1,0 +1,554 @@
+{
+  "format": 1,
+  "title": "Potency assay: sources of variation",
+  "notes": "How much of the variation of a potency assay comes from the production batch, from the vial within a batch, and from the assay itself? Design: nested variance-component design (Design page, Variance components): 6 batches, 3 vials from each batch, 2 assays of each vial; 36 assays in random order. Batch and Vial are random factors (role Whole plot); the vials are numbered 1 to 18 across the batches, so that each vial belongs to one batch. Analysis: the mean model is the intercept only, and the mixed model estimates the variance of batches, vials and assays (REML).",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Batch",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ]
+      },
+      "role": "whole_plot"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Vial",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18"
+        ]
+      },
+      "role": "whole_plot"
+    }
+  ],
+  "responses": [
+    {
+      "id": 3,
+      "name": "Potency",
+      "units": "% of label",
+      "goal": "target",
+      "lower": 95.0,
+      "target": 100.0,
+      "upper": 105.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 28,
+      "std_order": 25,
+      "run_order": 1,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "5",
+        "2": "13"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 4,
+      "std_order": 1,
+      "run_order": 2,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "1",
+        "2": "1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 9,
+      "run_order": 3,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "2",
+        "2": "5"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 8,
+      "run_order": 4,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "2",
+        "2": "4"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 39,
+      "std_order": 36,
+      "run_order": 5,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "6",
+        "2": "18"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 37,
+      "std_order": 34,
+      "run_order": 6,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "6",
+        "2": "17"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 10,
+      "run_order": 7,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "2",
+        "2": "5"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 28,
+      "run_order": 8,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "5",
+        "2": "14"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 5,
+      "std_order": 2,
+      "run_order": 9,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "1",
+        "2": "1"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 30,
+      "run_order": 10,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "5",
+        "2": "15"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 24,
+      "run_order": 11,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "4",
+        "2": "12"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 6,
+      "std_order": 3,
+      "run_order": 12,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "1",
+        "2": "2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 18,
+      "run_order": 13,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "3",
+        "2": "9"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 7,
+      "std_order": 4,
+      "run_order": 14,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "1",
+        "2": "2"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 12,
+      "run_order": 15,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "2",
+        "2": "6"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 11,
+      "run_order": 16,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "2",
+        "2": "6"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 27,
+      "run_order": 17,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "5",
+        "2": "14"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 35,
+      "std_order": 32,
+      "run_order": 18,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "6",
+        "2": "16"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 22,
+      "run_order": 19,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "4",
+        "2": "11"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 8,
+      "std_order": 5,
+      "run_order": 20,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "1",
+        "2": "3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 14,
+      "run_order": 21,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "3",
+        "2": "7"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 13,
+      "run_order": 22,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "3",
+        "2": "7"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 9,
+      "std_order": 6,
+      "run_order": 23,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "1",
+        "2": "3"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 21,
+      "run_order": 24,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "4",
+        "2": "11"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 23,
+      "run_order": 25,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "4",
+        "2": "12"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 38,
+      "std_order": 35,
+      "run_order": 26,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "6",
+        "2": "18"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 7,
+      "run_order": 27,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "2",
+        "2": "4"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 34,
+      "std_order": 31,
+      "run_order": 28,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "6",
+        "2": "16"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 15,
+      "run_order": 29,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "3",
+        "2": "8"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 20,
+      "run_order": 30,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "4",
+        "2": "10"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 36,
+      "std_order": 33,
+      "run_order": 31,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "6",
+        "2": "17"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 29,
+      "run_order": 32,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "5",
+        "2": "15"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 16,
+      "run_order": 33,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "3",
+        "2": "8"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 17,
+      "run_order": 34,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "3",
+        "2": "9"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 19,
+      "run_order": 35,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "4",
+        "2": "10"
+      },
+      "responses": {},
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 26,
+      "run_order": 36,
+      "point_type": "random",
+      "status": "planned",
+      "settings": {
+        "1": "5",
+        "2": "13"
+      },
+      "responses": {},
+      "note": ""
+    }
+  ],
+  "models": {},
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Variance components",
+    "notes": [
+      "Nested variance-component design: 6 Batch within each 3 Vial, 2 replicate(s) each; 36 runs.",
+      "Degrees of freedom of the variance components: Batch 5, Vial 12, residual 18.",
+      "Apply with Replace runs: the group labels start at 1."
+    ],
+    "model": []
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 40
+}

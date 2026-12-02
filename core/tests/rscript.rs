@@ -424,3 +424,42 @@ fn generalised_linear_models_agree_with_r() {
         }
     }
 }
+
+/// A nested variance-component design (batches, samples within batches,
+/// duplicate tests) analysed as a mixed model with random batches and
+/// samples, in R (nlme) and Python (statsmodels).
+#[test]
+fn variance_component_design_agrees_with_r() {
+    if !rscript() {
+        return;
+    }
+    let mut e = Engine::new();
+    for (i, name) in ["Batch", "Sample"].iter().enumerate() {
+        set(&mut e, "factors", i, 1, name);
+        set(&mut e, "factors", i, 3, "Categorical");
+        set(&mut e, "factors", i, 7, "1, 2");
+        set(&mut e, "factors", i, 4, "Whole plot");
+    }
+    set(&mut e, "responses", 0, 0, "Assay");
+    call(&mut e, "design.preview", json!({"method": "variance_components", "options": {"structure": "nested", "levels_1": 6, "levels_2": 3, "replicates": 2}}));
+    call(&mut e, "design.apply", json!({"randomize": false}));
+    let rows = call(&mut e, "sheet.get", json!({"sheet": "runs"}))["rows"].as_array().unwrap().len() - 1;
+    assert_eq!(rows, 36);
+    let s = call(&mut e, "sheet.get", json!({"sheet": "runs"}));
+    let cols = s["columns"].as_array().unwrap();
+    let (cb, cs, cy) = (
+        cols.iter().position(|c| c["title"].as_str().unwrap().contains("Batch")).unwrap(),
+        cols.iter().position(|c| c["title"].as_str().unwrap().contains("Sample")).unwrap(),
+        cols.iter().position(|c| c["title"] == json!("Assay")).unwrap(),
+    );
+    for r in 0..rows {
+        let b: f64 = s["rows"][r][cb]["text"].as_str().unwrap().parse().unwrap();
+        let sm: f64 = s["rows"][r][cs]["text"].as_str().unwrap().parse().unwrap();
+        let y = 50.0 + 2.0 * noise(b as usize, 1) + 1.0 * noise(sm as usize, 2) + 0.5 * noise(r, 3);
+        set(&mut e, "runs", r, cy, &format!("{:.3}", y));
+    }
+    let id = call(&mut e, "responses.list", json!({}))[0]["id"].as_str().unwrap().to_string();
+    let fit = call(&mut e, "analysis.fit", json!({"response": id}));
+    assert!(fit["stats"].as_array().unwrap().iter().any(|s| s[0].as_str().unwrap().contains("Batch")), "{}", fit["stats"]);
+    check_in_r(&mut e, "variance_components");
+}

@@ -113,12 +113,28 @@ fn transform_code(t: Transform) -> (String, String, bool, String) {
         Transform::Power(l) if l == 0.0 => ln(),
         Transform::Log10 => ("np.log10".into(), "lambda z: 10.0 ** z".into(), true, "base-10 logarithm".into()),
         Transform::Sqrt => ("np.sqrt".into(), "lambda z: np.maximum(z, 0) ** 2".into(), true, "square root".into()),
-        Transform::Inverse => ("lambda v: 1 / v".into(), "lambda z: 1 / z".into(), true, "inverse".into()),
+        // As in sdoe: inverse and negative powers take positive responses,
+        // and z <= 0 lies beyond every response (inf).
+        Transform::Inverse => (
+            "lambda v: np.where(np.asarray(v, dtype=float) > 0, 1 / np.asarray(v, dtype=float), np.nan)".into(),
+            "lambda z: np.where(np.asarray(z) > 0, 1 / np.where(np.asarray(z) > 0, z, 1), np.inf)".into(),
+            true,
+            "inverse".into(),
+        ),
         Transform::Power(l) => {
             let e = pnum(l);
-            let neg = if power_is_odd(l) { format!("-np.abs(z) ** (1 / {e})") } else { "0.0".to_string() };
+            let neg = if l < 0.0 { "np.inf".to_string() } else if power_is_odd(l) { format!("-np.abs(z) ** (1 / {e})") } else { "0.0".to_string() };
+            // Allowed values: y > 0 for negative powers, any y for odd
+            // integer powers, y >= 0 otherwise.
+            let fwd = if l < 0.0 {
+                format!("lambda v: np.where(np.asarray(v, dtype=float) > 0, np.abs(np.asarray(v, dtype=float)) ** {e}, np.nan)")
+            } else if power_is_odd(l) {
+                format!("lambda v: np.sign(np.asarray(v, dtype=float)) * np.abs(np.asarray(v, dtype=float)) ** {e}")
+            } else {
+                format!("lambda v: np.where(np.asarray(v, dtype=float) >= 0, np.abs(np.asarray(v, dtype=float)) ** {e}, np.nan)")
+            };
             (
-                format!("lambda v: np.asarray(v, dtype=float) ** {e}"),
+                fwd,
                 format!("lambda z: np.where(np.asarray(z) > 0, np.abs(z) ** (1 / {e}), {neg})"),
                 true,
                 format!("power {}", num(l)),

@@ -383,12 +383,15 @@ impl Transform {
             Transform::Ln => if y > 0.0 { y.ln() } else { f64::NAN },
             Transform::Log10 => if y > 0.0 { y.log10() } else { f64::NAN },
             Transform::Sqrt => if y >= 0.0 { y.sqrt() } else { f64::NAN },
-            Transform::Inverse => if y != 0.0 { 1.0 / y } else { f64::NAN },
+            // Negative powers apply to positive responses only: across 0,
+            // 1/y puts large positive and large negative values together.
+            Transform::Inverse => if y > 0.0 { 1.0 / y } else { f64::NAN },
             Transform::Power(l) => {
                 if l == 0.0 {
                     if y > 0.0 { y.ln() } else { f64::NAN }
-                } else if y > 0.0 || (y < 0.0 && is_odd_integer(l)) {
-                    // a negative y keeps its sign only for an odd integer power
+                } else if y > 0.0 || (y < 0.0 && l > 0.0 && is_odd_integer(l)) {
+                    // a negative y keeps its sign only for a positive odd
+                    // integer power; negative powers need positive responses
                     y.powf(l)
                 } else if y == 0.0 && l > 0.0 {
                     0.0
@@ -405,12 +408,16 @@ impl Transform {
             Transform::Ln => z.exp(),
             Transform::Log10 => 10f64.powf(z),
             Transform::Sqrt => if z >= 0.0 { z * z } else { 0.0 },
-            Transform::Inverse => 1.0 / z,
+            // Inverse and negative powers take positive responses, and
+            // y -> ∞ as z -> 0 from above: z <= 0 lies beyond every response.
+            Transform::Inverse => if z > 0.0 { 1.0 / z } else { f64::INFINITY },
             Transform::Power(l) => {
                 if l == 0.0 {
                     z.exp()
                 } else if z > 0.0 {
                     z.powf(1.0 / l)
+                } else if l < 0.0 {
+                    f64::INFINITY
                 } else if is_odd_integer(l) {
                     -(-z).powf(1.0 / l)
                 } else {
@@ -424,24 +431,14 @@ impl Transform {
     /// [a, b]. Inverse and negative powers have a pole at z = 0, so an
     /// interval that contains 0 maps to an unbounded one; the other inverses
     /// are non-decreasing and map the end points.
+    ///
+    /// Negative powers are fitted to positive responses only, so an interval
+    /// that holds the pole keeps the positive branch: z in (0, b] gives
+    /// [inverse(b), ∞).
     pub fn inverse_interval(self, a: f64, b: f64) -> (f64, f64) {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
-        let pole = match self {
-            Transform::Inverse => Some(true),
-            Transform::Power(l) if l < 0.0 => Some(is_odd_integer(l)),
-            _ => None,
-        };
-        match pole {
-            // Decreasing on each side of the pole; `odd`: negative z maps to
-            // negative values (otherwise to 0).
-            Some(odd) if a <= 0.0 && b >= 0.0 => {
-                let lo = if a < 0.0 && odd { f64::NEG_INFINITY } else if odd { self.inverse(b) } else { 0.0 };
-                let hi = if b > 0.0 { f64::INFINITY } else { self.inverse(a) };
-                (lo.min(hi), hi)
-            }
-            Some(_) => (self.inverse(b), self.inverse(a)),
-            None => (self.inverse(a), self.inverse(b)),
-        }
+        // The inverse is monotone (z <= 0 maps to ∞ for the decreasing ones).
+        if self.decreasing() { (self.inverse(b), self.inverse(a)) } else { (self.inverse(a), self.inverse(b)) }
     }
 
     /// True when the inverse transform reverses ordering.

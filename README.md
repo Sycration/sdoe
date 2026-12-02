@@ -142,14 +142,20 @@ and its model terms are 0. See
 Plackett-Burman (Hadamard orders up to 100+), definitive screening
 (conference matrices), central composite (rotatable, orthogonal, face-centred,
 spherical, inscribed, blocked), Box-Behnken, D/I/A-optimal coordinate exchange
-for any factor mix and model (including augmentation of existing runs and
-planning around known/forecast environmental values), optimal split-plot
-designs for hard-to-change factors, extreme vertices of constrained regions,
-maximin Latin hypercube, simplex lattice and centroid mixtures, Taguchi
-inner × outer orthogonal arrays (L4–L32, L18, L25, L16 four-level), and
-augmentation by fold-over, complementary fractions, axial points and
-replicates. Linear constraints and excluded combinations restrict the region.
-Design evaluation includes power, detectable effects and sample size.
+for any factor mix and model (including augmentation of existing runs,
+planning around known/forecast environmental values and Bayesian D-optimal
+designs with potential terms), optimal split-plot designs for hard-to-change
+factors, extreme vertices of constrained regions, space-filling designs
+(maximin Latin hypercube, uniform designs of small centred L2 discrepancy,
+Sobol and Halton sequences, fast flexible filling of constrained regions),
+mixed-level strength-2 orthogonal arrays, covering arrays of strength 2 to 6
+for configuration testing, nested and crossed variance-component designs,
+simplex lattice and centroid mixtures, Taguchi inner × outer orthogonal
+arrays (L4–L32, L18, L25, L16 four-level), and augmentation by fold-over,
+complementary fractions, axial points and replicates. **Recommend…** lists
+candidate designs for the goal of a study and a run budget. Linear
+constraints and excluded combinations restrict the region. Design evaluation
+includes power, detectable effects and sample size.
 
 **Environmental factors** — measured columns are highlighted for entry; models
 include them as covariates; the analysis output includes a test of

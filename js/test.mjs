@@ -109,6 +109,19 @@ for (const [method, params] of sources) {
     const methods = run("design.methods").result;
     const first = (methods.methods ?? methods)[0];
     if (first?.key ?? first?.id) run("design.preview", { method: first.key ?? first.id, options: {} });
+    if (methods.find?.((m) => m.id === "variance_components")?.available) run("design.preview", { method: "variance_components", options: { structure: "crossed" } });
+    if (params.name === "reactor") {
+        run("design.goals");
+        for (const goal of ["screening", "optimisation", "space_filling", "configuration"]) run("design.recommend", { goal, budget: 20 });
+        run("design.preview", { method: "uniform", options: { runs: 15, iterations: 3000 } });
+        run("design.preview", { method: "sequence", options: { runs: 16 } });
+        run("design.preview", { method: "sequence", options: { sequence: "halton", runs: 10, skip: 5 } });
+        run("design.preview", { method: "fff", options: { runs: 12 } });
+        run("design.preview", { method: "orthogonal_array", options: { levels: 3 } });
+        run("design.preview", { method: "covering_array", options: { strength: 3 } });
+        run("design.preview", { method: "optimal", options: { model: "linear", potential: "(A+B+C)^2", runs: 8 } });
+        run("evaluate.run", { preset: "linear" });
+    }
     run("explore.summary", {});
     const cols = run("explore.columns").result ?? [];
     if (cols.length) {

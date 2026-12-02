@@ -15,7 +15,10 @@ Item {
     signal rowAction(int row, string tag)
     readonly property int rows: tv.rows
 
-    implicitHeight: hh.implicitHeight + Math.min(rows, maxVisibleRows) * 24 + (tv.contentWidth > tv.width ? 14 : 2)
+    // Rows from the data: inside a closed dialog the view reports no rows
+    // until it is laid out.
+    readonly property int dataRows: table && table.rows ? table.rows.length : 0
+    implicitHeight: Math.max(hh.implicitHeight, 26) + Math.min(Math.max(rows, dataRows), maxVisibleRows) * 24 + (tv.contentWidth > tv.width ? 14 : 2)
     implicitWidth: tv.contentWidth + 2
 
     ResultModel {

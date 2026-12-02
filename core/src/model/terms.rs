@@ -670,6 +670,17 @@ pub struct ModelLayout {
 }
 
 impl ModelLayout {
+    /// The layout of the terms without the intercept column (the potential
+    /// terms of Bayesian designs).
+    pub fn new_without_intercept(p: &Project, terms: &[Term]) -> ModelLayout {
+        let mut l = ModelLayout::new(p, terms);
+        if l.intercept {
+            l.columns.remove(0);
+            l.intercept = false;
+        }
+        l
+    }
+
     pub fn new(p: &Project, terms: &[Term]) -> ModelLayout {
         let intercept = has_intercept(p, terms);
         let all_conds = coded_conditions(p);

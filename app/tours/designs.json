@@ -1,0 +1,8 @@
+[
+  {"size": [1320, 860], "open": "../../examples/field-software-config-covering-blank.sdoe", "tab": "design", "design": {"method": "covering_array", "options": {"strength": 3}}, "wait": 2500, "shot": "designs-covering"},
+  {"recommend": {"goal": "configuration", "budget": 30}, "wait": 2500, "shot": "designs-recommend"},
+  {"close": true, "open": "../../examples/bio-potency-variance-components-blank.sdoe", "tab": "design", "design": {"method": "variance_components", "options": {"levels_1": 6, "levels_2": 3}}, "wait": 2500, "shot": "designs-variance"},
+  {"open": "../../examples/chem-extraction-explore-blank.sdoe", "tab": "design", "design": {"method": "optimal", "options": {"model": "linear", "potential": "A*B + A*C + B*C", "runs": 8}}, "wait": 3000, "shot": "designs-bayesian"},
+  {"design": {"method": "fff", "options": {"runs": 20}}, "wait": 2500, "shot": "designs-fff"},
+  {"size": [900, 600], "design": {"method": "orthogonal_array", "options": {"levels": 3}}, "wait": 2000, "shot": "designs-narrow"}
+]

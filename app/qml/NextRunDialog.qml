@@ -36,8 +36,11 @@ Dialog {
         Api.run("design.next_run", { env: dlg.envValues, mode: best.checked ? "best" : "info" }, r => dlg.suggestion = r)
     }
 
+    contentHeight: column.implicitHeight
     ColumnLayout {
-        anchors.fill: parent
+        id: column
+        width: parent.width
+        height: parent.height
         spacing: 8
         ScrollView {
             id: envScroll

@@ -359,7 +359,7 @@ impl<'a> Region<'a> {
     /// factors are sampled continuously). With constraints, points are drawn
     /// until one is feasible (at most 1000 times), which samples the feasible
     /// region uniformly.
-    fn sample_point(&self, rng: &mut Rng, sample_env: &[usize]) -> Vec<Option<Coded>> {
+    pub(crate) fn sample_point(&self, rng: &mut Rng, sample_env: &[usize]) -> Vec<Option<Coded>> {
         let mut pt = self.sample_point_raw(rng, sample_env);
         if !self.cons.is_empty() {
             for _ in 0..1000 {
@@ -528,7 +528,7 @@ struct InfoState {
 }
 
 impl InfoState {
-    fn from_rows(rows: &[Vec<f64>], p: usize) -> Option<InfoState> {
+    fn from_rows(rows: &[Vec<f64>], p: usize, prior: Option<&[f64]>) -> Option<InfoState> {
         let mut m = Mat::zeros(p, p);
         for r in rows {
             for i in 0..p {
@@ -538,7 +538,7 @@ impl InfoState {
             }
         }
         for i in 0..p {
-            m[(i, i)] += RIDGE * rows.len().max(1) as f64;
+            m[(i, i)] += RIDGE * rows.len().max(1) as f64 + prior.map_or(0.0, |k| k[i]);
         }
         let l = cholesky(&m)?;
         let logdet = chol_logdet(&l);
@@ -617,6 +617,32 @@ fn parse_values(text: &str) -> Vec<String> {
     text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
 }
 
+/// Potential terms of a Bayesian D-optimal design (DuMouchel and Jones,
+/// 1994): their model columns are adjusted for the primary terms and
+/// scaled on a sample of the region, and enter the information matrix with
+/// the prior precision `k` (1 / tau²) on their coefficients.
+pub struct Bayes {
+    pub layout: ModelLayout,
+    /// Regression of the potential columns on the primary ones (primary ×
+    /// potential).
+    pub alpha: Mat,
+    pub scale: Vec<f64>,
+    pub k: f64,
+}
+
+impl Bayes {
+    /// Adjusted potential columns of a point, given its primary row.
+    fn extend(&self, prim: &[f64], pt: &[Option<Coded>]) -> Option<Vec<f64>> {
+        let q = self.layout.row(pt)?;
+        let mut out = prim.to_vec();
+        for (j, &s) in self.scale.iter().enumerate() {
+            let fitted: f64 = (0..prim.len()).map(|i| prim[i] * self.alpha[(i, j)]).sum();
+            out.push((q[j] - fitted) / s);
+        }
+        Some(out)
+    }
+}
+
 pub struct ExchangeResult {
     pub points: Vec<Vec<Option<Coded>>>,
     pub criterion: f64,
@@ -637,21 +663,47 @@ pub fn coordinate_exchange(
     starts: usize,
     seed: u64,
 ) -> Option<ExchangeResult> {
-    let p = layout.ncols();
-    let fixed_rows: Vec<Vec<f64>> = fixed.iter().filter_map(|pt| layout.row(pt)).collect();
+    coordinate_exchange_bayes(region, layout, None, fixed, free_base, crit, w, starts, seed)
+}
+
+/// Coordinate exchange with the potential terms of a Bayesian design (D
+/// criterion on X'X + K, K the prior precision of the potential terms).
+#[allow(clippy::too_many_arguments)]
+pub fn coordinate_exchange_bayes(
+    region: &Region,
+    layout: &ModelLayout,
+    bayes: Option<&Bayes>,
+    fixed: &[Vec<Option<Coded>>],
+    free_base: &[Vec<Option<Coded>>],
+    crit: Criterion,
+    w: Option<&Mat>,
+    starts: usize,
+    seed: u64,
+) -> Option<ExchangeResult> {
+    let row_of = |pt: &[Option<Coded>]| -> Option<Vec<f64>> {
+        let r = layout.row(pt)?;
+        match bayes {
+            Some(b) => b.extend(&r, pt),
+            None => Some(r),
+        }
+    };
+    let p = layout.ncols() + bayes.map_or(0, |b| b.scale.len());
+    let prior_v: Option<Vec<f64>> = bayes.map(|b| (0..p).map(|i| if i < layout.ncols() { 0.0 } else { b.k }).collect());
+    let prior = prior_v.as_deref();
+    let fixed_rows: Vec<Vec<f64>> = fixed.iter().filter_map(|pt| row_of(pt)).collect();
     let mut rng = Rng::new(seed);
     let mut best: Option<ExchangeResult> = None;
     let mix_cands = region.joint_candidates();
     let coords: Vec<usize> = (0..region.grid.len()).filter(|&f| !region.grid[f].is_empty()).collect();
     for _start in 0..starts.max(1) {
         let mut pts: Vec<Vec<Option<Coded>>> = free_base.iter().map(|b| region.random_point(&mut rng, b)).collect();
-        let mut rows: Vec<Vec<f64>> = match pts.iter().map(|pt| layout.row(pt)).collect::<Option<Vec<_>>>() {
+        let mut rows: Vec<Vec<f64>> = match pts.iter().map(|pt| row_of(pt)).collect::<Option<Vec<_>>>() {
             Some(r) => r,
             None => return None,
         };
         let mut all: Vec<Vec<f64>> = fixed_rows.clone();
         all.extend(rows.iter().cloned());
-        let Some(mut st) = InfoState::from_rows(&all, p) else { continue };
+        let Some(mut st) = InfoState::from_rows(&all, p, prior) else { continue };
         let mut cur = crit_value(crit, &st, w);
         for _pass in 0..60 {
             let mut improved = false;
@@ -673,7 +725,7 @@ pub fn coordinate_exchange(
                         if !region.feasible(&pts[i]) {
                             continue;
                         }
-                        let Some(newrow) = layout.row(&pts[i]) else { continue };
+                        let Some(newrow) = row_of(&pts[i]) else { continue };
                         if let Some(d) = st.delta(&newrow, &rows[i], w) {
                             let gain = match crit {
                                 Criterion::D => d.0,
@@ -702,7 +754,7 @@ pub fn coordinate_exchange(
                         if !region.feasible(&pts[i]) {
                             continue;
                         }
-                        let Some(newrow) = layout.row(&pts[i]) else { continue };
+                        let Some(newrow) = row_of(&pts[i]) else { continue };
                         if let Some(d) = st.delta(&newrow, &rows[i], w) {
                             let gain = match crit {
                                 Criterion::D => d.0,
@@ -727,7 +779,7 @@ pub fn coordinate_exchange(
             // Refreshes the inverse to limit rounding drift.
             let mut all: Vec<Vec<f64>> = fixed_rows.clone();
             all.extend(rows.iter().cloned());
-            if let Some(s) = InfoState::from_rows(&all, p) {
+            if let Some(s) = InfoState::from_rows(&all, p, prior) {
                 st = s;
             }
             let v = crit_value(crit, &st, w);
@@ -746,6 +798,67 @@ pub fn coordinate_exchange(
         }
     }
     best
+}
+
+/// The potential terms of a Bayesian D-optimal design (option `potential`)
+/// with their adjustment and scaling on a sample of the region: each
+/// potential column is regressed on the primary columns over 2000 points of
+/// the region, and the residual scaled so that its range is 2 (DuMouchel
+/// and Jones, 1994).
+fn bayes_terms(p: &Project, o: &Opts, region: &Region, layout: &ModelLayout, primary: &[Term], known_env: &[usize], crit: Criterion) -> Result<Option<Bayes>, String> {
+    let text = o.str("potential", "");
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    if crit != Criterion::D {
+        return Err("potential terms (Bayesian design) need the D criterion".into());
+    }
+    let tau = o.float("tau", 1.0);
+    if !(tau > 0.0 && tau.is_finite()) {
+        return Err("the prior SD of the potential terms must be positive".into());
+    }
+    let mut pot = parse_formula(p, &text)?;
+    pot.retain(|t| !t.is_intercept() && !primary.contains(t) && !t.factors().any(|f| !p.factors[f].role.is_designed() && !known_env.contains(&f)));
+    if pot.is_empty() {
+        return Err("the potential terms are all in the model already".into());
+    }
+    let pl = ModelLayout::new_without_intercept(p, &pot);
+    let mut rng = Rng::new(0xBA7E5);
+    let (mut xp, mut xq) = (Vec::new(), Vec::new());
+    for _ in 0..2000 {
+        let pt = region.sample_point(&mut rng, known_env);
+        if let (Some(a), Some(b)) = (layout.row(&pt), pl.row(&pt)) {
+            xp.push(a);
+            xq.push(b);
+        }
+    }
+    let (n1, n2) = (layout.ncols(), pl.ncols());
+    let mut g = Mat::zeros(n1, n1);
+    let mut c = Mat::zeros(n1, n2);
+    for (a, b) in xp.iter().zip(&xq) {
+        for i in 0..n1 {
+            for j in 0..n1 {
+                g[(i, j)] += a[i] * a[j];
+            }
+            for j in 0..n2 {
+                c[(i, j)] += a[i] * b[j];
+            }
+        }
+    }
+    for i in 0..n1 {
+        g[(i, i)] += 1e-9 * xp.len() as f64;
+    }
+    let gi = inverse_spd(&g).ok_or("the model cannot be estimated over the region")?;
+    let alpha = gi.matmul(&c);
+    let scale: Vec<f64> = (0..n2)
+        .map(|j| {
+            let r: Vec<f64> = xp.iter().zip(&xq).map(|(a, b)| b[j] - (0..n1).map(|i| a[i] * alpha[(i, j)]).sum::<f64>()).collect();
+            let (lo, hi) = r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |m, &v| (m.0.min(v), m.1.max(v)));
+            let s = (hi - lo) / 2.0;
+            if s > 1e-9 { s } else { f64::INFINITY }
+        })
+        .collect();
+    Ok(Some(Bayes { layout: pl, alpha, scale, k: 1.0 / (tau * tau) }))
 }
 
 /// Model terms for the optimal design options.
@@ -866,7 +979,8 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     };
     let starts = o.int("starts", 20).clamp(1, 500) as usize;
     let seed = o.int("seed", 1).max(0) as u64;
-    let res = coordinate_exchange(&region, &layout, &fixed, &free_base, crit, w_exchange.as_ref(), starts, seed)
+    let bayes = bayes_terms(p, o, &region, &layout, &terms, &known_env, crit)?;
+    let res = coordinate_exchange_bayes(&region, &layout, bayes.as_ref(), &fixed, &free_base, crit, w_exchange.as_ref(), starts, seed)
         .ok_or(if region.cons.is_empty() {
             "no non-singular design was found; add runs or simplify the model"
         } else {
@@ -886,7 +1000,37 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
     }
     let mut all_rows: Vec<Vec<f64>> = fixed.iter().filter_map(|pt| layout.row(pt)).collect();
     all_rows.extend(res.points.iter().filter_map(|pt| layout.row(pt)));
-    let mut notes = vec![format!(
+    let mut notes = Vec::new();
+    if let Some(b) = &bayes {
+        let mut rows: Vec<Vec<f64>> = Vec::new();
+        for pt in fixed.iter().chain(res.points.iter()) {
+            if let Some(r) = layout.row(pt).and_then(|r| b.extend(&r, pt)) {
+                rows.push(r);
+            }
+        }
+        let q = pcols + b.scale.len();
+        let mut m = Mat::zeros(q, q);
+        for r in &rows {
+            for i in 0..q {
+                for j in 0..q {
+                    m[(i, j)] += r[i] * r[j];
+                }
+            }
+        }
+        for i in pcols..q {
+            m[(i, i)] += b.k;
+        }
+        let ld = cholesky(&m).map(|l| chol_logdet(&l)).unwrap_or(f64::NAN);
+        notes.push(format!(
+            "Bayesian D-optimal design (DuMouchel and Jones): {} primary coefficients and {} potential ones ({}) with prior SD {} (scaled potential columns); log det(X'X + K) = {}.",
+            pcols,
+            b.scale.len(),
+            crate::model::terms::format_formula(p, &b.layout.terms),
+            crate::format::num(1.0 / b.k.sqrt(), 4),
+            crate::format::num(ld, 6)
+        ));
+    }
+    notes.push(format!(
         "{}-optimal design: {} runs for a model with {} coefficients.",
         match crit {
             Criterion::D => "D",
@@ -895,7 +1039,7 @@ pub fn generate(p: &Project, o: &Opts) -> Result<Generated, String> {
         },
         n,
         pcols
-    )];
+    ));
     if augment {
         notes.push(format!("Augments {} existing runs.", fixed.len()));
         if skipped > 0 {

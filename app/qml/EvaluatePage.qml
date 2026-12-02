@@ -310,12 +310,10 @@ Item {
                 }
             }
             ResultTable {
-                // The height comes from the table data: inside a closed
-                // dialog the view reports no rows until it is laid out.
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredHeight: 34 + 24 * (sizeDialog.study ? sizeDialog.study.table.rows.length : 0)
-                Layout.minimumHeight: Layout.preferredHeight
+                Layout.preferredHeight: implicitHeight
+                Layout.minimumHeight: Math.min(implicitHeight, 120)
                 table: sizeDialog.study ? sizeDialog.study.table : null
             }
         }

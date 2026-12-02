@@ -353,13 +353,10 @@ def analyse(m, d, at, coded, status, points=None, pole=False, odd=False, goal=No
     pr = fit.get_prediction(x0.reshape(1, -1)).summary_frame(alpha=0.05).iloc[0]
     inv = m.inverse
 
+    # Back-transformed interval: the inverse is monotone (with a pole at 0,
+    # z <= 0 maps to inf, so an interval that contains 0 has no upper end).
     def back(lo, hi):
-        if pole and lo <= 0 <= hi:
-            upper = np.inf if hi > 0 else inv(lo)
-            lower = -np.inf if (lo < 0 and odd) else (inv(hi) if odd else 0.0)
-            return [min(lower, upper), upper]
-        v = sorted([inv(lo), inv(hi)])
-        return v
+        return sorted([inv(lo), inv(hi)])
 
     ci = back(pr["mean_ci_lower"], pr["mean_ci_upper"])
     pi = back(pr["obs_ci_lower"], pr["obs_ci_upper"])

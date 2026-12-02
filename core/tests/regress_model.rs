@@ -413,3 +413,23 @@ fn automatic_search_keeps_real_effects_in_small_designs() {
         assert!(terms.contains(&t), "main effect {t} missing in {f}");
     }
 }
+
+/// Inverse and negative powers apply to positive responses only; an interval
+/// across the pole keeps the positive branch.
+#[test]
+fn negative_powers_take_positive_responses_and_the_positive_branch() {
+    use sdoe::project::Transform;
+    assert!(Transform::Inverse.apply(-2.0).is_nan());
+    assert!(Transform::Power(-3.0).apply(-2.0).is_nan());
+    assert_eq!(Transform::Power(3.0).apply(-2.0), -8.0);
+    assert_eq!(Transform::Inverse.inverse_interval(-0.1, 0.05), (20.0, f64::INFINITY));
+    assert_eq!(Transform::Inverse.inverse_interval(0.1, 0.5), (2.0, 10.0));
+    let (lo, hi) = Transform::Power(-2.0).inverse_interval(-0.01, 0.04);
+    assert!((lo - 5.0).abs() < 1e-12 && hi == f64::INFINITY);
+    // A negative response is left out of a fit under Inverse.
+    let d = [(-1., 1.), (-0.5, 2.), (0., 4.), (0.5, 3.), (1., 6.), (0.2, 2.5), (0.8, -5.0)].map(|(a, y)| (vec![a], y, "done"));
+    let mut e = engine_with_project(&build(1, &d));
+    set_model(&mut e, "A", Some("Inverse"));
+    let fit = call(&mut e, "analysis.fit", json!({"response": "100"}));
+    assert_eq!(stat(&fit, "Runs used"), "6");
+}

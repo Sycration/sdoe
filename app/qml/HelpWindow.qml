@@ -20,6 +20,13 @@ ApplicationWindow {
     property var pages: []
     // Per page: displayed plain text, its lower-case form, and the position
     // of each heading (same order as `headings`, -1 when not found).
+    // A page is shown in chunks of at most about 4000 characters, each in a
+    // TextEdit of its own: above 10000 characters, a TextEdit draws only the
+    // part in view, and scrolling then leaves text and table cells blank.
+    // `chunks` holds the Markdown of each chunk, `offsets` the position of
+    // each chunk in the plain text (chunks are joined by one line break).
+    property var chunks: []
+    property var offsets: []
     property var plain: []
     property var lower: []
     property var headingPos: []
@@ -38,21 +45,77 @@ ApplicationWindow {
     function load() {
         if (pages.length) return
         const ps = JSON.parse(Backend.helpPages())
-        const pl = [], lo = [], hp = []
+        const pl = [], lo = [], hp = [], ch = [], of = []
         for (const p of ps) {
-            probe.text = p.text
-            // Paragraph, line and table-cell separators become line breaks,
-            // one character each, so positions stay those of the document.
-            const t = probe.getText(0, probe.length).replace(/[\u2028\u2029\ufdd0\ufdd1]/g, "\n")
+            const parts = splitMarkdown(p.text)
+            const texts = [], offs = []
+            let at = 0
+            for (const part of parts) {
+                probe.text = part
+                // Paragraph, line and table-cell separators become line
+                // breaks, one character each, so positions stay those of
+                // the document.
+                const t = probe.getText(0, probe.length).replace(/[\u2028\u2029\ufdd0\ufdd1]/g, "\n")
+                offs.push(at)
+                texts.push(t)
+                at += t.length + 1
+            }
+            const t = texts.join("\n")
+            ch.push(parts)
+            of.push(offs)
             pl.push(t)
             lo.push(t.toLowerCase())
             hp.push(headingPositions(t, p.headings))
         }
         probe.text = ""
+        chunks = ch
+        offsets = of
         plain = pl
         lower = lo
         headingPos = hp
         pages = ps
+    }
+
+    // Splits Markdown into chunks of about 4000 characters, at blank lines
+    // before a heading or a plain paragraph, outside code blocks; lists and
+    // tables stay whole.
+    function splitMarkdown(text) {
+        const lines = text.split("\n")
+        const out = []
+        let cur = [], size = 0, fence = false
+        for (let i = 0; i < lines.length; ++i) {
+            const line = lines[i]
+            const heading = /^#{1,6} /.test(line)
+            const plainPara = line.length > 0 && !/^[\s|>*+-]|^\d+[.)]\s|^```/.test(line)
+            if (!fence && i > 0 && lines[i - 1].trim() === "" && cur.length && (heading || plainPara) && (size > 4000 || (heading && size > 2500))) {
+                out.push(cur.join("\n"))
+                cur = []
+                size = 0
+            }
+            if (/^\s*```/.test(line)) fence = !fence
+            cur.push(line)
+            size += line.length + 1
+        }
+        if (cur.length) out.push(cur.join("\n"))
+        return out
+    }
+
+    // Chunk of the displayed page that holds plain-text position `pos`.
+    function chunkAt(pos) {
+        const of = offsets[current]
+        let k = 0
+        while (k + 1 < of.length && of[k + 1] <= pos) k += 1
+        return k
+    }
+
+    // Rectangle of position `pos` of the displayed page, in the coordinates
+    // of the column of chunks.
+    function rectAt(pos) {
+        const k = chunkAt(pos)
+        const item = chunkRepeater.itemAt(k)
+        if (!item) return { x: 0, y: 0, height: 0 }
+        const r = item.positionToRectangle(Math.max(0, pos - offsets[current][k]))
+        return { x: r.x, y: item.y + r.y, height: r.height }
     }
 
     // Start of the line of each heading, searched in order through the text.
@@ -108,20 +171,27 @@ ApplicationWindow {
 
     // Text position at the top of the visible part of the page.
     function viewPos() {
-        return current < 0 ? 0 : view.positionAt(0, Math.max(0, flick.contentY - view.y))
+        if (current < 0) return 0
+        const y = Math.max(0, flick.contentY - column.y)
+        for (let k = 0; k < chunkRepeater.count; ++k) {
+            const item = chunkRepeater.itemAt(k)
+            if (item && y < item.y + item.height) return offsets[current][k] + item.positionAt(0, Math.max(0, y - item.y))
+        }
+        return 0
     }
 
     function display(page, pos, start, end) {
         if (page !== current) {
             current = page
-            view.text = pages[page].text
+            chunkRepeater.model = chunks[page]
         }
         activeStart = start
         activeEnd = end
         Qt.callLater(() => {
-            const r = view.positionToRectangle(pos)
-            const y = pos <= 0 ? 0 : view.y + r.y - (start >= 0 ? flick.height / 3 : 8)
-            const bottom = 2 * view.y + view.implicitHeight - flick.height
+            column.forceLayout()
+            const r = rectAt(pos)
+            const y = pos <= 0 ? 0 : column.y + r.y - (start >= 0 ? flick.height / 3 : 8)
+            const bottom = pageItem.height - flick.height
             flick.contentY = Math.max(0, Math.min(y, bottom))
             updateMarks()
         })
@@ -227,9 +297,9 @@ ApplicationWindow {
         for (const term of terms) {
             let p = findWord(text, term, 0)
             while (p >= 0 && out.length < 1000) {
-                const r1 = view.positionToRectangle(p)
-                const r2 = view.positionToRectangle(p + term.length)
-                const w = r2.y === r1.y ? r2.x - r1.x : view.width - r1.x
+                const r1 = rectAt(p)
+                const r2 = rectAt(p + term.length)
+                const w = r2.y === r1.y ? r2.x - r1.x : column.width - r1.x
                 out.push({ x: r1.x, y: r1.y, w: Math.max(2, w), h: r1.height, active: p === activeStart })
                 p = findWord(text, term, p + term.length)
             }
@@ -391,14 +461,14 @@ ApplicationWindow {
                     Item {
                         id: pageItem
                         width: flick.width
-                        height: view.height + 2 * view.y
+                        height: column.height + 2 * column.y
 
                         Repeater {
                             model: help.marks
                             delegate: Rectangle {
                                 required property var modelData
-                                x: view.x + modelData.x
-                                y: view.y + modelData.y
+                                x: column.x + modelData.x
+                                y: column.y + modelData.y
                                 width: modelData.w
                                 height: modelData.h
                                 radius: 2
@@ -406,21 +476,30 @@ ApplicationWindow {
                             }
                         }
 
-                        TextEdit {
-                            id: view
+                        Column {
+                            id: column
                             x: 28
                             y: 18
+                            spacing: 8
                             width: Math.min(pageItem.width - 2 * x, 920)
-                            readOnly: true
-                            selectByMouse: true
-                            persistentSelection: true
-                            textFormat: TextEdit.MarkdownText
-                            wrapMode: TextEdit.Wrap
-                            color: Theme.text
-                            selectionColor: Theme.highlight
-                            selectedTextColor: Theme.highlightedText
-                            onLinkActivated: link => help.follow(link)
-                            HoverHandler { cursorShape: view.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                            Repeater {
+                                id: chunkRepeater
+                                delegate: TextEdit {
+                                    id: chunk
+                                    required property string modelData
+                                    width: column.width
+                                    text: modelData
+                                    readOnly: true
+                                    selectByMouse: true
+                                    textFormat: TextEdit.MarkdownText
+                                    wrapMode: TextEdit.Wrap
+                                    color: Theme.text
+                                    selectionColor: Theme.highlight
+                                    selectedTextColor: Theme.highlightedText
+                                    onLinkActivated: link => help.follow(link)
+                                    HoverHandler { cursorShape: chunk.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                                }
+                            }
                         }
                     }
                 }

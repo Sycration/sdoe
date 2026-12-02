@@ -580,6 +580,8 @@ ApplicationWindow {
             if (s.evaluate) evaluatePage.configure(s.evaluate)
             if (s.explore) explorePage.configure(s.explore)
             if (s.reportOptions) reportOptions.open()
+            if (s.recommend) designPage.openRecommend(s.recommend.goal, s.recommend.budget)
+            if (s.nextRun) runsPage.openNextRun(s.nextRun.suggest)
             if (s.scriptFile) {
                 const r = JSON.parse(Backend.readFile("file://" + resolve(s.scriptFile)))
                 if (r.ok) scriptDialog.load(r.text)
@@ -601,7 +603,7 @@ ApplicationWindow {
             if (s.help !== undefined) helpWindow.openAt(s.help)
             if (s.helpLink) helpWindow.follow(s.helpLink)
             if (s.helpSearch) helpWindow.searchFor(s.helpSearch)
-            if (s.close) { evaluatePage.closeDialogs(); analysisPage.closeDialogs(); importDialog.close(); reportOptions.close(); scriptDialog.close(); helpWindow.close() }
+            if (s.close) { evaluatePage.closeDialogs(); designPage.closeDialogs(); runsPage.closeDialogs(); analysisPage.closeDialogs(); importDialog.close(); reportOptions.close(); scriptDialog.close(); helpWindow.close() }
         }
 
         function next() {

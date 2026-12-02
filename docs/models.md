@@ -254,12 +254,12 @@ A transform is applied to the response before the model is fitted. The transform
 | `Ln` | ln(y) | exp(z) | y > 0 |
 | `Log10` | log10(y) | 10^z | y > 0 |
 | `Square root` | sqrt(y) | z^2 (0 if z < 0) | y >= 0 |
-| `Inverse` | 1/y | 1/z | y not 0 |
-| `Power <λ>` | y^λ (ln(y) for λ = 0) | z^(1/λ) | y > 0; for an integer λ, y not 0; for λ > 0, y = 0 is allowed |
+| `Inverse` | 1/y | 1/z | y > 0 |
+| `Power <λ>` | y^λ (ln(y) for λ = 0) | z^(1/λ) | y > 0; for λ > 0 also y = 0, and for an odd integer λ > 0 also y < 0 |
 
 `Power <λ>` is a plain power, not the scaled Box-Cox form. The list offers `Power -0.5`, `Power 2`, `Power -2`, `Power 3` and `Power -3`: together with `None`, `Square root`, `Ln` and `Inverse`, these are all the powers that the Box-Cox plot recommends. Other powers can be set through the engine API (see [../API.md](../API.md)) or read from a project file. The list shows such a power as the current transform.
 
-A run whose response value is outside the valid range of the transform is left out of the fit. The warning `N runs have values the transform cannot handle (e.g. ln of 0)` names the number of runs.
+`Inverse` and negative powers apply to positive responses only: across 0, 1/y would put large positive and large negative values side by side. A run whose response value is outside the valid range of the transform is left out of the fit. The warning `N runs have values the transform cannot handle (e.g. ln of 0)` names the number of runs.
 
 ### Which transform to use
 
@@ -311,7 +311,7 @@ At the centre point the germination probability is 0.675 (95% CI 0.627 to 0.720)
 
 - The coefficients, standard errors, ANOVA, mean, C.V., R², adjusted R², predicted R², PRESS, AICc and BIC are on the transformed scale.
 - A prediction is back-transformed: the predicted value is the inverse transform of the fitted value. No bias correction is applied. For `Ln` the back-transformed prediction is the median, not the mean, of the response.
-- The 95% confidence and prediction intervals are calculated on the transformed scale. The program back-transforms the end points. For `Inverse` and negative powers, an interval that contains 0 on the transformed scale gives an unbounded interval on the original scale.
+- The 95% confidence and prediction intervals are calculated on the transformed scale. The program back-transforms the end points. For `Inverse` and negative powers, the responses are positive and y grows without bound as z falls to 0, so a value z ≤ 0 lies beyond every response: its back-transform is ∞. An interval that contains 0 on the transformed scale therefore has no upper end: z in [a, b] with a ≤ 0 < b gives [1/b, ∞) for `Inverse`. The same holds for a prediction, a goal probability and a simulated run.
 - The Predicted vs actual plot and the model search table use the original scale.
 - With a transform, the statistics block shows both **Predicted R²** (transformed scale) and **Predicted R² (original scale)**. The second is the value that ranks the candidates of the model search. Example: `Ester yield` with `Inverse` and the model `A + B + C + A*B + A^2 + B^2` gives 0.7297 on the transformed scale and 0.7281 on the original scale.
 

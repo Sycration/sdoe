@@ -54,6 +54,15 @@ Item {
         runPreview()
     }
 
+    // Opens the design recommendations (the screenshot tour).
+    function openRecommend(goal, budget) { recommend.start(goal, budget) }
+    function closeDialogs() { recommend.close() }
+
+    RecommendDialog {
+        id: recommend
+        onChosen: (method, options) => page.showMethod(method, options)
+    }
+
     function runPreview() {
         if (!page.current) return
         const opts = form.collect()
@@ -80,10 +89,19 @@ Item {
         anchors.fill: parent
         anchors.margins: 8
 
-        ListView {
-            id: list
+        ColumnLayout {
             SplitView.preferredWidth: 230
             SplitView.minimumWidth: 160
+            spacing: 4
+            Button {
+                text: qsTr("Recommend…")
+                Layout.fillWidth: true
+                onClicked: recommend.start()
+            }
+        ListView {
+            id: list
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             clip: true
             model: page.methods
             section.property: "group"
@@ -107,6 +125,7 @@ Item {
                 ToolTip.text: modelData.reason
                 ToolTip.delay: 300
             }
+        }
         }
 
         ScrollView {
@@ -177,7 +196,7 @@ Item {
                 visible: page.preview !== null
                 wrapMode: TextEdit.Wrap
                 font.family: "monospace"
-                text: page.preview ? page.preview.notes.join("\n") + "\n\n" + qsTr("Model: ") + page.preview.model : ""
+                text: page.preview ? page.preview.notes.join("\n") + (page.preview.model ? "\n\n" + qsTr("Model: ") + page.preview.model : "") : ""
             }
             ResultTable {
                 Layout.fillWidth: true

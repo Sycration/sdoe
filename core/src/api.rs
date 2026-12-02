@@ -641,6 +641,20 @@ impl Engine {
 
             // Design ------------------------------------------------------
             "design.methods" => Ok(serde_json::to_value(design::methods(&self.project)).unwrap()),
+            "design.goals" => Ok(design::recommend::goals()),
+            "design.recommend" => {
+                let budget = match a.get("budget") {
+                    None | Some(Json::Null) => None,
+                    Some(v) => match v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())) {
+                        Some(0) => None,
+                        Some(b) => Some(b as usize),
+                        None if v.as_str().is_some_and(|s| s.trim().is_empty()) => None,
+                        None => return Err("'budget' must be a number of runs".into()),
+                    },
+                };
+                let (recs, notes) = design::recommend::recommend(&self.project, arg_str(a, "goal")?, budget)?;
+                Ok(json!({ "recommendations": recs, "notes": notes }))
+            }
             "design.preview" => {
                 let method = arg_str(a, "method")?;
                 let opts = a.get("options").and_then(|v| v.as_object()).cloned().unwrap_or_default();
@@ -1713,10 +1727,14 @@ impl Engine {
         let mut t = Table::new(&["Response", "Mean", "SD", "2.5%", "Median", "97.5%", "Outside limits (%)"], &[false, true, true, true, true, true, true]);
         let mut plots = Vec::new();
         let mut outside_any = vec![false; sim.runs];
+        // Mean and SD of the finite values; the quantiles keep infinite ones
+        // (a run beyond the pole of an inverse transform), the histogram
+        // shows the finite ones.
         let summary = |v: &[f64]| {
-            let mut f: Vec<f64> = v.iter().cloned().filter(|x| x.is_finite()).collect();
-            f.sort_by(f64::total_cmp);
-            let q = |pr: f64| crate::uncertainty::quantile_sorted(&f, pr);
+            let mut all: Vec<f64> = v.iter().cloned().filter(|x| !x.is_nan()).collect();
+            all.sort_by(f64::total_cmp);
+            let f: Vec<f64> = all.iter().cloned().filter(|x| x.is_finite()).collect();
+            let q = |pr: f64| crate::uncertainty::quantile_sorted(&all, pr);
             (crate::stats::mean(&f), crate::stats::std_dev(&f), q(0.025), q(0.5), q(0.975), f)
         };
         for (k, m) in prob.models.iter().enumerate() {
@@ -2273,6 +2291,19 @@ pub fn apply_design(p: &mut Project, g: &Generated, replace: bool, randomize_ord
     if replace {
         p.runs.clear();
         p.models.clear();
+    }
+    // Groups of variance-component designs: the level lists of the random
+    // factors (labels already in use stay when runs are added).
+    for (fi, levels) in &g.levels {
+        if let Some(f) = p.factors.get_mut(*fi) {
+            let mut lv: Vec<String> = if replace { Vec::new() } else { f.cat_levels().to_vec() };
+            for l in levels {
+                if !lv.contains(l) {
+                    lv.push(l.clone());
+                }
+            }
+            f.kind = FactorKind::Categorical { levels: lv };
+        }
     }
     // New blocks after the existing ones (augmentation): the block factor
     // gains a level per new block, and without a block factor the existing

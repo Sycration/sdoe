@@ -63,8 +63,9 @@ fn even_power_rejects_negative_y_and_odd_power_keeps_sign() {
     assert!(Transform::Power(1.5).apply(-1.0).is_nan());
     let back = Transform::Power(3.0).inverse(-8.0);
     assert!((back + 2.0).abs() < 1e-12, "{back}");
-    let back = Transform::Power(-1.0).inverse(-0.5);
-    assert!((back + 2.0).abs() < 1e-12, "{back}");
+    // Negative powers take positive responses: z <= 0 lies beyond them.
+    assert_eq!(Transform::Power(-1.0).inverse(-0.5), f64::INFINITY);
+    assert_eq!(Transform::Power(-1.0).inverse(0.5), 2.0);
 }
 
 #[test]

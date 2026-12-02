@@ -1,16 +1,22 @@
 //! Experimental design generators.
 
 pub mod augment;
+pub mod covering;
 pub mod evaluate;
 pub mod factorial;
+pub mod filling;
 pub mod mixture;
+pub mod oarray;
 pub mod optimal;
 pub mod power;
+pub mod recommend;
 pub mod rsm;
 pub mod screening;
 pub mod splitplot;
+pub mod sobol_table;
 pub mod space;
 pub mod taguchi;
+pub mod vc;
 pub mod vertices;
 
 use crate::model::terms::Term;
@@ -45,6 +51,9 @@ pub struct Generated {
     pub model: Vec<Term>,
     /// Runs that already exist in the project and stay as they are (augmentation).
     pub keeps_existing: bool,
+    /// New level lists of categorical factors (factor index, levels), set
+    /// when the design is applied (the groups of variance-component designs).
+    pub levels: Vec<(usize, Vec<String>)>,
     /// Number of new blocks the runs form after the existing blocks
     /// (`GenRun::block` counts from 0 within them); 0 for designs that set
     /// the blocks themselves.
@@ -403,6 +412,34 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         reason: r,
     });
 
+    let (a, r) = avail(k >= 2 && mix.is_empty(), "Requires at least 2 factors and no mixture components.");
+    out.push(MethodSpec {
+        id: "orthogonal_array",
+        name: "Orthogonal array",
+        group: "Screening",
+        description: "Strength-2 orthogonal array for any mix of level counts: every pair of factors holds each combination of their levels equally often.".into(),
+        options: vec![
+            OptSpec::int("levels", "Levels per continuous factor", 2, 2, 13, ""),
+            OptSpec::int("replicates", "Replicates", 1, 1, 20, ""),
+        ],
+        available: a,
+        reason: r,
+    });
+
+    let (a, r) = avail(k >= 2 && mix.is_empty(), "Requires at least 2 factors and no mixture components.");
+    out.push(MethodSpec {
+        id: "covering_array",
+        name: "Covering array",
+        group: "Screening",
+        description: "Configuration and software testing: every combination of the levels of any t factors appears in at least one run.".into(),
+        options: vec![
+            OptSpec::int("strength", "Strength", 2, 2, 6, "Number of factors whose level combinations are all covered"),
+            OptSpec::int("levels", "Levels per continuous factor", 2, 2, 10, ""),
+        ],
+        available: a,
+        reason: r,
+    });
+
     let dsd_ok = k >= 3 && mix.is_empty() && dn.iter().all(|&i| !matches!(p.factors[i].kind, FactorKind::Categorical { .. }));
     let (a, r) = avail(dsd_ok, "Requires at least 3 continuous or discrete factors and no categorical factors.");
     out.push(MethodSpec {
@@ -468,6 +505,8 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
             "",
         ),
         OptSpec::text("formula", "Custom formula", "", "e.g. (A+B+C)^2 + A^2").when("model", "custom"),
+        OptSpec::text("potential", "Potential terms", "", "Bayesian D-optimal design: terms that may matter, e.g. A*B + A*C or (A+B+C)^2; the runs may be fewer than all terms").when("criterion", "D"),
+        OptSpec::float("tau", "Prior SD of potential terms", 1.0, "Smaller values give the potential terms less weight").when("criterion", "D"),
         OptSpec::int("runs", "Runs (0 = model terms + 6)", 0, 0, 1000, ""),
         OptSpec::boolean("augment", "Augment existing runs", false, "Keeps the current runs and adds new runs that complement them"),
         OptSpec::int("starts", "Random starts", 20, 1, 500, ""),
@@ -533,6 +572,25 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         reason: r,
     });
 
+    let rf = vc::random_factors(p);
+    let (a, r) = avail(!rf.is_empty(), "Requires random factors: categorical factors with the role Whole plot or Block.");
+    let mut vc_opts = vec![
+        OptSpec::choice("structure", "Structure", "nested", &[("nested", "Nested (each within the one before)"), ("crossed", "Crossed (every combination)")], ""),
+        OptSpec::int("replicates", "Replicates per cell", 2, 1, 100, "Measurements of each innermost group"),
+    ];
+    for &f in &rf {
+        vc_opts.push(OptSpec::int(&format!("levels_{}", p.factors[f].id), &format!("{} groups", p.factors[f].name), p.factors[f].level_count().max(2) as i64, 1, 1000, "Nested: groups within each group of the factor before"));
+    }
+    out.push(MethodSpec {
+        id: "variance_components",
+        name: "Variance components",
+        group: "Split plot",
+        description: "Balanced nested or crossed layout of random factors (e.g. batches, samples within batches, replicate tests) to estimate their variance components.".into(),
+        options: vc_opts,
+        available: a,
+        reason: r,
+    });
+
     let (a, r) = avail(!dn.is_empty() && mix.is_empty(), "Requires controlled or noise factors.");
     out.push(MethodSpec {
         id: "lhs",
@@ -546,6 +604,47 @@ pub fn methods(p: &Project) -> Vec<MethodSpec> {
         ],
         available: a,
         reason: r,
+    });
+
+    let (a, r) = avail(!dn.is_empty() && mix.is_empty(), "Requires controlled or noise factors and no mixture components.");
+    out.push(MethodSpec {
+        id: "uniform",
+        name: "Uniform",
+        group: "Space filling",
+        description: "Latin hypercube with the smallest centred L2 discrepancy found: the runs cover the region evenly in every projection.".into(),
+        options: vec![
+            OptSpec::int("runs", "Runs", (10 * k.max(1)) as i64, 2, 2000, ""),
+            OptSpec::int("iterations", "Exchange steps", 20_000, 0, 2_000_000, ""),
+            OptSpec::int("seed", "Seed", 1, 0, 1_000_000_000, ""),
+        ],
+        available: a,
+        reason: r.clone(),
+    });
+    out.push(MethodSpec {
+        id: "sequence",
+        name: "Sobol or Halton sequence",
+        group: "Space filling",
+        description: "Low-discrepancy sequence: deterministic points that fill the region evenly and can be extended run by run.".into(),
+        options: vec![
+            OptSpec::choice("sequence", "Sequence", "sobol", &[("sobol", "Sobol"), ("halton", "Halton")], ""),
+            OptSpec::int("runs", "Runs", 16, 2, 100_000, "A Sobol sequence is best balanced for a power of 2"),
+            OptSpec::int("skip", "Skip points", 0, 0, 1_000_000, "Points left out at the start of the sequence, e.g. to continue an earlier design"),
+        ],
+        available: a,
+        reason: r,
+    });
+    let (a2, r2) = avail(!d.is_empty(), "Requires controlled or noise factors.");
+    out.push(MethodSpec {
+        id: "fff",
+        name: "Fast flexible filling",
+        group: "Space filling",
+        description: "Cluster centres of a large sample of the region: fills constrained regions and handles categorical factors and mixture components.".into(),
+        options: vec![
+            OptSpec::int("runs", "Runs", (10 * k.max(1)) as i64, 2, 2000, ""),
+            OptSpec::int("seed", "Seed", 1, 0, 1_000_000_000, ""),
+        ],
+        available: a2,
+        reason: r2,
     });
 
     let (a, r) = avail(mix.len() >= 2, "Requires at least 2 mixture components.");
@@ -775,12 +874,18 @@ pub fn generate(p: &Project, method: &str, opts: &Map<String, Json>) -> Result<G
         "full_factorial" => factorial::full_factorial(p, &o),
         "fractional_factorial" => factorial::fractional(p, &o),
         "plackett_burman" => screening::plackett_burman(p, &o),
+        "orthogonal_array" => oarray::generate(p, &o),
+        "covering_array" => covering::generate(p, &o),
         "dsd" => screening::definitive_screening(p, &o),
         "ccd" => rsm::ccd(p, &o),
         "box_behnken" => rsm::box_behnken(p, &o),
         "optimal" => optimal::generate(p, &o),
         "split_plot" => splitplot::generate(p, &o),
+        "variance_components" => vc::generate(p, &o),
         "lhs" => space::latin_hypercube(p, &o),
+        "uniform" => filling::uniform(p, &o),
+        "sequence" => filling::sequence(p, &o),
+        "fff" => filling::fast_flexible(p, &o),
         "simplex_lattice" => mixture::lattice(p, &o),
         "simplex_centroid" => mixture::centroid(p, &o),
         "taguchi" => taguchi::crossed(p, &o),
@@ -818,10 +923,10 @@ fn apply_constraints(p: &Project, method: &str, g: &mut Generated) -> Result<(),
     let dropped = total - g.runs.len();
     if g.runs.is_empty() {
         return Err(format!(
-            "every run of this design breaks the constraints ({total} runs); use an optimal or extreme vertices design, which are built inside the constrained region"
+            "every run of this design breaks the constraints ({total} runs); use an optimal, extreme vertices or fast flexible filling design, which are built inside the constrained region"
         ));
     }
-    if dropped > 0 && method == "extreme_vertices" {
+    if dropped > 0 && matches!(method, "extreme_vertices" | "fff") {
         g.notes.push(format!(
             "{dropped} of the {total} points break constraints that the vertices do not follow (linear constraints with discrete factors, excluded combinations with several comparisons) and were left out."
         ));
@@ -829,7 +934,7 @@ fn apply_constraints(p: &Project, method: &str, g: &mut Generated) -> Result<(),
         g.notes.push(format!(
             "{dropped} of the {total} runs break the constraints and were left out, so the design loses its balance; optimal and extreme vertices designs are built inside the constrained region."
         ));
-    } else if !matches!(method, "optimal" | "extreme_vertices") {
+    } else if !matches!(method, "optimal" | "extreme_vertices" | "fff") {
         g.notes.push("Every run satisfies the constraints.".into());
     }
     Ok(())

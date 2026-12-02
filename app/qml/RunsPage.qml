@@ -120,6 +120,10 @@ Item {
     }
 
     NextRunDialog { id: nextRun }
+    // Opens the Next run dialog, optionally with a suggestion (the
+    // screenshot tour).
+    function openNextRun(suggest) { nextRun.open(); if (suggest) nextRun.suggest() }
+    function closeDialogs() { nextRun.close() }
 
     Dialog {
         id: sortDialog

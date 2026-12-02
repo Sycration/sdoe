@@ -422,8 +422,10 @@ Where a factor does not apply:
 |---|---|---|
 | `design.methods` | — | Method catalogue for the current factors (see below). |
 | `design.preview` | `method`, `options` (object, see below) | `{runs, blocks, notes, table, model, augment}`. The preview is kept for `design.apply` and `evaluate.run`. `model`: formula of the model the design supports. `augment`: the design adds to the existing runs. |
-| `design.apply` | `mode`: `replace` (default) or `append`; `randomize` (default true); `seed` (optional) | Writes the previewed runs. `replace` also clears the runs and models; augmenting designs always append. Blocked designs create or update a categorical *Block* factor; split-plot designs create a categorical *Whole plot* factor (role Whole plot) or add levels to it, and randomise the order of the whole plots and of the runs within each. Returns `{runs}`. |
+| `design.apply` | `mode`: `replace` (default) or `append`; `randomize` (default true); `seed` (optional) | Writes the previewed runs. `replace` also clears the runs and models; augmenting designs always append. Blocked designs create or update a categorical *Block* factor; split-plot designs create a categorical *Whole plot* factor (role Whole plot) or add levels to it, and randomise the order of the whole plots and of the runs within each. Variance-component designs replace the levels of their random factors with the group labels 1, 2, …. Returns `{runs}`. |
 | `design.next_run` | `env`: point with the current environmental values; `mode`: `info` (default) or `best`; `formula` (mode `info`, optional) | `{table, values, predictions}`. `info`: settings with the largest prediction variance for the model (default: the model of the first response). `best`: optimum desirability for the current environment. `values`: `{factor_id: text}`. `predictions`: text lines with the predicted responses and 95% prediction intervals. |
+| `design.goals` | — | `[{key, label}]`: the goals of `design.recommend`: `screening`, `interactions`, `optimisation`, `mixture`, `robustness`, `space_filling`, `configuration`, `variance`. |
+| `design.recommend` | `goal`; `budget` (runs, optional; 0 or empty = none) | `{recommendations, notes}`. `recommendations`: `[{method, name, options, runs, reason, within_budget}]`, candidate designs for the goal and the current factors, best first, with the designs within the budget before the others. Each candidate is generated to give `runs`; `method` and `options` go to `design.preview` unchanged. With a budget, the run count of `optimal` designs and of space-filling designs is the budget; for `interactions`, a budget below the coefficients of the two-factor interaction model adds a Bayesian D-optimal design with the interactions as potential terms. Methods not available for the factors are left out. `notes`: what to add to the project for the goal (random factors, mixture components, noise factors), or that no design fits the budget. |
 | `design.add_run` | `values`: `{factor_id: text}`; `type` (point type, default `added`) | Adds a run. Returns `{row}`. |
 
 `design.methods` returns
@@ -433,7 +435,6 @@ explains why a method is not available. Each option is
 `float`, `bool`, `text` or `choice`, and `choices` as `[[value, label]]`.
 `when` (present only for conditional options) is `{key, value}`: the option
 applies only while option `key` has that value.
-Option values may be sent as JSON numbers, booleans or strings.
 Option values may be sent as JSON numbers, booleans or strings. An `int` option
 outside its `min`–`max` range is an error naming the option. Factors with fewer
 than 2 levels (categorical, discrete) or with low >= high (continuous, mixture)
@@ -478,6 +479,37 @@ runs. Available with at least 2 two-level factors and without mixture components
 |---|---|---|---|
 | `runs` | int | 0 | 0–96; 0 = smallest; otherwise a supported multiple of 4 |
 | `center_points` | int | 0 | 0–50 |
+
+### `orthogonal_array`: Orthogonal array
+
+Strength-2 orthogonal array for any mix of level counts: every pair of
+factors holds each combination of their levels equally often. For each
+prime p of the level counts, a Rao-Hamming array over GF(p^E) (for two
+levels only, a Hadamard array when smaller); the arrays of different primes
+are combined by their Kronecker product. With three-level factors, arrays
+of 3r runs from difference schemes D(r, r, 3) (r up to 108; e.g. L18, L36,
+L54) are also built, and the smaller array is used. Level counts must be products of
+the primes 2 to 13, and the array at most 100 000 runs. Continuous
+factors take `levels` equally spaced levels, discrete and categorical
+factors their own levels. Available with at least 2 factors and without
+mixture components.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `levels` | int | 2 | 2–13 levels per continuous factor |
+| `replicates` | int | 1 | 1–20 |
+
+### `covering_array`: Covering array
+
+Every combination of the levels of any `strength` factors appears in at
+least one run (IPOG construction, best of 25 seeded tries, redundant runs
+removed). For configuration and software testing; not balanced. Available
+with at least 2 factors and without mixture components.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `strength` | int | 2 | 2–6, at most the number of factors |
+| `levels` | int | 2 | 2–10 levels per continuous factor |
 
 ### `dsd`: Definitive screening
 
@@ -530,6 +562,8 @@ Conditional factors are taken into account. Available with controlled or noise f
 | `seed` | int | 1 | 0–1 000 000 000 |
 | `env_interactions` | bool | false | Only with environmental factors: adds environment × factor interactions |
 | `env_<factor id>` | text | `""` | Only with environmental factors: known or forecast values, one per run, separated by commas, spaces or new lines. With fewer values than runs, the values repeat in order. Environmental factors without values leave the design model. |
+| `potential` | text | `""` | Only with `criterion` = `D`: formula of potential terms for a Bayesian D-optimal design (DuMouchel and Jones), e.g. `A*B + A*C` or `(A+B+C)^2`. Terms of the model are dropped from it. The runs may be fewer than the model and potential coefficients together. |
+| `tau` | float | 1 | Only with `criterion` = `D`: prior standard deviation of the potential coefficients (> 0), relative to the scaled potential columns; the prior precision is 1/`tau`². |
 
 ### `split_plot`: Split-plot (optimal)
 
@@ -551,6 +585,23 @@ the preview table has a Whole plot column.
 | `starts` | int | 10 | 1–500 random starts |
 | `seed` | int | 1 | 0–1 000 000 000 |
 
+### `variance_components`: Variance components
+
+Balanced design for the random factors of the project (categorical factors
+with the role Whole plot or Block, in the order of the factor list,
+outermost first). Nested: each group of a factor lies within one group of
+the factor before; the groups get labels 1, 2, … across the whole design,
+so that the crossed random effects of the mixed model describe the
+nesting. Crossed: every combination of groups. `design.apply` replaces the
+levels of the random factors with the labels. Controlled and noise factors
+stay at the centre point. Available with random factors.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `structure` | choice | `nested` | `nested`, `crossed` |
+| `replicates` | int | 2 | 1–100 measurements of each innermost cell |
+| `levels_<factor id>` | int | number of levels of the factor | 1–1000; nested: groups within each group of the factor before |
+
 ### `lhs`: Latin hypercube
 
 Maximin space-filling design; discrete and categorical factors are balanced.
@@ -560,6 +611,51 @@ Available with controlled or noise factors and without mixture components.
 |---|---|---|---|
 | `runs` | int | 10 × number of factors | 2–5000 |
 | `iterations` | int | 2000 | 0–200 000 maximin iterations |
+| `seed` | int | 1 | 0–1 000 000 000 |
+
+### `uniform`: Uniform
+
+Latin hypercube with a small centred L2 discrepancy: from a random Latin
+hypercube, exchanges of two values within a column are accepted by
+threshold acceptance, and the design with the smallest discrepancy found
+is kept. Discrete and categorical factors take the level of the interval
+of their unit coordinate. Available with controlled or noise factors and
+without mixture components.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `runs` | int | 10 × number of factors | 2–2000 |
+| `iterations` | int | 20000 | 0–2 000 000 exchange steps |
+| `seed` | int | 1 | 0–1 000 000 000 |
+
+### `sequence`: Sobol or Halton sequence
+
+Points `skip` + 1 to `skip` + `runs` of an unscrambled low-discrepancy
+sequence, mapped from the unit cube to the factor ranges. Sobol: Joe-Kuo
+direction numbers in Gray-code order (the points of
+`scipy.stats.qmc.Sobol(d, scramble=False)`), at most 40 factors. Halton:
+radical inverses in the first primes (the points of
+`scipy.stats.qmc.Halton(d, scramble=False)`). Available with controlled or
+noise factors and without mixture components.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `sequence` | choice | `sobol` | `sobol`, `halton` |
+| `runs` | int | 16 | 2–100 000 |
+| `skip` | int | 0 | 0–1 000 000 points left out at the start |
+
+### `fff`: Fast flexible filling
+
+A sample of 100 × `runs` points of the region (at least 5000, at most
+40 000) that satisfy the constraints is grouped into `runs` clusters by
+k-means (k-means++ start; categorical factors add 1 to the squared distance
+when their levels differ), and each cluster contributes its point nearest
+to the cluster mean. Handles constraints, categorical factors and mixture
+components. Available with controlled or noise factors.
+
+| Option | Kind | Default | Range / choices |
+|---|---|---|---|
+| `runs` | int | 10 × number of factors | 2–2000 |
 | `seed` | int | 1 | 0–1 000 000 000 |
 
 ### `simplex_lattice`: Simplex lattice

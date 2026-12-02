@@ -1,0 +1,1033 @@
+{
+  "format": 1,
+  "title": "Web service: configuration test",
+  "notes": "Release test of a web service across its configuration options: operating system, database, cache, compression, TLS version, worker threads and logging level (3·3·2·3·2·3·3 = 972 combinations). Design: covering array of strength 3 (Design page, Covering array): every combination of the settings of any three options appears in at least one test run. For each run, the test suite reports the median response time; a failed run is noted. Analysis: main effects of the options on the response time, and the notes of failed runs to find the combination that fails. DATA ARE SIMULATED for this example: the response time depends on the database, cache, compression and worker threads (and debug logging), standard deviation 3 ms; runs with macOS and SQLite fail. Stored model: main effects.",
+  "factors": [
+    {
+      "id": 1,
+      "symbol": "A",
+      "name": "Operating system",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Linux",
+          "Windows",
+          "macOS"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 2,
+      "symbol": "B",
+      "name": "Database",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "PostgreSQL",
+          "MySQL",
+          "SQLite"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 3,
+      "symbol": "C",
+      "name": "Cache",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Off",
+          "On"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 4,
+      "symbol": "D",
+      "name": "Compression",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "None",
+          "gzip",
+          "Brotli"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 5,
+      "symbol": "E",
+      "name": "TLS",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "1.2",
+          "1.3"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 6,
+      "symbol": "F",
+      "name": "Worker threads",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "2",
+          "4",
+          "8"
+        ]
+      },
+      "role": "controlled"
+    },
+    {
+      "id": 7,
+      "symbol": "G",
+      "name": "Logging",
+      "units": "",
+      "kind": {
+        "type": "categorical",
+        "levels": [
+          "Errors",
+          "Info",
+          "Debug"
+        ]
+      },
+      "role": "controlled"
+    }
+  ],
+  "responses": [
+    {
+      "id": 8,
+      "name": "Response time",
+      "units": "ms",
+      "goal": "minimize",
+      "lower": 40.0,
+      "target": null,
+      "upper": 120.0,
+      "weight": 1.0,
+      "importance": 3.0
+    }
+  ],
+  "runs": [
+    {
+      "id": 9,
+      "std_order": 1,
+      "run_order": 1,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "None",
+        "5": "1.2",
+        "6": "8",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 65.8
+      },
+      "note": ""
+    },
+    {
+      "id": 10,
+      "std_order": 2,
+      "run_order": 2,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "PostgreSQL",
+        "3": "On",
+        "4": "gzip",
+        "5": "1.3",
+        "6": "2",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 73.3
+      },
+      "note": ""
+    },
+    {
+      "id": 11,
+      "std_order": 3,
+      "run_order": 3,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "4",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 82.5
+      },
+      "note": ""
+    },
+    {
+      "id": 12,
+      "std_order": 4,
+      "run_order": 4,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "MySQL",
+        "3": "On",
+        "4": "None",
+        "5": "1.2",
+        "6": "2",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 62.2
+      },
+      "note": ""
+    },
+    {
+      "id": 13,
+      "std_order": 5,
+      "run_order": 5,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "MySQL",
+        "3": "Off",
+        "4": "gzip",
+        "5": "1.3",
+        "6": "8",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 78.5
+      },
+      "note": ""
+    },
+    {
+      "id": 14,
+      "std_order": 6,
+      "run_order": 6,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "MySQL",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "2",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 65.9
+      },
+      "note": ""
+    },
+    {
+      "id": 15,
+      "std_order": 7,
+      "run_order": 7,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "SQLite",
+        "3": "Off",
+        "4": "None",
+        "5": "1.2",
+        "6": "4",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 102.6
+      },
+      "note": ""
+    },
+    {
+      "id": 16,
+      "std_order": 8,
+      "run_order": 8,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "SQLite",
+        "3": "Off",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "2",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 95.3
+      },
+      "note": ""
+    },
+    {
+      "id": 17,
+      "std_order": 9,
+      "run_order": 9,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "SQLite",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.2",
+        "6": "8",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 84.1
+      },
+      "note": ""
+    },
+    {
+      "id": 18,
+      "std_order": 10,
+      "run_order": 10,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "None",
+        "5": "1.3",
+        "6": "2",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 80.3
+      },
+      "note": ""
+    },
+    {
+      "id": 19,
+      "std_order": 11,
+      "run_order": 11,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "PostgreSQL",
+        "3": "On",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "8",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 49.1
+      },
+      "note": ""
+    },
+    {
+      "id": 20,
+      "std_order": 12,
+      "run_order": 12,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "PostgreSQL",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.2",
+        "6": "4",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 63.1
+      },
+      "note": ""
+    },
+    {
+      "id": 21,
+      "std_order": 13,
+      "run_order": 13,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "MySQL",
+        "3": "Off",
+        "4": "None",
+        "5": "1.3",
+        "6": "4",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 78.6
+      },
+      "note": ""
+    },
+    {
+      "id": 22,
+      "std_order": 14,
+      "run_order": 14,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "MySQL",
+        "3": "Off",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "2",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 98.3
+      },
+      "note": ""
+    },
+    {
+      "id": 23,
+      "std_order": 15,
+      "run_order": 15,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "MySQL",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "8",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 60.3
+      },
+      "note": ""
+    },
+    {
+      "id": 24,
+      "std_order": 16,
+      "run_order": 16,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "SQLite",
+        "3": "On",
+        "4": "None",
+        "5": "1.3",
+        "6": "8",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 66.1
+      },
+      "note": ""
+    },
+    {
+      "id": 25,
+      "std_order": 17,
+      "run_order": 17,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "SQLite",
+        "3": "On",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "4",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 76.6
+      },
+      "note": ""
+    },
+    {
+      "id": 26,
+      "std_order": 18,
+      "run_order": 18,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "SQLite",
+        "3": "Off",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "2",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 106.7
+      },
+      "note": ""
+    },
+    {
+      "id": 27,
+      "std_order": 19,
+      "run_order": 19,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "PostgreSQL",
+        "3": "On",
+        "4": "None",
+        "5": "1.3",
+        "6": "4",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 48.8
+      },
+      "note": ""
+    },
+    {
+      "id": 28,
+      "std_order": 20,
+      "run_order": 20,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "2",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 87.6
+      },
+      "note": ""
+    },
+    {
+      "id": 29,
+      "std_order": 21,
+      "run_order": 21,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "8",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 72.1
+      },
+      "note": ""
+    },
+    {
+      "id": 30,
+      "std_order": 22,
+      "run_order": 22,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "MySQL",
+        "3": "On",
+        "4": "None",
+        "5": "1.2",
+        "6": "8",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 63.4
+      },
+      "note": ""
+    },
+    {
+      "id": 31,
+      "std_order": 23,
+      "run_order": 23,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "MySQL",
+        "3": "On",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "4",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 50.5
+      },
+      "note": ""
+    },
+    {
+      "id": 32,
+      "std_order": 24,
+      "run_order": 24,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "MySQL",
+        "3": "Off",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "4",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 94.1
+      },
+      "note": ""
+    },
+    {
+      "id": 33,
+      "std_order": 25,
+      "run_order": 25,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "SQLite",
+        "3": "On",
+        "4": "None",
+        "5": "1.3",
+        "6": "2",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 78.1
+      },
+      "note": "Two tests failed: database locked"
+    },
+    {
+      "id": 34,
+      "std_order": 26,
+      "run_order": 26,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "SQLite",
+        "3": "Off",
+        "4": "gzip",
+        "5": "1.3",
+        "6": "8",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 94.5
+      },
+      "note": "Two tests failed: database locked"
+    },
+    {
+      "id": 35,
+      "std_order": 27,
+      "run_order": 27,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "SQLite",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.2",
+        "6": "4",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 74.2
+      },
+      "note": "Two tests failed: database locked"
+    },
+    {
+      "id": 36,
+      "std_order": 28,
+      "run_order": 28,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "PostgreSQL",
+        "3": "On",
+        "4": "gzip",
+        "5": "1.3",
+        "6": "4",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 51.8
+      },
+      "note": ""
+    },
+    {
+      "id": 37,
+      "std_order": 29,
+      "run_order": 29,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "MySQL",
+        "3": "Off",
+        "4": "gzip",
+        "5": "1.2",
+        "6": "4",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 86.0
+      },
+      "note": ""
+    },
+    {
+      "id": 38,
+      "std_order": 30,
+      "run_order": 30,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "Brotli",
+        "5": "1.2",
+        "6": "2",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 96.6
+      },
+      "note": ""
+    },
+    {
+      "id": 39,
+      "std_order": 31,
+      "run_order": 31,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "MySQL",
+        "3": "Off",
+        "4": "Brotli",
+        "5": "1.2",
+        "6": "2",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 92.5
+      },
+      "note": ""
+    },
+    {
+      "id": 40,
+      "std_order": 32,
+      "run_order": 32,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "MySQL",
+        "3": "On",
+        "4": "gzip",
+        "5": "1.3",
+        "6": "4",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 54.6
+      },
+      "note": ""
+    },
+    {
+      "id": 41,
+      "std_order": 33,
+      "run_order": 33,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "SQLite",
+        "3": "On",
+        "4": "None",
+        "5": "1.3",
+        "6": "2",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 84.9
+      },
+      "note": ""
+    },
+    {
+      "id": 42,
+      "std_order": 34,
+      "run_order": 34,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "MySQL",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.2",
+        "6": "8",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 55.5
+      },
+      "note": ""
+    },
+    {
+      "id": 43,
+      "std_order": 35,
+      "run_order": 35,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "macOS",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "None",
+        "5": "1.2",
+        "6": "8",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 69.4
+      },
+      "note": ""
+    },
+    {
+      "id": 44,
+      "std_order": 36,
+      "run_order": 36,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Windows",
+        "2": "PostgreSQL",
+        "3": "Off",
+        "4": "None",
+        "5": "1.2",
+        "6": "8",
+        "7": "Debug"
+      },
+      "responses": {
+        "8": 76.0
+      },
+      "note": ""
+    },
+    {
+      "id": 45,
+      "std_order": 37,
+      "run_order": 37,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "SQLite",
+        "3": "On",
+        "4": "Brotli",
+        "5": "1.3",
+        "6": "4",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 75.9
+      },
+      "note": ""
+    },
+    {
+      "id": 46,
+      "std_order": 38,
+      "run_order": 38,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "SQLite",
+        "3": "Off",
+        "4": "None",
+        "5": "1.3",
+        "6": "2",
+        "7": "Info"
+      },
+      "responses": {
+        "8": 98.9
+      },
+      "note": ""
+    },
+    {
+      "id": 47,
+      "std_order": 39,
+      "run_order": 39,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "SQLite",
+        "3": "Off",
+        "4": "None",
+        "5": "1.2",
+        "6": "8",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 90.1
+      },
+      "note": ""
+    },
+    {
+      "id": 48,
+      "std_order": 40,
+      "run_order": 40,
+      "point_type": "covering",
+      "status": "done",
+      "settings": {
+        "1": "Linux",
+        "2": "PostgreSQL",
+        "3": "On",
+        "4": "None",
+        "5": "1.3",
+        "6": "2",
+        "7": "Errors"
+      },
+      "responses": {
+        "8": 60.6
+      },
+      "note": ""
+    }
+  ],
+  "models": {
+    "8": {
+      "terms": [
+        [
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          [
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            4,
+            1
+          ]
+        ],
+        [
+          [
+            5,
+            1
+          ]
+        ],
+        [
+          [
+            6,
+            1
+          ]
+        ],
+        [
+          [
+            7,
+            1
+          ]
+        ]
+      ],
+      "transform": {
+        "type": "none"
+      }
+    }
+  },
+  "mixture_total": 1.0,
+  "design": {
+    "method": "Covering array",
+    "notes": [
+      "Covering array of strength 3: each of the 690 combinations of the levels of any 3 factors appears in at least one of the 40 runs (all combinations: 972).",
+      "A covering array is for finding combinations that fail (configuration and software testing), not for estimating effects: it is not balanced."
+    ],
+    "model": [
+      [
+        [
+          1,
+          1
+        ]
+      ],
+      [
+        [
+          2,
+          1
+        ]
+      ],
+      [
+        [
+          3,
+          1
+        ]
+      ],
+      [
+        [
+          4,
+          1
+        ]
+      ],
+      [
+        [
+          5,
+          1
+        ]
+      ],
+      [
+        [
+          6,
+          1
+        ]
+      ],
+      [
+        [
+          7,
+          1
+        ]
+      ]
+    ]
+  },
+  "optimize": {
+    "env": {},
+    "fixed": {}
+  },
+  "next_id": 49
+}

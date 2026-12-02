@@ -130,14 +130,23 @@ fn transform_parts(t: Transform, y: &str) -> (String, Option<String>, String, St
         Transform::Power(l) if l == 0.0 => ln(),
         Transform::Log10 => (format!("log10({y})"), Some(format!("log10(runs${y})")), "function(z) 10^z".into(), "base-10 logarithm".into()),
         Transform::Sqrt => (format!("sqrt({y})"), Some(format!("sqrt(runs${y})")), "function(z) pmax(z, 0)^2".into(), "square root".into()),
-        Transform::Inverse => (format!("I(1 / {y})"), Some(format!("1 / runs${y}")), "function(z) 1 / z".into(), "inverse".into()),
+        // As in sdoe: inverse and negative powers take positive responses,
+        // and z <= 0 lies beyond every response (Inf).
+        Transform::Inverse => (format!("I(1 / {y})"), Some(format!("ifelse(runs${y} > 0, 1 / runs${y}, NaN)")), "function(z) ifelse(z > 0, 1 / z, Inf)".into(), "inverse".into()),
         Transform::Power(l) => {
             let e = if l < 0.0 { format!("({})", num(l)) } else { num(l) };
-            // As in sdoe: z <= 0 gives the odd root for odd integer powers, 0 otherwise.
-            let neg = if power_is_odd(l) { format!("-(-z)^(1 / {e})") } else { "0".to_string() };
+            // As in sdoe: z <= 0 gives Inf for negative powers, the odd root
+            // for odd integer powers, 0 otherwise; the values allowed are
+            // y > 0 for negative powers, any y for odd ones, y >= 0 otherwise.
+            let neg = if l < 0.0 { "Inf".to_string() } else if power_is_odd(l) { format!("-(-z)^(1 / {e})") } else { "0".to_string() };
+            let ok = if l < 0.0 { Some(format!("runs${y} > 0")) } else if power_is_odd(l) { None } else { Some(format!("runs${y} >= 0")) };
+            let fwd = match ok {
+                Some(c) => format!("ifelse({c}, runs${y}^{e}, NaN)"),
+                None => format!("sign(runs${y}) * abs(runs${y})^{e}"),
+            };
             (
                 format!("I({y}^{e})"),
-                Some(format!("runs${y}^{e}")),
+                Some(fwd),
                 format!("function(z) ifelse(z > 0, z^(1 / {e}), {neg})"),
                 format!("power {}", num(l)),
             )
@@ -692,17 +701,9 @@ analyse <- function(fit, at, inverse = identity, mixture = character(), points =
 
   conf <- predict(fit, at, interval = "confidence")
   pred <- predict(fit, at, interval = "prediction")
-  # Back-transformed interval; with a pole at 0 (`pole`) an interval that
-  # contains 0 is unbounded (`odd`: negative values map to negative ones).
-  back <- function(lo, hi) {
-    if (pole && lo <= 0 && hi >= 0) {
-      upper <- if (hi > 0) Inf else inverse(lo)
-      lower <- if (lo < 0 && odd) -Inf else if (odd) inverse(hi) else 0
-      c(min(lower, upper), upper)
-    } else {
-      range(inverse(c(lo, hi)))
-    }
-  }
+  # Back-transformed interval: the inverse is monotone (with a pole at 0,
+  # z <= 0 maps to Inf, so an interval that contains 0 has no upper end).
+  back <- function(lo, hi) range(inverse(c(lo, hi)))
   prediction <- c(y = unname(inverse(conf[1, "fit"])), ci = back(conf[1, 2], conf[1, 3]),
                   pi = back(pred[1, 2], pred[1, 3]))
   if (!is.null(goal)) {
@@ -903,6 +904,8 @@ analyse_mixed <- function(fit, random, at, inverse = identity, goal = NULL, fold
   }
   b <- nlme::fixef(fit)
   ftest <- function(cols) {
+    # No columns (an intercept-only model, e.g. a variance-component study).
+    if (length(cols) == 0) return(c(df = 0, den_df = NA, F = NA, p = NA))
     M <- C[cols, cols, drop = FALSE]
     ev <- eigen(M, symmetric = TRUE)
     keep <- ev$values > 1e-12 * max(abs(ev$values))
