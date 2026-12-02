@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Nitro group hydrogenation: screening of eight variables",
   "notes": "Screening study for the hydrogenation of 4-chloro-2-nitrotoluene to the corresponding aniline in a parallel pressure reactor block. Each run is one reactor of the block. Eight process variables are screened with a Plackett-Burman design of 12 runs (the smallest design for eight factors) without centre points, in randomised order: catalyst (Pd/C or Pt/C) and solvent (methanol or ethyl acetate) with two levels each, hydrogen pressure, temperature, catalyst loading, agitation, substrate concentration and reaction time. Conversion is measured by HPLC at the end of the run; the hydrodechlorinated by-product (o-toluidine) is reported as HPLC area %, since it is difficult to purge downstream. The aim is to identify the few variables with a large effect on conversion and dechlorination before a response surface study; only main effects can be estimated.",
   "factors": [

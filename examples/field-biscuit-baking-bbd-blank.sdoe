@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Oat biscuit baking: crispness and acrylamide",
   "notes": "Recipe and bake optimisation for an oat biscuit made on a pilot line. Each run is one tray of 24 biscuits baked in a deck oven (27 trays over 9 production days, 3 trays per day in random order). Four controlled factors are varied on three levels in a Box-Behnken design with 3 centre trays: oven temperature, bake time, sugar content (percent of flour weight) and asparaginase dose (an enzyme added to the dough to lower free asparagine, the precursor of acrylamide). The relative humidity of the production hall cannot be set; it is logged at the oven entrance (data logger, 5 min mean over the tray's bake) and recorded for every tray as an environmental factor, because humidity changes the dough hydration and the surface drying. Responses: crispness as the breaking force of a three-point bend test on 10 biscuits (N, mean), where a target of 28 N matches the product reference, and acrylamide (LC-MS/MS on a pooled sample from the tray, µg/kg), where the EU benchmark level for biscuits is 350 µg/kg. Record per tray: the logged humidity, breaking force, acrylamide and any oven problem in the run note. Goal: breaking force on target with acrylamide as low as possible, and a choice of settings for the typical hall humidity of 55 %.",
   "factors": [

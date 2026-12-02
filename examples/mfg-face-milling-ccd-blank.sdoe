@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Face milling of 42CrMo4: surface roughness and spindle power",
   "notes": "Face milling of quenched and tempered 42CrMo4 (approx. 300 HB) blocks on a 5-axis machining centre with a Ø50 mm face mill, 4 coated carbide inserts, emulsion coolant. Each run machines one 200 mm long pass. Flank wear VB of the leading insert is measured with a tool microscope before each run and recorded as an environmental factor; the insert set is replaced when VB exceeds 0.25 mm (see run notes). Ra is the mean of three profilometer traces across the feed marks (λc = 0.8 mm); spindle power is the mean cutting power from the spindle drive minus the idle power at the same speed.\n\nPlan: a rotatable central composite design in the four machining parameters. The ranges entered are the factorial levels; the axial runs lie beyond them (α = 2), at 120 to 280 m/min, 0.06 to 0.14 mm per tooth, 0.5 to 2.5 mm depth and 10 to 90 % engagement, which are all within what the machine and tool allow. Measure the flank wear before each run.",
   "factors": [

@@ -1123,11 +1123,11 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
 
 ## Project file format
 
-`project.save` produces JSON (format version 1):
+`project.save` produces JSON (format version 2):
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "title": "Frozen samples",
   "notes": "",
   "factors": [
@@ -1197,6 +1197,8 @@ Heatmap {nx, ny, x0, x1, y0, y1, values, vmin, vmax, diverging,
   `exclude` with `clauses` in the form of `condition`.
 - Top-level fields other than `format` and `next_id` may be left out and
   take their defaults.
-- A format above 1 is an error (`the project was saved by a newer
+- Format 1 files (saved by versions before 0.3.0) open unchanged: the
+  fields added in format 2 take their defaults, and the project is saved as
+  format 2. A format above 2 is an error (`the project was saved by a newer
   version`), and so is a constraint that refers to a missing factor or fails
   the checks above.

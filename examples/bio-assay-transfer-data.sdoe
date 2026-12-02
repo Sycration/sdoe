@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Potency assay transfer: equivalence of two sites",
   "notes": "Before the receiving site releases batches, the transfer protocol requires equivalent results: the difference of the mean potency (Receiving − Sending) within ±3 % (two one-sided tests, α = 0.05). Each site tests 12 samples of one homogeneous lot, alternating. Quality page: Equivalence test of Potency by Site, margins −3 and 3; Tolerance interval of Potency (90 % of results, 95 % confidence) against the release limits 90 to 110 %. DATA ARE SIMULATED for this example: the receiving site reads 0.9 % higher, with an SD of 1.6 % at both sites.",
   "factors": [

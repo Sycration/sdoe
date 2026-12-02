@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Enzyme assay conditions: factorial, then axial points",
   "notes": "Optimisation of a colorimetric assay of a hydrolase in 96-well plates. One run is one well read at 405 nm after 20 min; the activity comes from the slope of the absorbance. Three factors: pH, incubation temperature and substrate concentration. Stage 1: the 2^3 factorial with 3 center points (11 runs) for the two-factor-interaction model; the center points give 2 pure-error df and a check for curvature. Evaluate page, Sample size… at Effect / σ = 3: the 11 runs give 88.0 % lowest power, and 11 runs reach 80 %. Stage 2, if the center points show curvature: axial and center points (Design page, Augment group, Axial and center points, orthogonal blocking) on a second plate, for a quadratic model. Record for each well: activity (U/mL).",
   "factors": [

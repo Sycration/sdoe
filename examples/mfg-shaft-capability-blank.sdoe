@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Turned shaft: capability and control of the bearing seat diameter",
   "notes": "A turning cell makes shafts with a bearing seat of 25.00 ± 0.03 mm. Every hour, the operator measures the last 5 shafts with a micrometer (subgroup of 5, in run order). Quality page: Process capability of Diameter with subgroups by Subgroup and the specification limits 24.97 and 25.03; Control chart X̄ and R by Subgroup, Western Electric tests.",
   "factors": [

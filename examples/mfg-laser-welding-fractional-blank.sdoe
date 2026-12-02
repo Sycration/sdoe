@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Fibre laser welding of 6082-T6 butt joints: fractional factorial",
   "notes": "Study of autogenous fibre laser welding of 6 mm 6082-T6 aluminium butt joints welded from one side with partial penetration (6 kW fibre laser, Ø0.3 mm fibre, 200 mm welds, coupons cleaned and degreased within 4 h before welding). Each run is one weld. Joint gap is measured with feeler gauges at three positions per coupon and the ambient humidity in the cell is read from the logger at the start of each weld; both are recorded as environmental factors. Penetration and porosity come from one metallographic cross-section at mid-length, tensile strength from two transverse specimens per weld (ISO 4136); the top bead width is recorded for information. The aim is a penetration of 3.0 to 3.6 mm with low porosity and a high strength.\n\nPlan: a resolution V fractional factorial in the six controlled factors (32 welds). Main effects and all two-factor interactions are estimable and are not aliased with each other. Measure the joint gap and read the humidity for each weld, and enter both before analysing.",
   "factors": [

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Tablet press: weight uniformity",
   "notes": "Settings of a rotary tablet press for a 250 mg tablet. The weight of a tablet depends on how evenly the dies fill: at a high turret speed the dies have less time to fill and the weight varies more; a faster feed frame fills them more evenly. Factors: turret speed, feed frame speed and compression force. Design: 3-level full factorial in two replicates (54 runs), randomised. For each run, weigh one tablet taken after the press has settled and measure its breaking force (hardness). Analysis: a model for the mean weight and a variance model for the log of its variance (Analysis page, Variance model), so that the optimiser can choose settings whose tablets stay within 247 to 253 mg, not only settings whose mean weight is on target (Optimize page, Maximize probability of meeting all goals).",
   "factors": [

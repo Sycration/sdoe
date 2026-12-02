@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Silicone sealant: constrained mixture with cure temperature",
   "notes": "Formulation of a one-part silicone sealant: a polymer, a filler and a plasticiser in mass fractions that add up to 1, cured at a temperature between 20 and 60 °C. One run is one batch of 500 g, cured as test sheets for 7 days. The region is constrained: besides the component bounds (polymer 0.40 to 0.80, filler 0.10 to 0.45, plasticiser 0.05 to 0.30), filler and plasticiser together stay at or below 0.5 (extrusion), and the filler may exceed twice the plasticiser by at most 0.2 (Filler - 2*Plasticiser >= -0.2, against brittle sheets). Design: I-optimal, 18 runs, for the Scheffé quadratic model with the linear blending terms crossed with the cure temperature (A*D + B*D; C*D follows from the mixture total). Every run lies inside the constrained region (Setup page, Constraints); the average prediction variance over that region is 0.23634. Record for each batch: hardness (Shore A, target 30) and elongation at break (%).",
   "factors": [

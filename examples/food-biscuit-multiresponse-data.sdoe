@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Biscuit recipe: texture, spread and liking",
   "notes": "Biscuit recipe: butter (40 to 80 g), sugar (30 to 70 g) and baking time (9 to 15 min) per batch of 200 g flour. Design: face-centred central composite design with 4 centre points (Design page, Central composite, axial distance Face-centered); 18 batches in random order. Responses: hardness of the biscuit (N, texture analyser), crispness (panel score 1 to 9), spread (diameter in mm after baking) and overall liking (panel score 1 to 9). The four responses depend on each other: harder biscuits are crisper, and liking follows texture and sugar. Analysis: Analysis page, All responses: the summary of the four models, the principal components of the responses, PLS of the responses on the quadratic model, and MANOVA of its terms. DATA ARE SIMULATED for this example: hardness and crispness share one texture effect of time, sugar and butter; spread follows butter and sugar; liking follows crispness with an optimum in sugar and time. Stored models: quadratic.",
   "factors": [

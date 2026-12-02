@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Heat sink: simulated peak temperature",
   "notes": "Computer experiment with a thermal simulation of a finned heat sink: fin height (10 to 40 mm), fin spacing (2 to 8 mm) and air velocity (0.5 to 4 m/s); response the peak temperature of the chip (°C). Design: uniform design of 24 runs (Design page, Uniform), since the simulation is deterministic and its response is smooth but of unknown form. Analysis: Analysis page, Model, Gaussian process, Matérn 5/2 correlation (stored): the predictor interpolates the runs; the leave-one-out predictions show how well it predicts new settings. Optimize page: the settings of lowest temperature. DATA ARE SIMULATED for this example by a smooth formula standing in for the thermal simulation (no noise).",
   "factors": [

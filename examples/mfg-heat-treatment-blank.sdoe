@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Quench and temper of 42CrMo4 shafts",
   "notes": "Hardening and tempering study on Ø40 mm 42CrMo4 shafts in a sealed-quench furnace. Each run is one shaft. The austenitising temperature, soak time, quench medium, tempering temperature and tempering time are varied over wide ranges, so the design fills the space instead of fixing a few levels. The quench bath temperature drifts with the load sequence (the bath warms with each quench until it is cooled) and is recorded for each shaft as an environmental factor. Hardness is measured at mid-radius (HRC, mean of five indents), impact energy with Charpy V specimens at -20 °C (mean of three), distortion as total runout between centres.\n\nPlan: a Latin hypercube design of 50 shafts (ten per controlled factor, the default in the Design page), a maximin arrangement; the discrete and categorical factors are balanced over their levels. Measure the bath temperature at the moment of the quench and enter it with the three responses.",
   "factors": [

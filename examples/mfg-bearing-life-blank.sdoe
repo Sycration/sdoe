@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Bearing life: accelerated test with censored units",
   "notes": "48 bearings run on 8 test rigs at three radial loads (2, 4 and 6 kN) with two lubricants, 8 bearings per combination. The test stops at 3000 h; bearings still running then are censored (Status 0; Status 1 for a failure). Quality page: Life data of Life with Status, Weibull distribution, terms A + B (an accelerated life model), percentiles 10 and 50; then without terms, with a condition such as A == 2, for one setting.",
   "factors": [

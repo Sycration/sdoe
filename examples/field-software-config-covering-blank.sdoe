@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Web service: configuration test",
   "notes": "Release test of a web service across its configuration options: operating system, database, cache, compression, TLS version, worker threads and logging level (3·3·2·3·2·3·3 = 972 combinations). Design: covering array of strength 3 (Design page, Covering array): every combination of the settings of any three options appears in at least one test run. For each run, the test suite reports the median response time; a failed run is noted. Analysis: main effects of the options on the response time, and the notes of failed runs to find the combination that fails.",
   "factors": [

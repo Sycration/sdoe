@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Flow reactor: Bayesian optimisation of the yield",
   "notes": "Each run of a flow reactor takes half a day of material and analysis, so the yield is optimised with as few runs as possible: temperature (60 to 140 °C), residence time (2 to 20 min) and catalyst loading (0.5 to 5 mol%). Design: 10 points of a Sobol sequence (Design page, Sobol or Halton sequence) to start, then runs proposed one or a few at a time by expected improvement (Runs page, Next run…, Expected improvement), each run done before the next proposal. Models: Yield, Gaussian process with Matérn 5/2 correlation (the surrogate); Cost (EUR/kg, from the catalyst, time and energy), linear. Optimize page: Pareto front of yield against cost. DATA ARE SIMULATED for this example: the yield has its maximum of 91 % near 112 °C, 9 min and 2.2 mol%; runs 11 to 16 are the proposals of expected improvement, in order.",
   "factors": [

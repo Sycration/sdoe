@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Potency assay: sources of variation",
   "notes": "How much of the variation of a potency assay comes from the production batch, from the vial within a batch, and from the assay itself? Design: nested variance-component design (Design page, Variance components): 6 batches, 3 vials from each batch, 2 assays of each vial; 36 assays in random order. Batch and Vial are random factors (role Whole plot); the vials are numbered 1 to 18 across the batches, so that each vial belongs to one batch. Analysis: the mean model is the intercept only, and the mixed model estimates the variance of batches, vials and assays (REML). DATA ARE SIMULATED for this example: mean 99.5 %, standard deviation 1.6 between batches, 0.8 between vials of a batch and 0.6 between assays of a vial.",
   "factors": [

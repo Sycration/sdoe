@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Enzyme kinetics: Michaelis-Menten parameters",
   "notes": "Initial rate of an enzyme reaction against the substrate concentration (0 to 50 mM), to estimate the maximum rate Vmax and the Michaelis constant Km of the Michaelis-Menten model Rate = Vmax · S / (Km + S). Design: locally D-optimal design for that model at the guesses Vmax = 12 µmol/min and Km = 6 mM (Design page, Optimal (nonlinear model)), 8 runs: 4 at the highest concentration and 4 at Km · Smax / (2 Km + Smax) = 4.84 mM. Analysis: Analysis page, Model, Nonlinear model (stored): the estimates with standard errors and profile-likelihood intervals.",
   "factors": [

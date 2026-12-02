@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Data centre chilled-water setpoint log",
   "notes": "Operating log of an 800 kW data hall with chillers, a waterside economizer and computer-room air handlers (CRAH). Each run is one day: the chilled-water supply setpoint and CRAH fan speed the operators chose, the daily mean outdoor wet-bulb temperature and the mean IT load. PUE is the daily facility energy divided by IT energy; the inlet column is the highest 15-minute rack inlet temperature of the day (limit 27 °C). The settings are not designed; the operators change them by judgement, often lowering the setpoint on warm days, so settings and weather are correlated.\n\nThis file holds the factors and responses with no runs, because an observational log has no design to plan. To log a day, add a run in the Design page (Add run) with the setpoint and fan speed the operators used, the day's wet-bulb temperature and IT load, and the date in the run note; enter PUE and the maximum rack inlet temperature when the day has ended and set the run to Done. After about ten days, use Next run with today's wet-bulb forecast and IT load to choose an informative or the best predicted setting for the next day, then add the result to the table.",
   "factors": [

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Set yoghurt fermentation",
   "notes": "Set-yoghurt process study in 500 mL cups filled from one vat per batch of runs. One run is one cup: starter culture, inoculation rate, incubation temperature and milk solids-non-fat are the factors; the protein content of each milk batch is measured (mid-infrared analyser) before inoculation and recorded as an environmental factor. Design: full factorial with 2 levels per factor and 3 centre points (the culture cycles through its levels; the incubation temperature of the centre points is 42 °C), in random order. Fermentation ends at pH 4.6; gel firmness (penetration test) and syneresis (whey separated by centrifuging) are measured after 24 h at 4 °C and acceptability by a consumer panel on a 9-point hedonic scale. A gel firmness of about 90 g is wanted; a softer yoghurt is judged thin, a firmer one pasty.",
   "factors": [

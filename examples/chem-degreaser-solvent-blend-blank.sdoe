@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Degreasing solvent blend: isopropanol, d-limonene and ethyl acetate",
   "notes": "Choice of a solvent blend for the final degreasing of machined aluminium housings before bonding, in a maintenance workshop. The blend is made of isopropanol, d-limonene and ethyl acetate; the three mass fractions add up to 1 and any single solvent is allowed. Phase 1 is a simplex centroid design with axial check blends: 3 pure solvents, 3 equal binary blends, the 3-solvent centroid and 3 axial blends, 10 blends in all, each made up once (200 g, mixed 10 min). It supports the special cubic model, which has a term for the three-solvent blend. Drying time: 0.5 mL of blend on a clean 50 mm x 50 mm aluminium coupon at 23 degrees C and 50 % RH, time until the surface is visibly dry (stopwatch, seconds). Kauri-butanol value (solvency) is determined by titration according to the standard method; a value of about 70 dissolves the machining oil without attacking the anodised coating. Goals: dry as fast as possible (minimise) with a solvency value on the target of 70. Record both responses for every blend.",
   "factors": [

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Solvent extraction of a plant active",
   "notes": "Extraction of an active compound from 10 g of dried plant material. Factors: temperature, time, solvent-to-plant ratio and solvent. Responses: the mass of dry extract and its purity (HPLC); the mass of active recovered is computed from them (Setup page, Responses, Formula: \"Extract mass\" * Purity * 10). Design: I-optimal for a quadratic model with the solvent, 26 runs, randomised. Before fitting models, look at the data on the Explore page: the distribution of each response, box plots of the responses by solvent, the scatterplot matrix and the correlations of the responses with the factors.",
   "factors": [

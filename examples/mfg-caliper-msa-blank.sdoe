@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Caliper gauge study: R&R, bias and linearity",
   "notes": "Ten parts spanning the production range (19.95 to 20.25 mm) are each measured three times by three operators with the same digital caliper, in random order and without seeing earlier results (crossed study, 90 runs). A coordinate measuring machine gives the reference value of each part (the measured factor Reference). Tolerance of the feature: 0.4 mm. Quality page: Gauge R&R of Diameter by Part and Operator (crossed, tolerance 0.4); Gauge bias and linearity of Diameter against Reference.",
   "factors": [

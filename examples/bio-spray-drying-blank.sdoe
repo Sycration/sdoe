@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Spray drying of a Lactobacillus probiotic powder",
   "notes": "Study on a laboratory spray dryer (two-fluid nozzle, co-current) for a Lactobacillus rhamnosus concentrate in a skim milk / maltodextrin carrier. One run is one drying batch of 300 g feed solids. Inlet temperature, feed rate, atomising air flow and carrier solids, the carrier type (maltodextrin or trehalose as the main protective sugar) and the aspirator rate follow a definitive screening design with 3 extra centre runs (16 runs) in randomized order (three levels per continuous factor; main effects are clear of two-factor interactions and the squares are estimable; the centre runs add degrees of freedom for error). The absolute humidity of the inlet air depends on the weather and is recorded at the start of each run (environmental factor). Viability loss is log10(CFU/g dry matter before drying) minus log10(CFU/g after drying), plated on MRS agar; moisture by Karl Fischer; yield as powder collected in the cyclone relative to solids fed; the outlet temperature is read from the dryer and has no goal.",
   "factors": [

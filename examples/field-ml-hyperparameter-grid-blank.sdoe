@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Image classifier hyperparameter grid search",
   "notes": "ResNet-18 trained from scratch for 30 epochs on a 100-class image set (120 000 training images, 10 000 validation images) on the shared GPU cluster. A grid search of 54 runs: three levels of learning rate (entered as log10, e.g. −3 = 0.001) and of dropout, crossed with two batch sizes and three optimizers; each run is one training job with a fixed random seed. The scheduler assigns each job to whichever GPU node type is free, and the shared storage throughput (mean read rate logged by the data loader) varies with cluster load over the day; both are recorded as environmental factors. Jobs whose loss became NaN are stopped and set to Excluded. Goal: highest validation top-1 accuracy at a reasonable training time.\n\nPlan: full factorial with 3 levels for the continuous hyperparameters (learning rate, dropout), run in random order and submitted about every 1.5 hours. Record per job the node type and the mean storage throughput, then the final validation accuracy and the wall-clock training time.",
   "factors": [

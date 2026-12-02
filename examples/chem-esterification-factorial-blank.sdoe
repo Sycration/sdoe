@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Esterification of oleic acid: three-level factorial",
   "notes": "Batch esterification of oleic acid with 2-ethylhexanol in toluene with p-toluenesulfonic acid as catalyst and azeotropic water removal (Dean-Stark trap). Each run is one batch in a 2 L jacketed reactor. Jacket temperature, reaction time and catalyst loading are studied with a three-level full factorial design (27 batches, no replicates and no centre points, since the middle level of each factor is part of the design), run in random order. The three levels allow the curvature of each factor to be estimated. The water content of the oleic acid feedstock is not controlled; it is measured by Karl Fischer titration before each batch and recorded as an environmental factor. A new feedstock drum was opened partway through the campaign. Ester yield is determined by GC against an internal standard, the bis(2-ethylhexyl) ether by-product as GC area %, and the colour of the crude product on the platinum-cobalt (APHA) scale.",
   "factors": [

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Solvent extraction of a plant active",
   "notes": "Extraction of an active compound from 10 g of dried plant material. Factors: temperature, time, solvent-to-plant ratio and solvent. Responses: the mass of dry extract and its purity (HPLC); the mass of active recovered is computed from them (Setup page, Responses, Formula: \"Extract mass\" * Purity * 10). Design: I-optimal for a quadratic model with the solvent, 26 runs, randomised. Before fitting models, look at the data on the Explore page: the distribution of each response, box plots of the responses by solvent, the scatterplot matrix and the correlations of the responses with the factors. DATA ARE SIMULATED for this example. The planted models in coded units: extract mass 1.6 g (ethanol +0.25, ethyl acetate −0.35) rising with temperature, time and ratio (levelling off in ratio and time), standard deviation 0.08 g; purity 62 % (ethanol −4, ethyl acetate +9) falling with temperature, time and ratio, with a temperature by ratio interaction and curvature in temperature, standard deviation 1.8 %. Runs 5 and 18 have no purity (sample lost) and run 12 is excluded (spilled). Stored models: quadratic reduced by stepwise AICc for each response.",
   "factors": [

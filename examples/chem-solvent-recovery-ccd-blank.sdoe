@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Solvent recovery column: operating window",
   "notes": "Study of a continuous tray column for the recovery of isopropanol (IPA) from aqueous process waste as the IPA-water azeotrope. Each run is one steady state of the column. Reflux ratio, reboiler steam rate, feed temperature and the feed tray are the operating variables, studied with a central composite design with a spherical axial distance and a full factorial core (the factor ranges are the factorial levels; the axial points go beyond them, to reflux ratios of 1 to 5, steam rates of 80 to 260 kg/h, feed temperatures of 40 to 100 °C and trays 6 to 26 of the 30-tray column); the cooling water inlet temperature and the IPA content of the feed vary with season and upstream production and are recorded as environmental factors at each steady state. Hold each setting until the column reaches steady state before sampling. Distillate IPA is measured by GC or density, IPA in the bottoms by headspace GC, specific steam use as steam mass per mass of recovered IPA, and the column pressure drop by the differential pressure transmitter. Goal: a distillate close to the azeotrope (up to 87.5 % w/w) with little IPA lost in the bottoms and a low steam use.",
   "factors": [

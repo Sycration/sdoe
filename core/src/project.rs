@@ -3,10 +3,13 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Version of the project file format. Fields added since version 1
-/// (constraints, model families, hard-to-change factors, the whole-plot
-/// role, random blocks) are optional and take their defaults when left out.
-pub const FORMAT_VERSION: u32 = 1;
+/// Version of the project file format. Version 2 (0.3.0) adds optional
+/// fields to version 1: constraints, model families, variance models,
+/// nonlinear and Gaussian-process models, hard-to-change factors, the
+/// whole-plot role, random blocks, derived responses and the optimiser's
+/// criterion and simulation settings. Version 1 files open with these at
+/// their defaults.
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]

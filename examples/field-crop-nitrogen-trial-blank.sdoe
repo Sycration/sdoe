@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Winter wheat N × irrigation × seeding trial",
   "notes": "Agronomy trial at a research station: 48 plots of 12 m × 2 m on three fields (North, River and Hill, 16 plots each), harvest 2026. Nitrogen rate (split into two dressings), irrigation level (drip, as % of crop evapotranspiration), seeding density and variety vary between plots. The fields differ in soil type, so the field enters the design as an environmental factor with known values. Soil moisture at sowing (TDR probe, 0–30 cm) and pre-plant soil mineral nitrate (0–90 cm cores) are measured on every plot before any treatment. Grain yield is reported at 15 % moisture; protein by NIR on a grain subsample. Questions: which nitrogen rate pays off on each field, and does the best rate depend on the residual soil nitrate?\n\nPlan: a D-optimal design of 48 plots for a quadratic model with environment × factor interactions, built with the field as known environmental values (16 plots per field). Record per plot the soil moisture and the soil nitrate before treatment, then yield and protein after harvest. Note damage to a plot in the run notes and set the plot to Excluded.",
   "factors": [

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Acrylic latex by emulsion polymerisation: process window",
   "notes": "Process window study for a semi-batch emulsion copolymerisation of butyl acrylate and methyl methacrylate (about 50 % solids) in a 3 L reactor. Each run is one batch. Initiator and surfactant levels, monomer feed time and reaction temperature are varied in an I-optimal design of 24 batches for a quadratic model (the I criterion gives the best prediction over the whole region), in randomised order. Before each batch, the MEHQ inhibitor content of the monomer charge (HPLC) and the cooling water supply temperature are measured; they cannot be set, so they are recorded in the environmental columns of each run. After the batch, measure the Z-average particle size by dynamic light scattering, the Brookfield viscosity at 25 °C, the coagulum retained on a 100 µm sieve, and residual monomer by headspace GC. Goal: a particle size near 150 nm with low coagulum and residual monomer and a viscosity from 200 to 800 mPa·s.",
   "factors": [

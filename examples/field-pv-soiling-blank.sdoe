@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "PV soiling and cleaning study",
   "notes": "Field study at a ground-mounted PV plant in a dusty, semi-arid location over one dry season. Each run is one string of modules over one cleaning cycle. Cleaning interval, cleaning method and an anti-soiling coating are set per string; rainfall since the last cleaning, mean PM10 concentration and mean module temperature are recorded from the on-site weather station for each run. Performance ratio and soiling loss come from the string monitoring compared with a reference string cleaned daily; water use is the metered water per kWp of the string over the cycle.\n\nPlan: a D-optimal design of 36 strings for a model with all two-factor interactions and the environment × factor interactions. The weather is not known in advance, so its values are recorded at each run and enter the analysis afterwards. Record rainfall, PM10 and module temperature per string, then the three responses.",
   "factors": [

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "title": "Solder reflow defects: count response",
   "notes": "Reflow soldering of a test board with 320 joints. One run is one board; the response is the number of defective joints found by automated optical inspection. Factors: peak temperature of the reflow profile, conveyor speed and the solder paste. Design: 3 × 3 × 2 full factorial, run twice (36 boards). Analysis: counts follow a Poisson distribution when defects occur independently (Analysis page, distribution Poisson, log link). When the Pearson chi-square is much larger than its degrees of freedom (overdispersion: boards vary more than the Poisson allows), use the negative binomial distribution or an estimated dispersion. DATA ARE SIMULATED for this example. The planted model on the log scale: defects fall with peak temperature towards the middle of the range and rise again (curvature), rise with conveyor speed, and are higher with the low-silver paste; boards vary more than a Poisson distribution allows. With the Poisson distribution the Analysis page reports overdispersion; the stored model uses the negative binomial distribution with a quadratic model reduced by stepwise AICc. The optimiser minimises the expected defects.",
   "factors": [
